@@ -1,5 +1,6 @@
-using System.Security.Cryptography.X509Certificates;
+using System.Security.Cryptography;
 using System.Threading.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
 using Fiszki.Database;
 using Fiszki.OAuth.ClientMetadata;
 using Fiszki.OAuth.Handlers;
@@ -31,6 +32,7 @@ public static class OAuthServerSetup
         builder.Services.Configure<OAuthOptions>(section);
         var options = section.Get<OAuthOptions>() ?? new OAuthOptions();
         var useEphemeralKeys = builder.Environment.IsDevelopment() || isTestMode;
+        var keyStatus = OAuthKeyStatus.Ok;
 
         builder.Services.AddOpenIddict()
             .AddCore(core => core
@@ -89,7 +91,7 @@ public static class OAuthServerSetup
                     .UseScopedHandler<ValidateClientRedirectUriAllowingLoopbackPorts>()
                     .SetOrder(ValidateClientRedirectUriAllowingLoopbackPorts.Replaced.Order));
 
-                AddKeys(server, options, useEphemeralKeys);
+                keyStatus = AddKeys(server, options, useEphemeralKeys);
 
                 var aspNetCore = server.UseAspNetCore()
                     .EnableAuthorizationEndpointPassthrough()
@@ -99,6 +101,9 @@ public static class OAuthServerSetup
                     aspNetCore.DisableTransportSecurityRequirement();
                 }
             });
+
+        // AddServer runs its configuration at once, so the key status is known here.
+        builder.Services.AddSingleton(keyStatus);
 
         // Every new client address creates a row, so authorization requests are limited per address
         // (spec "Authorization request rate limit"). They come from the user's browser, not from one host.
@@ -152,30 +157,72 @@ public static class OAuthServerSetup
         return app;
     }
 
-    private static void AddKeys(OpenIddictServerBuilder server, OAuthOptions options, bool useEphemeralKeys)
+    /// <summary>
+    /// Development and Test use ephemeral keys. Elsewhere the configured keys are loaded into memory; when
+    /// they are missing or unusable, the website must still start (spec "OAuth problems do not take the
+    /// website down"), so OAuth gets throwaway keys only to satisfy OpenIddict and is switched off by
+    /// <see cref="UseOAuthAvailability"/>. Keys are never generated for real use in production: they must
+    /// survive restarts.
+    /// </summary>
+    private static OAuthKeyStatus AddKeys(OpenIddictServerBuilder server, OAuthOptions options, bool useEphemeralKeys)
     {
         if (useEphemeralKeys)
         {
             // Development and Test: keys live as long as the process (tokens die on restart).
             server.AddEphemeralEncryptionKey().AddEphemeralSigningKey();
-            return;
+            return OAuthKeyStatus.Ok;
         }
 
-        if (string.IsNullOrWhiteSpace(options.SigningCertificate) || string.IsNullOrWhiteSpace(options.EncryptionCertificate))
+        try
         {
-            throw new InvalidOperationException(
-                "OAuth:SigningCertificate and OAuth:EncryptionCertificate must be configured outside Development and Test. " +
-                "Keys must survive restarts, so they are never generated at startup in production.");
+            var (signing, encryption) = OAuthKeys.Load(options);
+            server.AddSigningKey(signing).AddEncryptionKey(encryption);
+            return OAuthKeyStatus.Ok;
         }
-
-        server.AddSigningCertificate(LoadCertificate(options.SigningCertificate, options.SigningCertificatePassword));
-        server.AddEncryptionCertificate(LoadCertificate(options.EncryptionCertificate, options.EncryptionCertificatePassword));
+        catch (Exception ex)
+        {
+            // Throwaway keys only to satisfy OpenIddict, which requires an asymmetric signing key; OAuth is
+            // switched off, so nothing is ever signed or encrypted with them. The in-memory RSA key uses the
+            // same mechanism as the real one (checked on the Free Windows plan on 2026-12-03).
+            server.AddEphemeralSigningKey()
+                  .AddEncryptionKey(new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)));
+            return new OAuthKeyStatus(false, ex is InvalidOperationException ? ex.Message : ex.GetType().Name + ": " + ex.Message);
+        }
     }
 
-    // EphemeralKeySet keeps the private key off disk (Linux and Windows); macOS does not support it.
-    private static X509Certificate2 LoadCertificate(string base64Pfx, string? password) =>
-        X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(base64Pfx), password,
-            OperatingSystem.IsMacOS() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet);
+    /// <summary>
+    /// When the OAuth keys are unusable, answers 503 on every OAuth address and logs why, while the rest of
+    /// the website keeps working. Placed before authentication, because OpenIddict handles its endpoints there.
+    /// </summary>
+    public static WebApplication UseOAuthAvailability(this WebApplication app)
+    {
+        var status = app.Services.GetRequiredService<OAuthKeyStatus>();
+        if (status.Available)
+        {
+            return app;
+        }
+
+        app.Logger.LogCritical(
+            "OAuth is switched off: {Problem} The website runs; OAuth addresses answer 503 until the keys are fixed.",
+            status.Problem);
+
+        app.UseWhen(
+            context => IsOAuthAddress(context.Request.Path),
+            branch => branch.Run(async context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                context.Response.Headers.RetryAfter = "3600";
+                await context.Response.WriteAsync("Connecting apps to Fiszki is temporarily unavailable.");
+            }));
+        return app;
+    }
+
+    public static bool IsOAuthAddress(PathString path) =>
+        path.StartsWithSegments("/connect")
+        || path.StartsWithSegments("/oauth")
+        || path.StartsWithSegments("/.well-known/oauth-authorization-server")
+        || path.StartsWithSegments("/.well-known/openid-configuration")
+        || path.StartsWithSegments("/.well-known/jwks");
 
     /// <summary>
     /// Outside Development and Test, the OAuth sign-in and consent pages refuse plain HTTP, like OpenIddict

@@ -219,12 +219,22 @@ the time of the decision.
   time. The spec requires the old token to fail at once, so the reuse leeway is set to zero. If a host
   turns out to refresh concurrently and loses its connection, the leeway and the spec scenario
   "Rotation" are revisited together.
-- **Signing and encryption keys:** ephemeral keys in Development and in test mode (OpenIddict's
-  development certificates need the user certificate store, which is awkward on macOS, and a local
-  restart that drops tokens is harmless). In production, X.509 certificates are loaded from the Azure
-  configuration as base64 PFX (`OAuth:SigningCertificate`, `OAuth:EncryptionCertificate`); startup fails
-  when they are missing. The keys must survive restarts, otherwise every token becomes invalid on a
-  restart.
+- **Signing and encryption keys:** ephemeral keys in Development and in test mode (a local restart that
+  drops tokens is harmless). In production the keys are loaded straight into memory (`OAuthKeys`): an RSA
+  private key of at least 2048 bits in PEM, or that PEM in base64 (`OAuth:SigningKey`), and a 256-bit
+  symmetric key in base64 (`OAuth:EncryptionKey`). A test signature at startup proves the key works on
+  the host. The keys must survive restarts, otherwise every token becomes invalid on a restart.
+  The first version loaded PFX certificates (`OAuth:SigningCertificate`, `OAuth:EncryptionCertificate`).
+  On 2026-12-03 that took production down: Windows App Service on the Free (F1) plan has no user profile,
+  so importing a PFX private key failed with "The system cannot find the file specified" even with
+  `EphemeralKeySet`, and the app refused to start (HTTP 500.30). `WEBSITE_LOAD_USER_PROFILE=1` needs the
+  Basic plan, and the plan stays Free, so the certificates were replaced by keys in memory.
+- **OAuth never takes the website down** (spec "OAuth problems do not take the website down"). When the
+  production keys are missing or unusable, startup logs the reason (never key material), gives OpenIddict
+  throwaway keys so it can start (an in-memory RSA signing key, which OpenIddict requires, and a random
+  symmetric encryption key), and `UseOAuthAvailability` answers 503 on every OAuth address before
+  OpenIddict sees the request. This replaces the earlier fail-fast at startup, which turned a
+  configuration mistake into a full outage.
 
 ### D7: Consent stored as a permanent authorization
 
@@ -258,7 +268,8 @@ Alternatives:
 |---|---|
 | `OAuth:Issuer` | Public base address of the web app (for example `https://fiszki.azurewebsites.net/`) |
 | `OAuth:Resources` | Accepted resource addresses; the MCP server's `/mcp` address (production: `https://fiszki-mcp.azurewebsites.net/mcp`, see change `add-mcp-server` D10) |
-| `OAuth:SigningCertificate`, `OAuth:EncryptionCertificate` | Production certificates (thumbprint or base64 with password from secrets) |
+| `OAuth:SigningKey` | Production RSA private key (2048 bits or more) in PEM, or the PEM in base64 |
+| `OAuth:EncryptionKey` | Production 256-bit key in base64 |
 | `OAuth:PreRegisteredClients` | Plain client ids with their redirect addresses; empty in production, a loopback test client in Development and Test |
 
 ## Risks / Trade-offs
@@ -287,6 +298,9 @@ Alternatives:
   spec states the bound.
 - [Production keys are lost or rotated by mistake] → Load them from configuration, never generate them
   at startup in production, and document rotation in the README.
+- [Key loading behaves differently on the hosting platform than in tests (the 2026-12-03 outage)] → Keys
+  load in memory without platform key stores, a test signature runs at startup, and a failure only switches
+  OAuth off (503) instead of stopping the website.
 - [Migrations are not part of the deploy] → The migration plan applies the migration by hand before the
   deploy, as with earlier migrations.
 - [Azure ends TLS in front of the app; on a Linux Web App without forwarded headers every request looks
@@ -299,7 +313,8 @@ Alternatives:
 ## Migration Plan
 
 1. Apply the OpenIddict migration to the production database before the deploy. It only adds tables.
-2. Put the production certificates and `OAuth:*` settings into the Azure Web App configuration.
+2. Put the production keys (`OAuth:SigningKey`, `OAuth:EncryptionKey`) and the other `OAuth:*` settings into
+   the Azure Web App configuration.
 3. Deploy the web app. Existing users and the login page work as before, apart from the new failed-attempt
    limit.
 4. Rollback: deploy the previous build. The new tables can stay, because the old build does not read

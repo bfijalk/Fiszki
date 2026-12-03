@@ -13,17 +13,14 @@ public sealed class OAuthOptions
     /// <summary>Resource addresses tokens may be issued for: the MCP server's <c>/mcp</c> address. The first one is the default.</summary>
     public List<string> Resources { get; set; } = new();
 
-    /// <summary>Base64-encoded PFX used to sign tokens in production.</summary>
-    public string? SigningCertificate { get; set; }
+    /// <summary>
+    /// RSA private key (at least 2048 bits) in PEM, or that PEM encoded in base64, used to sign tokens in
+    /// production. Loaded into memory, never through a certificate store (see <see cref="OAuthKeys"/>).
+    /// </summary>
+    public string? SigningKey { get; set; }
 
-    /// <summary>Password of <see cref="SigningCertificate"/>.</summary>
-    public string? SigningCertificatePassword { get; set; }
-
-    /// <summary>Base64-encoded PFX used to encrypt authorization codes and refresh tokens in production.</summary>
-    public string? EncryptionCertificate { get; set; }
-
-    /// <summary>Password of <see cref="EncryptionCertificate"/>.</summary>
-    public string? EncryptionCertificatePassword { get; set; }
+    /// <summary>256-bit key in base64 used to encrypt authorization codes and refresh tokens in production.</summary>
+    public string? EncryptionKey { get; set; }
 
     /// <summary>Clients with plain client ids, registered by the operator. Empty in production.</summary>
     public List<PreRegisteredClient> PreRegisteredClients { get; set; } = new();

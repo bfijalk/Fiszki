@@ -118,16 +118,16 @@ namespace Fiszki.FunctionalTests.Features
   this.FeatureBackgroundAsync();
 #line hidden
 #line 10
-    await testRunner.GivenAsync("I am on the Login page", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "Given ");
-#line hidden
-#line 11
     await testRunner.WhenAsync("I login with my test user", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "When ");
 #line hidden
+#line 11
+    await testRunner.ThenAsync("I should be redirected to the Flashcards page", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "Then ");
+#line hidden
 #line 12
-    await testRunner.ThenAsync("I should be redirected to the Flashcard Generation page", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "Then ");
+    await testRunner.WhenAsync("I click \"Generate\" button on navbar", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "When ");
 #line hidden
 #line 13
-    await testRunner.WhenAsync("I enter the sample source text", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "When ");
+    await testRunner.AndAsync("I enter the sample source text", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "And ");
 #line hidden
 #line 14
     await testRunner.AndAsync("I set maximum cards to 5", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "And ");
