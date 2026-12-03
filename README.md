@@ -390,24 +390,27 @@ rules: `openspec/changes/add-oauth-authorization-server/` (after archiving: `ope
 |---|---|
 | `OAuth__Issuer` | Public base address of the web app, e.g. `https://fiszki.azurewebsites.net/` |
 | `OAuth__Resources__0` | Address of the MCP server's `/mcp` endpoint; access tokens are issued only for it |
-| `OAuth__SigningCertificate`, `OAuth__SigningCertificatePassword` | Base64 PFX that signs access tokens, and its password |
-| `OAuth__EncryptionCertificate`, `OAuth__EncryptionCertificatePassword` | Base64 PFX that encrypts codes and refresh tokens, and its password |
+| `OAuth__SigningKey` | RSA private key (2048 bits or more) that signs access tokens: the PEM text, or the PEM encoded in base64 on one line |
+| `OAuth__EncryptionKey` | 256-bit key in base64 that encrypts codes and refresh tokens |
 | `OAuth__PreRegisteredClients__N__ClientId` (`DisplayName`, `RedirectUris__M`) | Clients with plain ids; leave empty in production |
 
-**Certificates.** Outside Development and Test the app refuses to start without both certificates: keys
-generated at startup would invalidate every token on each restart. Create each one (use different
-subjects for signing and encryption) and store the base64 value and password as secrets, preferably as
-Azure Key Vault references in the Web App's application settings:
+**Keys.** The keys are loaded straight into memory, without a certificate store, so they work on the Free
+(F1) Windows plan, which has no user profile and cannot import PFX certificates. Keys generated at
+startup would invalidate every token on each restart, so production always uses configured keys. Create
+them and store the values as secrets, preferably as Azure Key Vault references in the Web App's
+application settings:
 
 ```bash
-openssl req -x509 -newkey rsa:2048 -sha256 -days 730 -nodes \
-  -subj "/CN=Fiszki OAuth signing" -keyout signing.key -out signing.crt
-openssl pkcs12 -export -inkey signing.key -in signing.crt -out signing.pfx -passout pass:CHANGE_ME
-base64 -i signing.pfx | tr -d '\n'   # value of OAuth__SigningCertificate
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out signing.pem
+base64 -i signing.pem | tr -d '\n'   # value of OAuth__SigningKey
+openssl rand -base64 32              # value of OAuth__EncryptionKey
+rm signing.pem
 ```
 
-Replacing a certificate (rotation) ends every existing connection: tokens signed or encrypted with the
-old one are no longer accepted, so users connect their apps again. Development and test mode use
+If a key is missing or unusable, the website still runs: OAuth addresses (`/connect/*`, `/oauth/*`, the
+OAuth metadata and `/.well-known/jwks`) answer 503 and the log says which setting is wrong, without its
+value. Replacing a key (rotation) ends every existing connection: tokens signed or encrypted with the
+old key are no longer accepted, so users connect their apps again. Development and test mode use
 ephemeral keys, so a local restart also disconnects local apps.
 
 **HTTPS behind Azure.** Outside Development and Test the OAuth endpoints and the `/oauth` pages refuse

@@ -53,9 +53,15 @@
 
 - [x] 9.1 Run the whole unit and functional test suites and a scripted end-to-end HTTP run against the local app with the pre-registered development client (sign-in, consent, token, refresh, disconnect); verify all pass and record the run in the pull request description. The metadata document path with real hosts is checked in change `add-mcp-server` (task 7.3), because the hosts start from the MCP server's address.
 
+## 10. Hotfix after the first deploy (2026-12-03)
+
+- [x] 10.1 Replace the PFX certificates with keys loaded in memory (`OAuth:SigningKey` RSA PEM, `OAuth:EncryptionKey` 256-bit base64) with a test signature at startup (design D6); verify unit tests for raw and base64 PEM, a stable key id, missing settings, a public key only, a short RSA key, broken values and messages without key material, and that the production-like integration tests issue and publish the RSA key
+- [x] 10.2 Keep the website up when the keys are missing or unusable: log the reason, start OpenIddict with throwaway keys and answer 503 on every OAuth address (spec "OAuth problems do not take the website down"); verify integration tests with missing and with broken keys that the home page is served, protected pages still redirect to `/login`, and the metadata, key set, authorization, token, sign-in and consent addresses answer 503
+- [x] 10.3 Update the README with the key generation commands and the settings that replace the certificates; verify the commands produce keys the app loads
+
 ## Workflow follow-up
 
 - Apply the migration to the production database and set the `OAuth:*` configuration in Azure before merging to `main`.
-- Merging to `main` deploys automatically, and the app refuses to start without `OAuth:SigningCertificate` and `OAuth:EncryptionCertificate`, so set them first. On a Linux Web App also set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`.
+- Merging to `main` deploys automatically. Set `OAuth:SigningKey` and `OAuth:EncryptionKey` first; without them the website runs but OAuth answers 503. On a Linux Web App also set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`.
 - After the first deploy, open `https://<app>/.well-known/oauth-authorization-server` and check that it answers with the metadata.
 - Archive the change after review; the archive ends with `wiki-ingest` as configured in `openspec/config.yaml`.

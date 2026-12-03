@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using FluentAssertions;
 using Fiszki.Database;
 using Microsoft.AspNetCore.Hosting;
@@ -17,8 +16,24 @@ namespace Fiszki.Tests.Integration.OAuth;
 /// The web app as in production (not Development, not test mode, real certificates) with an in-memory
 /// database swapped in. Spec oauth-authorization, "HTTPS only" (task 8.2).
 /// </summary>
-public sealed class ProductionLikeWebApplicationFactory : WebApplicationFactory<Program>
+public class ProductionLikeWebApplicationFactory : WebApplicationFactory<Program>
 {
+    /// <summary>A fresh RSA private key in PEM, as an operator would generate it with openssl.</summary>
+    public static string NewSigningKeyPem()
+    {
+        using var rsa = RSA.Create(2048);
+        return rsa.ExportPkcs8PrivateKeyPem();
+    }
+
+    public static string NewEncryptionKey() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+    /// <summary>The OAuth key settings; subclasses leave them out or break them.</summary>
+    protected virtual void ConfigureKeys(IWebHostBuilder builder)
+    {
+        builder.UseSetting("OAuth:SigningKey", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(NewSigningKeyPem())));
+        builder.UseSetting("OAuth:EncryptionKey", NewEncryptionKey());
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Production");
@@ -26,10 +41,7 @@ public sealed class ProductionLikeWebApplicationFactory : WebApplicationFactory<
         builder.UseSetting("ConnectionStrings:FiszkiDatabase", "Host=unused");
         builder.UseSetting("OAuth:Issuer", "https://localhost/");
         builder.UseSetting("OAuth:Resources:0", FiszkiWebApplicationFactory.McpResource);
-        builder.UseSetting("OAuth:SigningCertificate", SelfSignedPfx("CN=Fiszki test signing", "pw"));
-        builder.UseSetting("OAuth:SigningCertificatePassword", "pw");
-        builder.UseSetting("OAuth:EncryptionCertificate", SelfSignedPfx("CN=Fiszki test encryption", "pw"));
-        builder.UseSetting("OAuth:EncryptionCertificatePassword", "pw");
+        ConfigureKeys(builder);
 
         builder.ConfigureTestServices(services =>
         {
@@ -46,12 +58,21 @@ public sealed class ProductionLikeWebApplicationFactory : WebApplicationFactory<
         });
     }
 
-    private static string SelfSignedPfx(string subject, string password)
+}
+
+/// <summary>Production without any OAuth key settings.</summary>
+public sealed class MissingKeysProductionLikeWebApplicationFactory : ProductionLikeWebApplicationFactory
+{
+    protected override void ConfigureKeys(IWebHostBuilder builder) { }
+}
+
+/// <summary>Production with key settings that cannot be used.</summary>
+public sealed class BrokenKeysProductionLikeWebApplicationFactory : ProductionLikeWebApplicationFactory
+{
+    protected override void ConfigureKeys(IWebHostBuilder builder)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
-        return Convert.ToBase64String(certificate.Export(X509ContentType.Pfx, password));
+        builder.UseSetting("OAuth:SigningKey", "-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----");
+        builder.UseSetting("OAuth:EncryptionKey", "too-short");
     }
 }
 

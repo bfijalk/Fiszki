@@ -253,6 +253,22 @@ refuse further requests from that address until the minute has passed.
 - **WHEN** another authorization request arrives from that address
 - **THEN** it is refused and no metadata document is fetched
 
+### Requirement: OAuth problems do not take the website down
+Outside local development, when the OAuth keys are missing or cannot be used, the system SHALL still
+start and serve the website. It SHALL answer every OAuth address (authorization, token and revocation
+endpoints, server metadata, key set, sign-in and consent pages) with HTTP 503 and SHALL log the reason
+without any key material.
+
+#### Scenario: Keys not configured
+- **GIVEN** the production configuration has no OAuth keys
+- **WHEN** a visitor opens the home page and a client requests the server metadata
+- **THEN** the home page is served and the metadata request is answered with 503
+
+#### Scenario: Keys unusable
+- **GIVEN** the production configuration holds an OAuth signing key that is not a usable RSA private key
+- **WHEN** the application starts
+- **THEN** the website works, OAuth addresses answer 503, and the log names the setting without showing its value
+
 ### Requirement: HTTPS only
 Outside local development, the system SHALL serve the authorization endpoints, the sign-in page and the
 consent page only over HTTPS.

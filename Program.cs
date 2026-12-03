@@ -67,6 +67,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseOAuthPagesTransportSecurity(isTestMode);
+app.UseOAuthAvailability();
 app.UseStaticFiles();
 app.UseAntiforgery();
 
