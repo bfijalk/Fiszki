@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Configuration;
 using Fiszki.Services.Commands;
 using Fiszki.Services.Interfaces;
@@ -26,6 +27,8 @@ public static class DependencyInjection
         services.AddScoped<IValidator<SaveProposalsCommand>, Validation.SaveProposalsCommandValidator>();
 
         // Services
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ILoginAttemptLimiter, LoginAttemptLimiter>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IFlashcardService, FlashcardService>();
         services.AddScoped<IGenerationService, GenerationService>();

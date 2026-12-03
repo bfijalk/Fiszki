@@ -4,6 +4,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Nested projects (and the local PostgreSQL data folder) are not part of the web app: without this,
+         the Web SDK picks up their json files, bin and obj included, as Content and copies them to the output. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Fiszki.Tests/**;Fiszki.FunctionalTests/**;Fiszki.Database/**;Fiszki.Services/**;PostgreSQL/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -32,8 +35,13 @@
     <None Remove="Fiszki.FunctionalTests/**/*.json" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
     <PackageReference Include="MudBlazor" Version="8.13.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+    <PackageReference Include="OpenIddict.AspNetCore" Version="7.9.0" />
   </ItemGroup>
 
 </Project>

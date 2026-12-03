@@ -105,6 +105,7 @@ public class LoginSteps : BaseSteps
 
     [Then("I should be redirected to the Flashcards page")]
     [When("I should be redirected to the Flashcards page")]
+    [Given("I should be redirected to the Flashcards page")]
     public async Task ThenIShouldBeRedirectedToFlashcardsPage()
     {
         var pageInstance = ((LoginPage)LoginPage).PageInstance;
@@ -198,6 +199,55 @@ public class LoginSteps : BaseSteps
         {
             // Navigation might still be in progress, that's ok
         }
+    }
+
+    private string? _throttledEmail; // step classes live for one scenario
+    private const string LoginErrorAlert = "[data-testid='login-error-alert']";
+    private const string LoginBlockedAlert = "[data-testid='login-blocked-alert']";
+
+    [When("I fail to log in {int} times with a new email")]
+    public async Task WhenIFailToLogInTimesWithANewEmail(int times)
+    {
+        var email = $"blocked-{Guid.NewGuid():N}@example.com";
+        _throttledEmail = email;
+        await WhenIEnterEmail(email);
+        await WhenIEnterPassword("WrongPassword1");
+
+        for (var i = 0; i < times; i++)
+        {
+            await SubmitAndWaitForAlertAsync(LoginErrorAlert);
+        }
+    }
+
+    [When("I try to log in once more with that email")]
+    public async Task WhenITryToLogInOnceMoreWithThatEmail()
+    {
+        _throttledEmail.Should().NotBeNull("the email comes from the previous step");
+        await SubmitAndWaitForAlertAsync(LoginBlockedAlert);
+    }
+
+    [Then("I should see the sign-in blocked message {string}")]
+    public async Task ThenIShouldSeeTheSignInBlockedMessage(string message)
+    {
+        var page = ((LoginPage)LoginPage).PageInstance;
+        var alert = page.Locator(LoginBlockedAlert);
+        (await alert.InnerTextAsync()).Should().Contain(message);
+    }
+
+    /// <summary>Clicks Login and waits until the attempt is answered with the given alert.</summary>
+    private async Task SubmitAndWaitForAlertAsync(string alertSelector)
+    {
+        var page = ((LoginPage)LoginPage).PageInstance;
+        var loginButton = page.GetByTestId("login-button");
+        await loginButton.ClickAsync();
+
+        // The button reads "Signing in..." while the attempt runs and "Login" again afterwards.
+        await Assertions.Expect(loginButton).ToHaveTextAsync("Login", new() { Timeout = TestConstants.Timeouts.ElementWaitMs });
+        await page.Locator(alertSelector).WaitForAsync(new()
+        {
+            State = WaitForSelectorState.Visible,
+            Timeout = TestConstants.Timeouts.ElementWaitMs
+        });
     }
 
     [Then("the Login button should be disabled")]

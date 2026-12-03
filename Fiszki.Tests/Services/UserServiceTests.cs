@@ -27,7 +27,8 @@ public class UserServiceTests : IDisposable
         _registerValidatorMock = new Mock<IValidator<RegisterUserCommand>>();
         _loginValidatorMock = new Mock<IValidator<LoginCommand>>();
         _dbContext = TestDbContextFactory.CreateInMemoryContext();
-        _userService = new UserService(_dbContext, _registerValidatorMock.Object, _loginValidatorMock.Object);
+        _userService = new UserService(_dbContext, _registerValidatorMock.Object, _loginValidatorMock.Object,
+            new LoginAttemptLimiter(TimeProvider.System));
         _fixture = new Fixture();
     }
 

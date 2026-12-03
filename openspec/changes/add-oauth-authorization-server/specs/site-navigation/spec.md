@@ -1,0 +1,29 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Logged-in items above public items
+The system SHALL show a logged-in user the items available only after login (Flashcards, Generate,
+Leaderboard, Connected apps) directly after Home and above the items that every visitor sees (How to
+Start, Examples, About Technicalities, About Me), in that order within each group.
+
+#### Scenario: Order for a logged-in user
+- **WHEN** a logged-in user views the side menu
+- **THEN** the items appear in this order: Home, Flashcards, Generate, Leaderboard, Connected apps, How to Start, Examples, About Technicalities, About Me, Logout
+
+#### Scenario: Every logged-in item is above every public item
+- **WHEN** a logged-in user views the side menu
+- **THEN** Flashcards, Generate, Leaderboard and Connected apps are each shown above How to Start, Examples, About Technicalities and About Me
+
+### Requirement: Separators between menu groups
+The system SHALL show a separator between the logged-in group and the public group, and a second
+separator between the public group and Logout, for a logged-in user. The system SHALL NOT show
+separators to a visitor who is not logged in.
+
+#### Scenario: Separators for a logged-in user
+- **WHEN** a logged-in user views the side menu
+- **THEN** a separator is shown between Connected apps and How to Start, and another between About Me and Logout
+
+#### Scenario: No separators for a visitor
+- **WHEN** a visitor who is not logged in views the side menu
+- **THEN** no separator is shown

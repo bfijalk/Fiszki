@@ -190,8 +190,9 @@ namespace Fiszki.FunctionalTests.Features
     await testRunner.ThenAsync("I should see a nav link \"Logout\"", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "Then ");
 #line hidden
 #line 22
-    await testRunner.AndAsync("the menu should list, in order, \"Home | Flashcards | Generate | Leaderboard | ---" +
-                        " | How to Start | Examples | About Technicalities | About Me | --- | Logout\"", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "And ");
+    await testRunner.AndAsync("the menu should list, in order, \"Home | Flashcards | Generate | Leaderboard | Con" +
+                        "nected apps | --- | How to Start | Examples | About Technicalities | About Me | " +
+                        "--- | Logout\"", ((string)(null)), ((TechTalk.SpecFlow.Table)(null)), "And ");
 #line hidden
             }
             await this.ScenarioCleanupAsync();

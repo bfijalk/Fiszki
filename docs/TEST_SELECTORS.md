@@ -34,6 +34,7 @@ cy.get('[data-testid="login-button"]').click();
 
 ### Alerts
 - `login-error-alert` - Error message display
+- `login-blocked-alert` - Shown instead of `login-error-alert` while the email is blocked after 5 failed attempts ("Too many failed sign-in attempts. Try again in 15 minutes.")
 
 ---
 
@@ -67,7 +68,7 @@ cy.get('[data-testid="login-button"]').click();
 
 Order from top to bottom. `---` is a separator (shown only to logged-in users).
 
-- Logged in: Home, Flashcards, Generate, Leaderboard, `---`, How to Start, Examples, About Technicalities, About Me, `---`, Logout
+- Logged in: Home, Flashcards, Generate, Leaderboard, Connected apps, `---`, How to Start, Examples, About Technicalities, About Me, `---`, Logout
 - Visitor: Home, How to Start, Examples, About Technicalities, About Me, Login
 
 ### Always Visible Links
@@ -82,6 +83,7 @@ Order from top to bottom. `---` is a separator (shown only to logged-in users).
 - `nav-flashcards` - Flashcards page link (only visible when logged in, directly below Home)
 - `nav-generate` - Generate page link (only visible when logged in)
 - `nav-leaderboard` - Leaderboard page link (only visible when logged in)
+- `nav-connected-apps` - Connected apps page link (only visible when logged in, below Leaderboard)
 - `nav-logout` - Logout button (only visible when logged in, last item of the menu)
 
 ### Unauthenticated User Links
@@ -228,6 +230,43 @@ the in-memory login.
 - `leaderboard-page-indicator` - "Page N of M" text
 
 ---
+
+## Connected Apps Page (`/connected-apps`)
+
+Protected page. Open it through `nav-connected-apps`: a full page load ends the web app login. See `Fiszki.FunctionalTests/Features/ConnectedApps.feature`.
+
+- `connected-apps-page` - Page container
+- `connected-apps-loading` - Spinner while the list loads
+- `connected-apps-error` - Loading or disconnect error
+- `connected-apps-empty` - "No apps are connected to your account."
+- `connected-apps-list` - The list; one `connected-app-row` per app, with `data-application-id`
+- `connected-app-name`, `connected-app-publisher`, `connected-app-scopes` (items have `data-scope`), `connected-app-date` - Parts of a row
+- `connected-app-disconnect` - Opens the confirmation dialog
+- `disconnect-confirmation-modal` - Confirmation dialog, with `confirm-disconnect-button` and `cancel-disconnect-button`
+
+## OAuth Sign-in Page (`/oauth/signin`)
+
+Static (not interactive) page that an MCP host sends the user to. See `Fiszki.FunctionalTests/Features/OAuthAuthorization.feature`.
+
+- `oauth-email-input` - Email field
+- `oauth-password-input` - Password field
+- `oauth-signin-button` - Submit button
+- `oauth-signin-error-alert` - "Invalid credentials" (same text for an unknown email, a wrong password and an inactive account)
+- `oauth-signin-blocked-alert` - Shown instead of the error alert while the email is blocked after 5 failed attempts
+- `oauth-signin-invalid-request` - Shown instead of the form when the return address is not the authorization endpoint
+
+## OAuth Consent Page (`/oauth/consent`)
+
+- `oauth-consent-title` - Heading; contains `oauth-consent-app-name`, the name the app declared
+- `oauth-consent-not-verified` - "Not verified by Fiszki" badge
+- `oauth-consent-publisher` - Domain that serves the app's metadata document
+- `oauth-consent-return-host` - Host the user is sent back to
+- `oauth-consent-loopback-warning` - Shown only when every redirect address of the app is a loopback address
+- `oauth-consent-scopes` - List of requested access; each item has `data-scope`
+- `oauth-consent-data-statement` - Says the data goes to the app and the AI service behind it
+- `oauth-consent-form` - Posts the decision to `/connect/authorize`
+- `oauth-consent-allow`, `oauth-consent-deny` - Decision buttons
+- `oauth-consent-invalid-request` - Shown instead of the page for a bad link or an expired sign-in
 
 ## Best Practices for Testers
 
