@@ -19,4 +19,4 @@ Feature: Navigation
   Scenario: Menu order for a logged-in user
     When I login with my test user
     Then I should see a nav link "Logout"
-    And the menu should list, in order, "Home | Flashcards | Generate | Leaderboard | --- | How to Start | Examples | About Technicalities | About Me | --- | Logout"
+    And the menu should list, in order, "Home | Flashcards | Generate | Leaderboard | Connected apps | --- | How to Start | Examples | About Technicalities | About Me | --- | Logout"

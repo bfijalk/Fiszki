@@ -15,7 +15,7 @@
         
         @if (!string.IsNullOrEmpty(_error))
         {
-            <MudAlert Severity="Severity.Error" Class="mb-4" data-testid="login-error-alert">@_error</MudAlert>
+            <MudAlert Severity="Severity.Error" Class="mb-4" data-testid="@(_isBlocked ? "login-blocked-alert" : "login-error-alert")">@_error</MudAlert>
         }
         
         <MudForm @ref="_form">
@@ -70,6 +70,7 @@
     private string _email = string.Empty;
     private string _password = string.Empty;
     private string _error = string.Empty;
+    private bool _isBlocked;
     private bool _isSubmitting;
     private MudForm _form = null!;
 
@@ -85,6 +86,7 @@
             return;
         }
         _isSubmitting = true;
+        _isBlocked = false;
         try
         {
             var command = new LoginCommand(_email, _password);
@@ -94,6 +96,11 @@
                 custom.MarkUserAsAuthenticated(user);
             }
             NavigationManager.NavigateTo("/flashcards");
+        }
+        catch (TooManyAttemptsException ex)
+        {
+            _isBlocked = true;
+            _error = ex.Message;
         }
         catch (UnauthorizedDomainException)
         {

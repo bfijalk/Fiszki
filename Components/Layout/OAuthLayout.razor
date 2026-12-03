@@ -1,0 +1,14 @@
+@inherits LayoutComponentBase
+
+@* Layout of the OAuth sign-in, consent and error pages. The user arrives from an outside app, so the
+   app's menu is left out: its links would lead away from the authorization in progress. *@
+<main class="container py-5" style="max-width: 34rem;">
+    <div class="text-center mb-4">
+        <span class="fs-2 fw-bold">Fiszki</span>
+    </div>
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+            @Body
+        </div>
+    </div>
+</main>

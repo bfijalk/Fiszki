@@ -1,0 +1,149 @@
+@page "/connected-apps"
+@using System.Security.Claims
+@using Fiszki.OAuth
+@using Fiszki.OAuth.ConnectedApps
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@inject IConnectedAppsService ConnectedAppsService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@* Spec connected-apps: the apps that can read this user's Fiszki data, and Disconnect. *@
+
+<PageTitle>Connected apps - Fiszki</PageTitle>
+
+<div class="container mt-4" data-testid="connected-apps-page">
+    <h2 class="text-primary mb-2">Connected apps</h2>
+    <p class="text-muted mb-4">
+        Apps you allowed to read your Fiszki data, such as AI assistants. Disconnecting an app stops it from
+        getting new access; access it already has ends within 15 minutes.
+    </p>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5" data-testid="connected-apps-loading">
+            <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div>
+        </div>
+    }
+    else if (_error is not null)
+    {
+        <div class="alert alert-danger" data-testid="connected-apps-error">@_error</div>
+    }
+    else if (_apps.Count == 0)
+    {
+        <div class="alert alert-info" data-testid="connected-apps-empty">No apps are connected to your account.</div>
+    }
+    else
+    {
+        <div class="list-group" data-testid="connected-apps-list">
+            @foreach (var app in _apps)
+            {
+                <div class="list-group-item d-flex justify-content-between align-items-start gap-3" data-testid="connected-app-row" data-application-id="@app.ApplicationId">
+                    <div>
+                        <div class="fw-semibold" data-testid="connected-app-name">@app.Name</div>
+                        <div class="small text-muted" data-testid="connected-app-publisher">@(app.Publisher ?? "Registered in this Fiszki installation")</div>
+                        <ul class="small mb-1 mt-2" data-testid="connected-app-scopes">
+                            @foreach (var scope in app.Scopes)
+                            {
+                                <li data-scope="@scope">@OAuthScopeDescriptions.Describe(scope)</li>
+                            }
+                        </ul>
+                        <div class="small text-muted" data-testid="connected-app-date">Allowed @app.AllowedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
+                    </div>
+                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => AskToDisconnect(app)" data-testid="connected-app-disconnect">
+                        Disconnect
+                    </button>
+                </div>
+            }
+        </div>
+    }
+
+    @if (_appToDisconnect is not null)
+    {
+        <div class="modal d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" data-testid="disconnect-confirmation-modal">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Disconnect @_appToDisconnect.Name?</h5>
+                        <button type="button" class="btn-close" @onclick="CancelDisconnect" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-0">
+                            @_appToDisconnect.Name will no longer be able to read your Fiszki data. To use it again, you will
+                            have to sign in and allow it again.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CancelDisconnect" data-testid="cancel-disconnect-button">Cancel</button>
+                        <button type="button" class="btn btn-danger" @onclick="ConfirmDisconnect" disabled="@_isDisconnecting" data-testid="confirm-disconnect-button">Disconnect</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private Guid _userId;
+    private bool _isLoading = true;
+    private bool _isDisconnecting;
+    private string? _error;
+    private IReadOnlyList<ConnectedApp> _apps = Array.Empty<ConnectedApp>();
+    private ConnectedApp? _appToDisconnect;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var claim = authState.User.FindFirst(ClaimTypes.NameIdentifier);
+        if (claim is null || !Guid.TryParse(claim.Value, out _userId))
+        {
+            _error = "Unable to determine current user.";
+            _isLoading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _apps = await ConnectedAppsService.ListAsync(_userId);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex);
+            _error = "The connected apps could not be loaded. Please try again later.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void AskToDisconnect(ConnectedApp app) => _appToDisconnect = app;
+
+    private void CancelDisconnect() => _appToDisconnect = null;
+
+    private async Task ConfirmDisconnect()
+    {
+        if (_appToDisconnect is null || _isDisconnecting) return;
+        _isDisconnecting = true;
+        try
+        {
+            await ConnectedAppsService.DisconnectAsync(_userId, _appToDisconnect.ApplicationId);
+            _appToDisconnect = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex);
+            _error = "The app could not be disconnected. Please try again later.";
+        }
+        finally
+        {
+            _isDisconnecting = false;
+        }
+    }
+}

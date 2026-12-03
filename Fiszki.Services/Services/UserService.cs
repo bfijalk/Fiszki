@@ -16,12 +16,18 @@ public class UserService : IUserService
     private readonly FiszkiDbContext _db;
     private readonly IValidator<RegisterUserCommand> _registerValidator;
     private readonly IValidator<LoginCommand> _loginValidator;
+    private readonly ILoginAttemptLimiter _loginAttemptLimiter;
 
-    public UserService(FiszkiDbContext db, IValidator<RegisterUserCommand> registerValidator, IValidator<LoginCommand> loginValidator)
+    public UserService(
+        FiszkiDbContext db,
+        IValidator<RegisterUserCommand> registerValidator,
+        IValidator<LoginCommand> loginValidator,
+        ILoginAttemptLimiter loginAttemptLimiter)
     {
         _db = db;
         _registerValidator = registerValidator;
         _loginValidator = loginValidator;
+        _loginAttemptLimiter = loginAttemptLimiter;
     }
 
     public async Task<UserDto> RegisterAsync(RegisterUserCommand command, CancellationToken ct = default)
@@ -61,20 +67,30 @@ public class UserService : IUserService
         {
             throw new ValidationException("Validation failed", vr.Errors);
         }
+        // A blocked email is refused before the password is checked, even if it is correct.
+        if (_loginAttemptLimiter.IsBlocked(command.Email))
+        {
+            throw new TooManyAttemptsException();
+        }
         var normalizedEmail = command.Email.ToLowerInvariant();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, ct);
         if (user == null)
         {
+            // Unknown emails count like known ones, so the limit does not reveal which accounts exist.
+            _loginAttemptLimiter.RecordFailure(command.Email);
             throw new UnauthorizedDomainException("Invalid credentials");
         }
         if (!BCrypt.Net.BCrypt.Verify(command.Password, user.PasswordHash))
         {
+            _loginAttemptLimiter.RecordFailure(command.Email);
             throw new UnauthorizedDomainException("Invalid credentials");
         }
         if (!user.IsActive)
         {
+            _loginAttemptLimiter.RecordFailure(command.Email);
             throw new UnauthorizedDomainException("Account inactive");
         }
+        _loginAttemptLimiter.Reset(command.Email);
         return user.ToDto();
     }
 

@@ -186,11 +186,15 @@ dotnet test --filter "Category=Integration"
 ### Database Migrations
 ```bash
 # Add new migration
-dotnet ef migrations add YourMigrationName --project Fiszki.Database
+dotnet ef migrations add YourMigrationName --project Fiszki.Database/Fiszki.Database.csproj --startup-project Fiszki.csproj
 
 # Update database
-dotnet ef database update --project Fiszki.Database
+dotnet ef database update --project Fiszki.Database/Fiszki.Database.csproj --startup-project Fiszki.csproj
 ```
+
+The application does not apply migrations when it starts, and the deployment pipeline does not either.
+Each migration has an idempotent SQL script in `docs/migrations/` that is run by hand against the
+production database **before** the version that needs it is deployed.
 
 ### Code Quality
 ```bash
@@ -374,6 +378,57 @@ Serilog__MinimumLevel="Information"
 # Security
 DataProtection__ApplicationName="Fiszki"
 ```
+
+### OAuth Authorization Server (for MCP hosts)
+
+The web app is an OAuth 2.1 authorization server (OpenIddict) so that MCP hosts such as Claude and
+VS Code can act for a signed-in Fiszki user. Users sign in on `/oauth/signin` with their usual email and
+password, allow the app on `/oauth/consent`, and can disconnect it on **Connected apps**. Design and
+rules: `openspec/changes/add-oauth-authorization-server/` (after archiving: `openspec/specs/oauth-authorization`).
+
+| Setting | Meaning |
+|---|---|
+| `OAuth__Issuer` | Public base address of the web app, e.g. `https://fiszki.azurewebsites.net/` |
+| `OAuth__Resources__0` | Address of the MCP server's `/mcp` endpoint; access tokens are issued only for it |
+| `OAuth__SigningCertificate`, `OAuth__SigningCertificatePassword` | Base64 PFX that signs access tokens, and its password |
+| `OAuth__EncryptionCertificate`, `OAuth__EncryptionCertificatePassword` | Base64 PFX that encrypts codes and refresh tokens, and its password |
+| `OAuth__PreRegisteredClients__N__ClientId` (`DisplayName`, `RedirectUris__M`) | Clients with plain ids; leave empty in production |
+
+**Certificates.** Outside Development and Test the app refuses to start without both certificates: keys
+generated at startup would invalidate every token on each restart. Create each one (use different
+subjects for signing and encryption) and store the base64 value and password as secrets, preferably as
+Azure Key Vault references in the Web App's application settings:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -sha256 -days 730 -nodes \
+  -subj "/CN=Fiszki OAuth signing" -keyout signing.key -out signing.crt
+openssl pkcs12 -export -inkey signing.key -in signing.crt -out signing.pfx -passout pass:CHANGE_ME
+base64 -i signing.pfx | tr -d '\n'   # value of OAuth__SigningCertificate
+```
+
+Replacing a certificate (rotation) ends every existing connection: tokens signed or encrypted with the
+old one are no longer accepted, so users connect their apps again. Development and test mode use
+ephemeral keys, so a local restart also disconnects local apps.
+
+**HTTPS behind Azure.** Outside Development and Test the OAuth endpoints and the `/oauth` pages refuse
+requests that the app does not see as HTTPS. Azure ends TLS in front of the app: on a Windows Web App the
+app sees HTTPS by itself; on a Linux Web App set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so the
+forwarded scheme is honoured. Check `https://<app>/.well-known/oauth-authorization-server` after the
+first deploy: it must answer with the metadata, not with an HTTPS error.
+
+**Outbound requests.** Clients identify themselves with a Client ID Metadata Document: the client id is an
+HTTPS address (for example on `claude.ai` or `vscode.dev`) that the app fetches, with a 5-second and
+5 KB limit, no redirects and no connections to private networks. The app must be able to make outbound
+HTTPS requests.
+
+**Migration.** Apply `docs/migrations/20261203142455_AddOpenIddict.sql` to the production database before
+deploying this version. For local development against your own PostgreSQL, apply the migration once
+(`dotnet ef database update ...` as above); without it the website still runs, but the OAuth pages fail
+and the log says which migration is missing.
+
+**Local development.** `appsettings.Development.json` pre-registers the client `fiszki-test-client` with
+the redirect address `http://127.0.0.1/callback` and the resource `http://localhost:5300/mcp`. The
+functional tests in `Features/OAuthAuthorization.feature` and `Features/ConnectedApps.feature` use it.
 
 ---
 

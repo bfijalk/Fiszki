@@ -1,5 +1,6 @@
 using Fiszki.Components;
 using Fiszki.Database;
+using Fiszki.OAuth;
 using Fiszki.Services;
 using Fiszki.Services.Services;
 using Microsoft.EntityFrameworkCore;
@@ -53,6 +54,9 @@ else
 // Register domain services
 builder.Services.AddFiszkiServices(builder.Configuration);
 
+// OAuth 2.1 authorization server for MCP hosts (OpenIddict)
+builder.AddFiszkiOAuthServer(isTestMode);
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
@@ -62,8 +66,13 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseOAuthPagesTransportSecurity(isTestMode);
 app.UseStaticFiles();
 app.UseAntiforgery();
+
+// Before authentication: OpenIddict handles the authorization request inside UseAuthentication, and the
+// rate limit must stop a request before it fetches a client metadata document.
+app.UseRateLimiter();
 
 // Cookie auth middleware (harmless even if unused by custom provider)
 app.UseAuthentication();
@@ -71,6 +80,8 @@ app.UseAuthorization();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+app.MapFiszkiOAuthEndpoints();
 
 // Database initialization
 try
@@ -108,3 +119,6 @@ catch (Exception ex)
 }
 
 app.Run();
+
+/// <summary>Visible to integration tests (WebApplicationFactory).</summary>
+public partial class Program;

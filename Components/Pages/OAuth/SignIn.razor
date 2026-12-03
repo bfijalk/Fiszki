@@ -1,0 +1,110 @@
+@page "/oauth/signin"
+@attribute [ExcludeFromInteractiveRouting]
+@layout Fiszki.Components.Layout.OAuthLayout
+@using System.Security.Claims
+@using FluentValidation
+@using Fiszki.OAuth
+@using Fiszki.Services.Commands
+@using Fiszki.Services.Exceptions
+@using Fiszki.Services.Interfaces
+@using Microsoft.AspNetCore.Authentication
+@inject IUserService UserService
+@inject NavigationManager NavigationManager
+
+@* Static server-rendered page (design D4): it sets the FiszkiOAuth cookie, which an interactive page
+   cannot do. It accepts the same accounts and checks as the Login page (spec "Sign-in during authorization"). *@
+
+<PageTitle>Sign in - Fiszki</PageTitle>
+
+<h1 class="h4 mb-2">Sign in to connect an app</h1>
+<p class="text-muted mb-4">An app wants to use your Fiszki account. Sign in with your Fiszki email and password to continue.</p>
+
+@if (!IsReturnUrlSafe)
+{
+    <div class="alert alert-danger" data-testid="oauth-signin-invalid-request">
+        This sign-in link is not valid. Start the connection again from the app.
+    </div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger" role="alert" data-testid="@(_isBlocked ? "oauth-signin-blocked-alert" : "oauth-signin-error-alert")">@_error</div>
+    }
+
+    <EditForm Model="Input" FormName="oauth-signin" OnSubmit="SignInAsync" method="post">
+        <div class="mb-3">
+            <label for="oauth-email" class="form-label">Email</label>
+            <InputText id="oauth-email" @bind-Value="Input.Email" class="form-control" type="email" autocomplete="username" data-testid="oauth-email-input" />
+        </div>
+        <div class="mb-4">
+            <label for="oauth-password" class="form-label">Password</label>
+            <InputText id="oauth-password" @bind-Value="Input.Password" class="form-control" type="password" autocomplete="current-password" data-testid="oauth-password-input" />
+        </div>
+        <button type="submit" class="btn btn-primary w-100" data-testid="oauth-signin-button">Sign in</button>
+    </EditForm>
+
+    <p class="small text-muted mt-4 mb-0">
+        This sign-in only connects the app. It does not log you into the Fiszki website.
+    </p>
+}
+
+@code {
+    public const string WrongCredentialsMessage = "Invalid credentials";
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    // The form posts back to this address, query string included, so the return address survives the post.
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromForm]
+    private SignInInput Input { get; set; } = new();
+
+    private string? _error;
+    private bool _isBlocked;
+
+    private bool IsReturnUrlSafe => OAuthReturnUrl.IsSafe(ReturnUrl);
+
+    private async Task SignInAsync()
+    {
+        if (!IsReturnUrlSafe)
+        {
+            return;
+        }
+
+        try
+        {
+            var user = await UserService.LoginAsync(new LoginCommand(Input.Email ?? string.Empty, Input.Password ?? string.Empty));
+
+            var identity = new ClaimsIdentity(OAuthSignIn.Scheme);
+            identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()));
+            identity.AddClaim(new Claim(ClaimTypes.Name, user.Email));
+            await HttpContext.SignInAsync(OAuthSignIn.Scheme, new ClaimsPrincipal(identity),
+                new AuthenticationProperties { IsPersistent = true });
+
+            NavigationManager.NavigateTo(ReturnUrl!);
+        }
+        catch (TooManyAttemptsException ex)
+        {
+            _isBlocked = true;
+            _error = ex.Message;
+        }
+        catch (UnauthorizedDomainException)
+        {
+            // Unknown email, wrong password and inactive account all get the same answer.
+            _error = WrongCredentialsMessage;
+        }
+        catch (ValidationException)
+        {
+            _error = "Enter your email and password.";
+        }
+    }
+
+    private sealed class SignInInput
+    {
+        public string? Email { get; set; }
+        public string? Password { get; set; }
+    }
+}

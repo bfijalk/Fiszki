@@ -1,0 +1,134 @@
+@page "/oauth/consent"
+@attribute [ExcludeFromInteractiveRouting]
+@layout Fiszki.Components.Layout.OAuthLayout
+@using System.Security.Claims
+@using Fiszki.OAuth
+@using Fiszki.OAuth.ClientMetadata
+@using Fiszki.OAuth.Endpoints
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.WebUtilities
+@using OpenIddict.Abstractions
+@inject IOpenIddictApplicationManager Applications
+
+@* Static server-rendered consent page (spec "Consent page", "Warning for loopback-only clients").
+   The form posts the original authorization request back to the authorization endpoint, where
+   OpenIddict validates it again before the decision counts. *@
+
+<PageTitle>Allow access - Fiszki</PageTitle>
+
+@if (_problem is not null)
+{
+    <div class="alert alert-danger" data-testid="oauth-consent-invalid-request">@_problem</div>
+}
+else
+{
+    <h1 class="h4 mb-3" data-testid="oauth-consent-title">
+        <span data-testid="oauth-consent-app-name">@_appName</span> wants to use your Fiszki account
+    </h1>
+
+    <p class="mb-2">
+        <span class="badge text-bg-warning" data-testid="oauth-consent-not-verified">Not verified by Fiszki</span>
+        The name above is chosen by the app itself.
+    </p>
+
+    <dl class="row small mb-3">
+        <dt class="col-sm-5">Published by</dt>
+        <dd class="col-sm-7" data-testid="oauth-consent-publisher">@(_publisher ?? "an app registered in this Fiszki installation")</dd>
+        <dt class="col-sm-5">You will be sent back to</dt>
+        <dd class="col-sm-7" data-testid="oauth-consent-return-host">@_returnHost</dd>
+        <dt class="col-sm-5">Signed in as</dt>
+        <dd class="col-sm-7">@_signedInAs</dd>
+    </dl>
+
+    @if (_loopbackOnly)
+    {
+        <div class="alert alert-warning small" data-testid="oauth-consent-loopback-warning">
+            This app runs on your own computer. Allow it only if you started this connection yourself just now.
+        </div>
+    }
+
+    <p class="mb-2">If you allow it, the app can:</p>
+    <ul data-testid="oauth-consent-scopes">
+        @foreach (var scope in _scopes)
+        {
+            <li data-scope="@scope">@OAuthScopeDescriptions.Describe(scope)</li>
+        }
+    </ul>
+
+    <p class="small text-muted" data-testid="oauth-consent-data-statement">
+        The data the app reads is sent to that app and to the AI service behind it. The app can never change
+        or delete anything in Fiszki. You can disconnect it at any time on the Connected apps page.
+    </p>
+
+    <form method="post" action="/@OAuthServerSetup.AuthorizationEndpoint" data-testid="oauth-consent-form">
+        <AntiforgeryToken />
+        @foreach (var (name, value) in _requestParameters)
+        {
+            <input type="hidden" name="@name" value="@value" />
+        }
+        <div class="d-flex gap-2">
+            <button type="submit" name="@AuthorizationEndpoint.ConsentField" value="@AuthorizationEndpoint.Allow"
+                    class="btn btn-primary flex-fill" data-testid="oauth-consent-allow">Allow</button>
+            <button type="submit" name="@AuthorizationEndpoint.ConsentField" value="@AuthorizationEndpoint.Deny"
+                    class="btn btn-outline-secondary flex-fill" data-testid="oauth-consent-deny">Deny</button>
+        </div>
+    </form>
+}
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    private string? _problem;
+    private string? _appName;
+    private string? _publisher;
+    private string? _returnHost;
+    private string? _signedInAs;
+    private bool _loopbackOnly;
+    private IReadOnlyList<string> _scopes = Array.Empty<string>();
+    private List<(string Name, string Value)> _requestParameters = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!OAuthReturnUrl.IsSafe(ReturnUrl))
+        {
+            _problem = "This consent link is not valid. Start the connection again from the app.";
+            return;
+        }
+
+        var signIn = await HttpContext.AuthenticateAsync(OAuthSignIn.Scheme);
+        if (!signIn.Succeeded)
+        {
+            _problem = "Your sign-in has expired. Start the connection again from the app.";
+            return;
+        }
+        _signedInAs = signIn.Principal!.FindFirstValue(ClaimTypes.Name);
+
+        var query = QueryHelpers.ParseQuery(ReturnUrl![ReturnUrl.IndexOf('?')..]);
+        var clientId = query.TryGetValue("client_id", out var c) ? c.ToString() : null;
+        var redirectUri = query.TryGetValue("redirect_uri", out var r) ? r.ToString() : null;
+        var application = string.IsNullOrEmpty(clientId) ? null : await Applications.FindByClientIdAsync(clientId);
+        if (application is null || !Uri.TryCreate(redirectUri, UriKind.Absolute, out var returnUri))
+        {
+            _problem = "This consent link is not valid. Start the connection again from the app.";
+            return;
+        }
+
+        _appName = await Applications.GetDisplayNameAsync(application) ?? clientId;
+        _publisher = ClientMetadataDocumentResolver.IsMetadataDocumentClientId(clientId) ? new Uri(clientId!).Host : null;
+        _returnHost = returnUri.IsLoopback ? $"{returnUri.Host} (this computer)" : returnUri.Host;
+
+        var declared = await Applications.GetRedirectUrisAsync(application);
+        _loopbackOnly = declared.Length > 0
+            && declared.All(u => Uri.TryCreate(u, UriKind.Absolute, out var d) && RedirectUriRules.IsLoopback(d));
+
+        _scopes = (query.TryGetValue("scope", out var s) ? s.ToString() : string.Empty)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        _requestParameters = query
+            .SelectMany(p => p.Value.Where(v => v is not null).Select(v => (p.Key, v!)))
+            .ToList();
+    }
+}
