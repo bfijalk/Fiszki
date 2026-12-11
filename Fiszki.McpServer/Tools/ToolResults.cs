@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
@@ -61,10 +62,15 @@ public static class ToolResults
     /// <summary>The only message an unexpected failure shows (spec mcp-server, "Errors reveal no internals").</summary>
     public const string GenericError = "The request could not be completed. Please try again later.";
 
+    // The SDK's options leave out null properties, but the output schema generated from the result records lists
+    // every property as required, so a missing one fails hosts that check the schema. Nulls are sent (design D7).
+    private static readonly JsonSerializerOptions StructuredOptions =
+        new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.Never };
+
     public static CallToolResult Success<T>(string text, T structured) => new()
     {
         Content = [new TextContentBlock { Text = text }],
-        StructuredContent = JsonSerializer.SerializeToElement(structured, McpJsonUtilities.DefaultOptions),
+        StructuredContent = JsonSerializer.SerializeToElement(structured, StructuredOptions),
     };
 
     public static CallToolResult Error(string message) => new()

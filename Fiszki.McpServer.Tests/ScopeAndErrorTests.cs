@@ -47,7 +47,12 @@ public class ScopeTests : IClassFixture<McpServerFactory>
         tools.Should().OnlyContain(t => t.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         tools.Select(t => t.TryGetProperty("outputSchema", out var schema)).Should().OnlyContain(hasSchema => hasSchema);
         var flashcards = tools.Single(t => t.GetProperty("name").GetString() == "get_user_flashcards");
-        flashcards.GetProperty("inputSchema").GetProperty("required").EnumerateArray().Select(e => e.GetString()).Should().Equal("email");
+        // email is optional: without it the tool reads the caller's own flashcards (task 8.4).
+        var input = flashcards.GetProperty("inputSchema");
+        input.GetProperty("properties").TryGetProperty("email", out _).Should().BeTrue();
+        var required = input.TryGetProperty("required", out var list) ? list.EnumerateArray().Select(e => e.GetString()).ToList() : [];
+        required.Should().NotContain("email");
+        flashcards.GetProperty("description").GetString().Should().Contain("Leave email out");
     }
 }
 

@@ -1,5 +1,4 @@
 using FluentAssertions;
-using FluentValidation;
 using Fiszki.Database;
 using Fiszki.Database.Entities;
 using Fiszki.Services.Exceptions;
@@ -91,15 +90,30 @@ public class UserFlashcardsServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task EmptyEmail_IsRefused(string email)
+    public async Task NoEmail_ReturnsTheCallersOwnFlashcards_WithoutAnAuditEntry(string? email)
     {
-        var me = AddUser("me@example.com");
+        // An administrator, so a read of someone else's flashcards would show in the audit log.
+        var me = AddUser("me@example.com", UserRole.Admin);
+        AddCard(me, "a", 2); AddCard(me, "b", 1);
+        AddCard(AddUser("other@example.com"), "not mine", 1);
+        await _db.SaveChangesAsync();
 
-        var act = () => _service.GetByEmailAsync(me.Id, email);
+        var result = await _service.GetByEmailAsync(me.Id, email);
 
-        (await act.Should().ThrowAsync<ValidationException>()).WithMessage("An email is required.*");
+        result.Email.Should().Be("me@example.com");
+        result.Flashcards.Select(f => f.FrontContent).Should().Equal("b", "a");
+        _log.Messages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task NoEmail_ForACallerWhoIsNoLongerAUser_IsNotFound()
+    {
+        var act = () => _service.GetByEmailAsync(Guid.NewGuid(), null);
+
+        (await act.Should().ThrowAsync<DomainNotFoundException>()).WithMessage("No user with this email was found.");
     }
 
     [Fact]

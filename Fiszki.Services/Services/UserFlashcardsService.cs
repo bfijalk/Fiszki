@@ -1,5 +1,3 @@
-using FluentValidation;
-using FluentValidation.Results;
 using Fiszki.Database;
 using Fiszki.Database.Entities;
 using Fiszki.Services.Exceptions;
@@ -21,7 +19,6 @@ public sealed class UserFlashcardsService : IUserFlashcardsService
     /// <summary>The most flashcards one call returns (spec "Size limit").</summary>
     public const int MaxFlashcards = 1000;
 
-    public const string EmailRequiredMessage = "An email is required.";
     public const string NotFoundMessage = "No user with this email was found.";
 
     private readonly FiszkiDbContext _db;
@@ -33,26 +30,24 @@ public sealed class UserFlashcardsService : IUserFlashcardsService
         _logger = logger;
     }
 
-    public async Task<UserFlashcardsDto> GetByEmailAsync(Guid callerId, string email, CancellationToken ct = default)
+    public async Task<UserFlashcardsDto> GetByEmailAsync(Guid callerId, string? email, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(email))
-        {
-            throw new ValidationException(EmailRequiredMessage, new[] { new ValidationFailure("email", EmailRequiredMessage) });
-        }
-
         // The role is read on every call, so a role change applies to the next call.
         var caller = await _db.Users.AsNoTracking()
             .Where(u => u.Id == callerId)
-            .Select(u => new { u.Id, u.Role })
+            .Select(u => new { u.Id, u.Email, u.Role })
             .SingleOrDefaultAsync(ct)
             ?? throw new DomainNotFoundException(NotFoundMessage);
 
-        // Email matched ignoring letter case, as the Login page does.
-        var normalizedEmail = email.Trim().ToLowerInvariant();
-        var target = await _db.Users.AsNoTracking()
-            .Where(u => u.Email.ToLower() == normalizedEmail)
-            .Select(u => new { u.Id, u.Email })
-            .SingleOrDefaultAsync(ct);
+        // No email means the caller: the token already says who is asking, so "show my flashcards" needs no
+        // email. Otherwise the email is matched ignoring letter case, as the Login page does.
+        var normalizedEmail = email?.Trim().ToLowerInvariant();
+        var target = string.IsNullOrEmpty(normalizedEmail)
+            ? new { caller.Id, caller.Email }
+            : await _db.Users.AsNoTracking()
+                .Where(u => u.Email.ToLower() == normalizedEmail)
+                .Select(u => new { u.Id, u.Email })
+                .SingleOrDefaultAsync(ct);
 
         var isAdmin = caller.Role == UserRole.Admin;
         if (target is null || (target.Id != caller.Id && !isAdmin))

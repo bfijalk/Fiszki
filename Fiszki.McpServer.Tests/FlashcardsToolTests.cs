@@ -31,14 +31,31 @@ public class FlashcardsToolTests : IClassFixture<McpServerFactory>
     }
 
     [Fact]
-    public async Task EmptyEmail_IsAToolError()
+    public async Task NoEmail_ReturnsTheCallersOwnFlashcards()
     {
-        var (me, _) = await _factory.AddUserAsync();
+        var (me, email) = await _factory.AddUserAsync();
+        await ToolCalls.AddFlashcardsAsync(_factory, me, 3);
+        using var client = _factory.CreateClient();
+
+        var answer = await ToolCalls.CallAsync(client, McpServerFactory.Token(me), "get_user_flashcards", new { });
+
+        answer.IsError.Should().BeFalse(answer.Text);
+        answer.Structured.GetProperty("email").GetString().Should().Be(email);
+        answer.Structured.GetProperty("total").GetInt32().Should().Be(3);
+        answer.Text.Should().StartWith($"Flashcards of {email}:");
+    }
+
+    [Fact]
+    public async Task EmptyEmail_ReturnsTheCallersOwnFlashcards()
+    {
+        var (me, email) = await _factory.AddUserAsync();
+        await ToolCalls.AddFlashcardsAsync(_factory, me, 2);
 
         var answer = await CallAsync(me, "");
 
-        answer.IsError.Should().BeTrue();
-        answer.Text.Should().Be("An email is required.");
+        answer.IsError.Should().BeFalse(answer.Text);
+        answer.Structured.GetProperty("email").GetString().Should().Be(email);
+        answer.Structured.GetProperty("total").GetInt32().Should().Be(2);
     }
 
     [Fact]

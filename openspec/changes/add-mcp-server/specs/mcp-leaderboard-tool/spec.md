@@ -56,3 +56,40 @@ read: the caller's position and points and the rows of the page as lines.
 #### Scenario: Text form
 - **WHEN** the caller calls `get_leaderboard`
 - **THEN** the result's text names the caller's position and points and lists each row with position, masked email and points
+
+### Requirement: Leaderboard view in MCP Apps hosts
+The tool SHALL be linked to an MCP App view. In a host that supports MCP Apps, the view SHALL show a
+summary of the caller's place above a table of the returned page.
+
+#### Scenario: Showing a result
+- **WHEN** a host that supports MCP Apps shows a `get_leaderboard` result
+- **THEN** the view shows the caller's summary first and the table of the page under it
+
+### Requirement: Caller summary in the leaderboard view
+The summary SHALL give the caller's position, points, flashcards, learned flashcards and learning
+progress. It SHALL also say that the caller leads the ranking, or give the masked email of the user
+directly above with the gap in points, or say that this user has the same points and reached them first.
+
+#### Scenario: Gap to the user above
+- **GIVEN** the caller is at position 3 with 48 points and the user at position 2 has 54 points
+- **WHEN** the view shows the result
+- **THEN** the summary shows position 3, 48 points, the masked email of the user at position 2 and a gap of 6 points
+
+#### Scenario: Caller leads
+- **GIVEN** the caller is at position 1
+- **WHEN** the view shows the result
+- **THEN** the summary says the caller leads the ranking and names no user above
+
+### Requirement: Table in the leaderboard view
+The table SHALL show each row's position, masked email, points, flashcards, learned flashcards and
+learning progress, SHALL mark the caller's row, and SHALL say which page of how many it shows.
+
+#### Scenario: Caller on the page
+- **GIVEN** the caller's row is on page 1 of 2
+- **WHEN** the view shows page 1
+- **THEN** the caller's row is marked and the view says it shows page 1 of 2
+
+#### Scenario: Caller off the page
+- **GIVEN** the caller is at position 40
+- **WHEN** the view shows page 1
+- **THEN** no row in the table is marked, and the summary still shows position 40

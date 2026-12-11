@@ -20,13 +20,16 @@ on it.
   token's user must be an active Fiszki user.
 - Tool `get_leaderboard`: one page of the leaderboard, ranked and masked exactly as on the leaderboard
   page, plus the caller's own position. It requires the `leaderboard:read` scope.
-- Tool `get_user_flashcards`: its only input is a user's email. It returns all flashcards of that user,
-  active and archived, AI-generated and manual. It requires the `flashcards:read` scope. A user can read
-  their own flashcards. An administrator (role `Admin`) can read anyone's. For anyone else a foreign
+- Tool `get_user_flashcards`: its only input, optional, is a user's email; without it the tool reads the
+  signed-in caller's own flashcards, so "show my flashcards" needs no email. It returns all flashcards of
+  that user, active and archived, AI-generated and manual. It requires the `flashcards:read` scope. A
+  user can read their own flashcards. An administrator (role `Admin`) can read anyone's. For anyone else a foreign
   email behaves exactly like an unknown one.
-- An MCP App view for `get_user_flashcards`: hosts that support MCP Apps show the flashcards as cards
-  that flip between question and answer, with source and archived markers. Hosts without MCP Apps get
-  a text summary.
+- An MCP App view for every tool, so hosts that support MCP Apps show each result in the chat as a
+  designed view. `get_user_flashcards` shows the flashcards as cards that flip between question and
+  answer, with source and archived markers. `get_leaderboard` shows the caller's place as a summary card
+  above a table of the page, with the caller's row highlighted. Hosts without MCP Apps get a text
+  summary.
 - This is the first feature that uses the `Admin` role. The web app does not change; giving a user the
   role stays a manual database change.
 - The server is deployed as its own Azure Web App by the existing GitHub Actions workflow.
@@ -38,8 +41,10 @@ they are.
 
 ### New Capabilities
 - `mcp-server`: the MCP endpoint, its authentication as an OAuth protected resource, how a token maps to
-  an active Fiszki user, scope checks and error behavior shared by all tools.
-- `mcp-leaderboard-tool`: the `get_leaderboard` tool, its input, output and access.
+  an active Fiszki user, scope checks, and the rules shared by all tools: error behavior, structured
+  content that matches its output schema, and a view for every tool.
+- `mcp-leaderboard-tool`: the `get_leaderboard` tool, its input, output and access, and the MCP App view
+  that shows the ranking.
 - `mcp-flashcards-tool`: the `get_user_flashcards` tool, who may read whose flashcards, its output, and
   the MCP App view that shows the flashcards.
 

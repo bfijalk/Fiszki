@@ -448,11 +448,18 @@ App, **`https://fiszki-mcp.azurewebsites.net/mcp`**, reads the same database as 
 | Tool | Input | What it returns | Scope |
 |---|---|---|---|
 | `get_leaderboard` | `page` (optional, 30 users per page) | The ranking exactly as on the Leaderboard page (masked emails, points, flashcards, learned, progress) and the caller's own position and gap to the user above | `leaderboard:read` |
-| `get_user_flashcards` | `email` | All flashcards of that user (active and learned, AI and manual, newest first, at most 1000). Your own, or anyone's for an administrator; another user's email answers "No user with this email was found." | `flashcards:read` |
+| `get_user_flashcards` | `email` (optional) | All flashcards of a user (active and learned, AI and manual, newest first, at most 1000). Without `email`, your own: the server knows you from the sign-in, so "show my flashcards" needs no email. With `email`, your own, or anyone's for an administrator; another user's email answers "No user with this email was found." | `flashcards:read` |
 
-`get_user_flashcards` comes with an **MCP App** view (`ui://fiszki/flashcards.html`): hosts that support
-MCP Apps show the flashcards as cards that flip between question and answer, with All / Active / Learned
-filters. Other hosts get the same data as text.
+Every tool comes with an **MCP App** view, which hosts that support MCP Apps (such as Claude Desktop and
+VS Code) show in the chat instead of text. Other hosts, Claude Code among them, get the same data as text.
+
+| Tool | View | What it shows |
+|---|---|---|
+| `get_leaderboard` | `ui://fiszki/leaderboard.html` | Your place (position, points, flashcards, learned, progress bar, gap to the user above or "You lead the ranking") above a table of the page, with your row highlighted and the first three positions marked |
+| `get_user_flashcards` | `ui://fiszki/flashcards.html` | The flashcards as cards that flip between question and answer, with All / Active / Learned filters |
+
+The views are self-contained HTML files in `Fiszki.McpServer/ui/`, embedded in the assembly. A new tool
+needs its own view: `ViewTests.EveryTool_HasAViewServedWithTheMcpAppsMimeType` fails without one.
 
 ### Signing in
 

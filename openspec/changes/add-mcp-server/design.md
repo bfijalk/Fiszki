@@ -32,11 +32,12 @@ See proposal.md for the motivation and the specs for the required behavior.
 - The access rule "own flashcards, or any user's for an administrator" lives in the services layer and
   is unit tested like the rest of the business rules.
 - A host that does not support MCP Apps still gets a complete, readable answer.
+- A host that supports MCP Apps shows every tool's result as a designed view, not as plain text (D11).
 
 **Non-Goals:**
 - No HTTP API in the web app for the MCP server to call.
-- No write tools, no prompts and no resources other than the flashcard view.
-- No browser tests of the view inside a real host. Hosts are checked by hand (task group 7).
+- No write tools, no prompts and no resources other than the tools' views.
+- No browser tests of the views inside a real host. Hosts are checked by hand (task group 7).
 - No admin screen for roles.
 
 ## Decisions
@@ -112,10 +113,12 @@ answers inside the JSON-RPC response and hides unauthorized tools from `tools/li
 
 ### D6: The access rule as a service in `Fiszki.Services`
 
-A new `IUserFlashcardsService.GetByEmailAsync(Guid callerId, string email, CancellationToken)`:
-1. An empty email gives a validation error.
+A new `IUserFlashcardsService.GetByEmailAsync(Guid callerId, string? email, CancellationToken)`:
+1. No email, or an empty one, means the caller: the target is the caller, found by id, and no audit log
+   entry is written. This is what "show my flashcards" uses, since the caller is already known from the
+   token and need not type their email.
 2. Load the caller's role from `users`.
-3. Find the target user by email ignoring letter case, as `UserService.LoginAsync` does.
+3. Otherwise find the target user by email ignoring letter case, as `UserService.LoginAsync` does.
 4. If the target is missing, or is not the caller while the caller is not `Admin`, throw
    `DomainNotFoundException`. The tool turns that into "No user with this email was found."
 5. Return the target's email, the counts (all, active, archived) and the 1000 newest flashcards by
@@ -128,6 +131,11 @@ entry with both user ids and no flashcard content, so such reads can be audited.
 Alternative: put the rule in the MCP tool. The rule would then sit outside the services layer and its
 unit tests, and a later caller could skip it.
 
+Alternative for the caller's own flashcards: a third tool `get_my_flashcards` without inputs. It is
+plainer for the model, but adds a tool, a scope mapping (D5) and a view link for the same result. The
+optional `email` keeps one tool, and its description tells the model to leave `email` out for the caller's
+own flashcards.
+
 ### D7: Tool results carry text and structured content
 
 Both tools return a `CallToolResult` with:
@@ -138,6 +146,17 @@ Both tools return a `CallToolResult` with:
 The leaderboard tool maps `LeaderboardPageDto` field by field. The flashcards tool maps the service
 result and adds the `truncated` flag and the total count. Hosts differ in which part they show the model,
 so each part is complete on its own.
+
+Structured content is serialized with a copy of `McpJsonUtilities.DefaultOptions` whose
+`DefaultIgnoreCondition` is `Never`. The SDK's options leave out null properties, while the output schema
+generated from the result records lists every property as required (nullable ones with a `null` type),
+so a missing property fails a host that checks the schema. Found after the first deploy: Claude Code
+rejected `get_user_flashcards` for a user with active flashcards (`archivedAt`) and would reject
+`get_leaderboard` for the leader (`rivalMaskedEmail`, `pointsGap`), showing an error instead of the text form.
+
+Alternative: make the nullable record parameters optional (`= null`), so the schema stops requiring them.
+Clients and the views would then have to handle a missing property and `null` as two cases, and every new
+nullable field would need the same care.
 
 ### D8: The flashcard view as one self-contained HTML file
 
@@ -181,15 +200,17 @@ proves brittle during the host checks, bundling the SDK is the fallback.
 
 ### D9: Tests
 
-- **Unit tests** in `Fiszki.Tests` for `IUserFlashcardsService`: own email, admin and another user,
-  basic user and another user, unknown email, empty email, letter case, role changed between calls,
+- **Unit tests** in `Fiszki.Tests` for `IUserFlashcardsService`: own email, no email and an empty email
+  (both the caller's own), admin and another user, basic user and another user, unknown email, letter case, role changed between calls,
   mixed states and sources, order, the 1000 cap and the counts.
 - **Integration tests** in a new `Fiszki.McpServer.Tests` project with `WebApplicationFactory`, the
   in-memory database and a test signing key. The tests issue their own JWTs and send JSON-RPC requests
   to `/mcp` over the factory's `HttpClient`, as a host does over the Streamable HTTP transport, so the
   status codes and `WWW-Authenticate` headers of 401 and 403 can be checked. They cover each scenario of
-  the `mcp-server` spec, both tools end to end, that the view resource is listed with the Apps MIME type
-  and contains no `http://` or `https://` references, and that a server with a missing or malformed
+  the `mcp-server` spec, both tools end to end, the structured content of both tools checked against
+  their declared output schema (D7: required properties and types, for the leader and for active and
+  archived flashcards), that every tool names a view resource that is listed with the Apps MIME type and
+  contains no `http://` or `https://` references (D11), and that a server with a missing or malformed
   issuer or resource address refuses to start.
 - CI runs the new test project in the unit-test job.
 
@@ -233,16 +254,41 @@ proves brittle during the host checks, bundling the SDK is the fallback.
   MCP server on every merge, also for UI or documentation changes. The risk of the chosen way is a path
   that matters but is not listed; the list above covers every project the server references.
 
+### D11: A view for every tool, starting with the leaderboard view
+
+Every tool links an MCP App view (spec `mcp-server`, "Every tool has a view"). The leaderboard view is
+`ui/leaderboard.html`, built and registered like the flashcard view (D8): an embedded resource
+`ui://fiszki/leaderboard.html` with `McpApps.HtmlMimeType`, linked with `[McpAppUi]` on `get_leaderboard`,
+inline CSS and plain JavaScript, `textContent` only, the same handshake, theme handling and size
+reporting, and the text block shown when the result is a tool error.
+
+- Layout: a summary card for the caller (position, points, flashcards, learned flashcards, learning
+  progress as a bar, and the gap to the user above or "You lead the ranking"), then a table of the page
+  with the caller's row highlighted and the first three positions marked, and "Page X of Y" under it.
+- The view shows only the page in the result and calls no tools itself. Another page is asked for in the
+  chat, and the model calls the tool again. The view then sends no `tools/call` requests, and hosts show
+  no approval prompts for them.
+- The two views share colors and handshake code by copy. Sharing them would need the build step D8
+  rejected; with two small views a copy is cheaper. A third tool is the point to revisit this.
+- An integration test requires every tool in `tools/list` to name a `ui://fiszki/` resource that the
+  server serves with the Apps MIME type, so a new tool without a view fails the build.
+
+Alternative: one view for both tools that switches on the shape of `structuredContent`. Fewer files, but
+every change to one tool's view risks the other, and the resource's title and description could not
+describe what it shows.
+
 ## Risks / Trade-offs
 
 - [The Apps extension APIs are experimental and may change] → Pin 2.4.0, suppress the experimental
   diagnostic only in `Fiszki.McpServer.csproj`, and review the release notes on upgrade.
-- [Hosts implement MCP Apps differently, or not at all] → The text form is always complete. The view is
+- [Hosts implement MCP Apps differently, or not at all] → The text form is always complete. The views are
   checked by hand in VS Code and in Claude before release.
+- [The structured content and its generated output schema can drift apart] → Integration tests check both
+  tools' structured content against the declared output schema (D7, D9).
 - [Flashcard content written by users reaches a model and could carry prompt injection, more so when an
   administrator reads another user's cards] → All tools are read-only, so injected instructions cannot
-  change data through this server. The text form presents the flashcards as quoted data, and the view
-  never runs content.
+  change data through this server. The text form presents the flashcards as quoted data, and the views
+  never run content.
 - [Data leaves Fiszki for the AI provider] → The consent page from change `add-oauth-authorization-server`
   says so before any token is issued.
 - [A disconnect takes up to 15 minutes to take effect] → Bounded by the token lifetime, and stated in the

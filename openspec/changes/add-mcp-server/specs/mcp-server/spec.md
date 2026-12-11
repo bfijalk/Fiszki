@@ -94,3 +94,53 @@ traces or database messages.
 - **GIVEN** the database cannot be reached
 - **WHEN** a client calls `get_leaderboard`
 - **THEN** the result is a tool error with the generic message and no technical details
+
+### Requirement: Structured content matches the output schema
+Every tool SHALL declare an output schema, and the structured content of its successful result SHALL
+validate against that schema. A property without a value SHALL be sent as `null`, not left out.
+
+#### Scenario: Leader of the ranking
+- **GIVEN** the caller is at position 1
+- **WHEN** the caller calls `get_leaderboard`
+- **THEN** the structured content has `rivalMaskedEmail` and `pointsGap` set to `null` and validates against the tool's output schema
+
+#### Scenario: Active flashcards
+- **GIVEN** the user has active and archived flashcards
+- **WHEN** the user calls `get_user_flashcards` with their own email
+- **THEN** every active flashcard in the structured content has `archivedAt` set to `null`, and the content validates against the tool's output schema
+
+### Requirement: Every tool has a view
+Every tool SHALL be linked to an MCP App view, so that a host that supports MCP Apps shows the tool's
+result in the chat as a designed view instead of plain text. Every tool SHALL still return its complete
+text form for hosts without MCP Apps.
+
+#### Scenario: Tool list
+- **WHEN** a client with a valid access token asks for the tool list
+- **THEN** every tool names a `ui://fiszki/` view resource, and the server serves each such resource with the MCP Apps MIME type
+
+#### Scenario: Host without MCP Apps
+- **WHEN** a host that does not support MCP Apps calls any tool
+- **THEN** it gets the tool's complete text form
+
+### Requirement: Views are self-contained and show data as text
+Every view SHALL load nothing from outside the server's own resource, SHALL show Fiszki data such as
+flashcard content and masked emails as plain text and never as HTML or script, and SHALL follow the
+host's light or dark theme.
+
+#### Scenario: Markup in Fiszki data
+- **GIVEN** a value shown by a view contains `<script>alert(1)</script>`
+- **WHEN** the view shows it
+- **THEN** the view shows those characters literally and no script runs
+
+#### Scenario: Dark theme
+- **GIVEN** the host reports the dark theme
+- **WHEN** a view is shown
+- **THEN** the view uses dark colors
+
+### Requirement: Tool errors in a view
+When a tool returns a tool error, its view SHALL show the error message instead of an empty view.
+
+#### Scenario: Tool error in a view
+- **GIVEN** a host that supports MCP Apps
+- **WHEN** `get_user_flashcards` returns the tool error "No user with this email was found."
+- **THEN** the view shows that message
