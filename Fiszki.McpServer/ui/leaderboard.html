@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiszki leaderboard</title>
+<!--
+  MCP App view of the tool get_leaderboard (change add-mcp-server, design D11; MCP Apps 2026-01-26).
+  Built like the flashcard view (design D8): one self-contained file with no external scripts, styles, fonts
+  or images, and every value from Fiszki written with textContent, never parsed as markup. The colors and the
+  handshake are copied from flashcards.html on purpose (design D11); keep the two in step.
+-->
+<style>
+  :root {
+    --fz-bg: var(--color-background-primary, #ffffff);
+    --fz-surface: var(--color-background-secondary, #f4f6fa);
+    --fz-text: var(--color-text-primary, #1d2433);
+    --fz-muted: var(--color-text-secondary, #5b6478);
+    --fz-border: var(--color-border-primary, #d9dee8);
+    --fz-accent: #3b6fd8;
+    --fz-accent-soft: rgba(59, 111, 216, 0.10);
+    --fz-learned: #2e8b57;
+    --fz-gold: #c9a227;
+    --fz-silver: #8e99ab;
+    --fz-bronze: #b0703c;
+    --fz-font: var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --fz-bg: var(--color-background-primary, #1b1f27);
+    --fz-surface: var(--color-background-secondary, #262b36);
+    --fz-text: var(--color-text-primary, #e8ebf2);
+    --fz-muted: var(--color-text-secondary, #a3abbd);
+    --fz-border: var(--color-border-primary, #3a4150);
+    --fz-accent: #7aa2ff;
+    --fz-accent-soft: rgba(122, 162, 255, 0.14);
+    --fz-learned: #5cc28a;
+    --fz-gold: #e0bb45;
+    --fz-silver: #b3bccb;
+    --fz-bronze: #d08c55;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fz-bg: var(--color-background-primary, #1b1f27);
+      --fz-surface: var(--color-background-secondary, #262b36);
+      --fz-text: var(--color-text-primary, #e8ebf2);
+      --fz-muted: var(--color-text-secondary, #a3abbd);
+      --fz-border: var(--color-border-primary, #3a4150);
+      --fz-accent: #7aa2ff;
+      --fz-accent-soft: rgba(122, 162, 255, 0.14);
+      --fz-learned: #5cc28a;
+      --fz-gold: #e0bb45;
+      --fz-silver: #b3bccb;
+      --fz-bronze: #d08c55;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; background: var(--fz-bg); color: var(--fz-text); font: 14px/1.45 var(--fz-font); }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .counts { color: var(--fz-muted); font-size: 13px; }
+
+  .summary {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 12px 14px; margin-bottom: 12px;
+    border-radius: 10px; background: var(--fz-surface); border: 1px solid var(--fz-border);
+  }
+  .place { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
+  .place .position { font-size: 26px; font-weight: 700; line-height: 1.1; color: var(--fz-accent); }
+  .place .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fz-muted); }
+  .details { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 6px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .stat strong { font-weight: 600; }
+  .stat span { color: var(--fz-muted); }
+  .rival { color: var(--fz-muted); overflow-wrap: anywhere; }
+  .rival.leader { color: var(--fz-learned); font-weight: 600; }
+
+  .bar { display: flex; align-items: center; gap: 8px; }
+  .track { flex: 1; height: 6px; min-width: 60px; border-radius: 999px; background: var(--fz-border); overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; background: var(--fz-learned); }
+  .bar .percent { font-size: 12px; color: var(--fz-muted); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th {
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fz-muted);
+    text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--fz-border);
+  }
+  td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--fz-border); }
+  th.user, td.user { text-align: left; }
+  th.pos, td.pos { text-align: center; width: 44px; }
+  th.progress, td.progress { width: 26%; min-width: 110px; }
+  td.user { overflow-wrap: break-word; }
+  tr.me td { background: var(--fz-accent-soft); font-weight: 600; }
+  tr.me td:first-child { box-shadow: inset 3px 0 0 var(--fz-accent); }
+  .you { margin-left: 6px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--fz-accent); color: var(--fz-accent); }
+  .medal {
+    display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+    font-size: 12px; font-weight: 700; color: #ffffff;
+  }
+  .medal.p1 { background: var(--fz-gold); }
+  .medal.p2 { background: var(--fz-silver); }
+  .medal.p3 { background: var(--fz-bronze); }
+  .page { color: var(--fz-muted); font-size: 12px; margin: 10px 0 0; }
+  .status { color: var(--fz-muted); padding: 16px 0; }
+  pre.fallback { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+
+  @media (max-width: 480px) {
+    .wide { display: none; }
+    th.progress, td.progress { width: auto; min-width: 0; }
+    td.progress .track { display: none; }
+  }
+</style>
+</head>
+<body>
+<p class="status" id="status">Loading the leaderboard...</p>
+<main id="view" hidden>
+  <header>
+    <h1>Fiszki leaderboard</h1>
+    <span class="counts" id="counts"></span>
+  </header>
+  <section class="summary" aria-label="Your place">
+    <div class="place">
+      <span class="position" id="position"></span>
+      <span class="label">Your place</span>
+    </div>
+    <div class="details">
+      <div class="stats" id="stats"></div>
+      <div id="progress"></div>
+      <div class="rival" id="rival"></div>
+    </div>
+  </section>
+  <table>
+    <thead>
+      <tr>
+        <th class="pos" scope="col">#</th>
+        <th class="user" scope="col">User</th>
+        <th scope="col">Points</th>
+        <th class="wide" scope="col">Flashcards</th>
+        <th class="wide" scope="col">Learned</th>
+        <th class="progress" scope="col">Progress</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="page" id="page"></p>
+</main>
+<script>
+(() => {
+  "use strict";
+
+  // ---- MCP Apps messaging: JSON-RPC 2.0 over postMessage with the host ----
+  let nextId = 1;
+  const pending = new Map();
+  const post = (message) => window.parent.postMessage(message, "*");
+  const request = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    post({ jsonrpc: "2.0", id, method, params });
+  });
+  const notify = (method, params) => post({ jsonrpc: "2.0", method, params });
+
+  // ---- Rendering ----
+  const $ = (id) => document.getElementById(id);
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  const points = (n) => n + (n === 1 ? " point" : " points");
+
+  function progressBar(percent) {
+    const value = Math.max(0, Math.min(100, Number(percent) || 0));
+    const bar = el("div", "bar");
+    bar.setAttribute("role", "img");
+    bar.setAttribute("aria-label", "Learning progress " + value + "%");
+    const track = el("div", "track");
+    const fill = el("div", "fill");
+    fill.style.width = value + "%";
+    track.append(fill);
+    bar.append(track, el("span", "percent", value + "%"));
+    return bar;
+  }
+
+  function stat(value, label) {
+    const node = el("span", "stat");
+    node.append(el("strong", null, value), el("span", null, " " + label));
+    return node;
+  }
+
+  function positionCell(position) {
+    const cell = el("td", "pos");
+    cell.append(position <= 3 ? el("span", "medal p" + position, position) : document.createTextNode(String(position)));
+    return cell;
+  }
+
+  function rowNode(row) {
+    const tr = el("tr", row.isCaller ? "me" : null);
+    const user = el("td", "user", row.maskedEmail);
+    if (row.isCaller) user.append(el("span", "you", "You"));
+    const progress = el("td", "progress");
+    progress.append(progressBar(row.learningProgress));
+    tr.append(
+      positionCell(row.position),
+      user,
+      el("td", null, row.points),
+      el("td", "wide", row.flashcards),
+      el("td", "wide", row.archived),
+      progress);
+    return tr;
+  }
+
+  function rivalText(me) {
+    if (me.isLeader) return "You lead the ranking.";
+    if (me.pointsGap > 0) return me.rivalMaskedEmail + ", directly above you, has " + points(me.pointsGap) + " more.";
+    return me.rivalMaskedEmail + ", directly above you, has the same points but reached them first.";
+  }
+
+  function render(data) {
+    const me = data.caller;
+    $("status").hidden = true;
+    $("view").hidden = false;
+    $("counts").textContent = data.totalUsers + (data.totalUsers === 1 ? " user" : " users");
+
+    $("position").textContent = "#" + me.position;
+    $("stats").replaceChildren(
+      stat(me.points, me.points === 1 ? "point" : "points"),
+      stat(me.flashcards, me.flashcards === 1 ? "flashcard" : "flashcards"),
+      stat(me.archived, "learned"));
+    $("progress").replaceChildren(progressBar(me.learningProgress));
+    const rival = $("rival");
+    rival.textContent = rivalText(me);
+    rival.className = me.isLeader ? "rival leader" : "rival";
+
+    $("rows").replaceChildren(...(data.rows || []).map(rowNode));
+
+    let page = "Page " + data.page + " of " + data.totalPages + ".";
+    if (!(data.rows || []).some((r) => r.isCaller) && data.pageSize > 0) {
+      page += " You are on page " + Math.ceil(me.position / data.pageSize) + ".";
+    }
+    $("page").textContent = page;
+  }
+
+  function showText(result) {
+    // A tool error, or a host that sends no structured content, still gets the readable form.
+    const text = (result && Array.isArray(result.content))
+      ? result.content.filter((b) => b && b.type === "text").map((b) => b.text).join("\n")
+      : "";
+    const status = $("status");
+    status.replaceChildren(el("pre", "fallback", text || "No leaderboard to show."));
+    status.hidden = false;
+    $("view").hidden = true;
+  }
+
+  // ---- Theme from the host ----
+  function applyHostContext(context) {
+    if (!context) return;
+    if (context.theme === "dark" || context.theme === "light") {
+      document.documentElement.setAttribute("data-theme", context.theme);
+    }
+    const variables = context.styles && context.styles.variables;
+    if (variables && typeof variables === "object") {
+      for (const [name, value] of Object.entries(variables)) {
+        if (typeof name === "string" && name.startsWith("--") && typeof value === "string") {
+          document.documentElement.style.setProperty(name, value);
+        }
+      }
+    }
+  }
+
+  // ---- Messages from the host ----
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const message = event.data;
+    if (!message || message.jsonrpc !== "2.0") return;
+
+    if (message.id !== undefined && message.id !== null && pending.has(message.id) && !message.method) {
+      const waiter = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) waiter.reject(message.error); else waiter.resolve(message.result);
+      return;
+    }
+
+    switch (message.method) {
+      case "ui/notifications/tool-result": {
+        const result = message.params || {};
+        if (result.isError) { showText(result); break; }
+        const data = result.structuredContent;
+        if (data && data.caller && Array.isArray(data.rows)) {
+          render(data);
+        } else {
+          showText(result);
+        }
+        break;
+      }
+      case "ui/notifications/host-context-changed":
+        applyHostContext(message.params);
+        break;
+      case "ui/resource-teardown":
+        if (message.id !== undefined) post({ jsonrpc: "2.0", id: message.id, result: {} });
+        break;
+      default:
+        break;
+    }
+  });
+
+  // ---- Handshake, then report the size whenever it changes ----
+  const app = { name: "fiszki-leaderboard", version: "1.0.0" };
+  const capabilities = { availableDisplayModes: ["inline"] };
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: app,
+    clientInfo: app,
+    appCapabilities: capabilities,
+    capabilities: capabilities,
+  }).then((result) => {
+    applyHostContext(result && result.hostContext);
+  }).catch(() => {
+    // Keep working with the defaults; the host may still send the result.
+  }).finally(() => {
+    notify("ui/notifications/initialized", {});
+  });
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => notify("ui/notifications/size-changed", {
+      width: Math.ceil(document.documentElement.scrollWidth),
+      height: Math.ceil(document.documentElement.scrollHeight),
+    })).observe(document.body);
+  }
+})();
+</script>
+</body>
+</html>

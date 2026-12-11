@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using FluentValidation;
 using Fiszki.McpServer.Authentication;
 using Fiszki.Services.Exceptions;
 using Fiszki.Services.Interfaces;
@@ -36,6 +35,7 @@ public sealed class FiszkiTools
 
     [McpServerTool(Name = GetLeaderboardName, Title = "Fiszki leaderboard", ReadOnly = true, Destructive = false,
         Idempotent = true, OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(LeaderboardToolResult))]
+    [McpAppUi(ResourceUri = FiszkiResources.LeaderboardViewUri)]
     [Description("Shows one page of the Fiszki leaderboard (30 users per page, ranked by points: 1 per flashcard plus 3 per " +
                  "flashcard marked as learned) and the caller's own position. Users appear only by masked email.")]
     public async Task<CallToolResult> GetLeaderboard(
@@ -59,23 +59,21 @@ public sealed class FiszkiTools
     [McpServerTool(Name = GetUserFlashcardsName, Title = "Flashcards of a Fiszki user", ReadOnly = true, Destructive = false,
         Idempotent = true, OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(UserFlashcardsToolResult))]
     [McpAppUi(ResourceUri = FiszkiResources.FlashcardsViewUri)]
-    [Description("Shows all flashcards of the Fiszki user with the given email: active and learned (archived), created " +
-                 "with AI or by hand, newest first, at most 1000. Users can read their own flashcards; administrators can " +
-                 "read anyone's.")]
+    [Description("Shows all flashcards of a Fiszki user: active and learned (archived), created with AI or by hand, " +
+                 "newest first, at most 1000. Leave email out to show the signed-in caller's own flashcards, for example " +
+                 "when the user asks to see their flashcards; the caller is known from the sign-in, so never ask for " +
+                 "their email. Give an email only to read another user's flashcards, which only administrators can do.")]
     public async Task<CallToolResult> GetUserFlashcards(
         IUserFlashcardsService flashcards,
-        [Description("The user's email address, matched ignoring letter case.")] string email,
+        [Description("Optional. Another user's email address, matched ignoring letter case. Leave it out for the " +
+                     "caller's own flashcards.")] string? email = null,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            var result = await flashcards.GetByEmailAsync(CallerId, email ?? string.Empty, cancellationToken);
+            var result = await flashcards.GetByEmailAsync(CallerId, email, cancellationToken);
             var structured = ToResult(result);
             return ToolResults.Success(FlashcardsText(structured), structured);
-        }
-        catch (ValidationException)
-        {
-            return ToolResults.Error(Fiszki.Services.Services.UserFlashcardsService.EmailRequiredMessage);
         }
         catch (DomainNotFoundException)
         {

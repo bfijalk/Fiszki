@@ -19,9 +19,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The MCP App view, served as the resource ui://fiszki/flashcards.html -->
-    <EmbeddedResource Include="ui\flashcards.html" />
-    <Content Remove="ui\flashcards.html" />
+    <!-- The MCP App views, one per tool, served as the resources ui://fiszki/<file name> -->
+    <EmbeddedResource Include="ui\*.html" />
+    <Content Remove="ui\*.html" />
   </ItemGroup>
 
   <ItemGroup>

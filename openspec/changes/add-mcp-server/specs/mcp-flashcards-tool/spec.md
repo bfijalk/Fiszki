@@ -2,27 +2,34 @@
 
 ## Purpose
 
-Lets an MCP host show all flashcards of one Fiszki user, chosen by email, as flip cards, while keeping
-each user's flashcards private to that user and to administrators.
+Lets an MCP host show all flashcards of one Fiszki user as flip cards: the signed-in caller's own by
+default, or another user's chosen by email, while keeping each user's flashcards private to that user and
+to administrators.
 
 ## ADDED Requirements
 
-### Requirement: Email as the only input
-The `get_user_flashcards` tool SHALL take exactly one required input, `email`. It SHALL find the user by
-email ignoring letter case, as the Login page does. An empty email SHALL be refused with the tool error
-"An email is required."
+### Requirement: Optional email as the only input
+The `get_user_flashcards` tool SHALL take one optional input, `email`. Without an email, or with an empty
+one, it SHALL return the caller's own flashcards, the caller being the user of the access token. With an
+email, it SHALL find the user ignoring letter case, as the Login page does.
+
+#### Scenario: No email
+- **GIVEN** the caller owns 3 flashcards
+- **WHEN** the caller calls the tool without an email
+- **THEN** the result holds those 3 flashcards and the caller's email
+
+#### Scenario: Empty email
+- **WHEN** the caller calls the tool with an empty email
+- **THEN** the result holds the caller's own flashcards
 
 #### Scenario: Letter case ignored
 - **GIVEN** a user registered as `Jan.Kowalski@example.com`
 - **WHEN** that user calls the tool with `jan.kowalski@example.com`
 - **THEN** the tool returns that user's flashcards
 
-#### Scenario: Empty email
-- **WHEN** the caller calls the tool with an empty email
-- **THEN** the result is the tool error "An email is required."
-
 ### Requirement: Users read their own flashcards
-When the email belongs to the caller, the tool SHALL return the caller's flashcards.
+When no email is given, or the email belongs to the caller, the tool SHALL return the caller's
+flashcards.
 
 #### Scenario: Own email
 - **GIVEN** the caller owns 3 flashcards
