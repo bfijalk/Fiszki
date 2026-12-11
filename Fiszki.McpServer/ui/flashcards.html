@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiszki flashcards</title>
+<!--
+  MCP App view of the tool get_user_flashcards (change add-mcp-server, design D8; MCP Apps 2026-01-26).
+  One self-contained file: no external scripts, styles, fonts or images, so the host's default content
+  security policy needs no exceptions. Flashcard content is user data and is only ever written with
+  textContent, never parsed as markup.
+-->
+<style>
+  :root {
+    --fz-bg: var(--color-background-primary, #ffffff);
+    --fz-surface: var(--color-background-secondary, #f4f6fa);
+    --fz-text: var(--color-text-primary, #1d2433);
+    --fz-muted: var(--color-text-secondary, #5b6478);
+    --fz-border: var(--color-border-primary, #d9dee8);
+    --fz-accent: #3b6fd8;
+    --fz-learned: #2e8b57;
+    --fz-font: var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --fz-bg: var(--color-background-primary, #1b1f27);
+    --fz-surface: var(--color-background-secondary, #262b36);
+    --fz-text: var(--color-text-primary, #e8ebf2);
+    --fz-muted: var(--color-text-secondary, #a3abbd);
+    --fz-border: var(--color-border-primary, #3a4150);
+    --fz-accent: #7aa2ff;
+    --fz-learned: #5cc28a;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fz-bg: var(--color-background-primary, #1b1f27);
+      --fz-surface: var(--color-background-secondary, #262b36);
+      --fz-text: var(--color-text-primary, #e8ebf2);
+      --fz-muted: var(--color-text-secondary, #a3abbd);
+      --fz-border: var(--color-border-primary, #3a4150);
+      --fz-accent: #7aa2ff;
+      --fz-learned: #5cc28a;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; background: var(--fz-bg); color: var(--fz-text); font: 14px/1.45 var(--fz-font); }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .counts { color: var(--fz-muted); font-size: 13px; }
+  .note { color: var(--fz-muted); font-size: 12px; margin: 0 0 10px; }
+  .filters { display: flex; gap: 6px; margin-bottom: 12px; }
+  .filters button {
+    font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--fz-border); background: var(--fz-surface); color: var(--fz-text);
+  }
+  .filters button[aria-pressed="true"] { border-color: var(--fz-accent); color: var(--fz-accent); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  .card { perspective: 900px; border: 0; padding: 0; background: none; text-align: left; cursor: pointer; min-height: 150px; font: inherit; color: inherit; }
+  .card:focus-visible { outline: 2px solid var(--fz-accent); outline-offset: 2px; border-radius: 10px; }
+  .inner { position: relative; height: 100%; min-height: 150px; transition: transform 0.35s ease; transform-style: preserve-3d; }
+  .card.flipped .inner { transform: rotateY(180deg); }
+  .face {
+    position: absolute; inset: 0; padding: 10px 12px; border-radius: 10px; backface-visibility: hidden;
+    background: var(--fz-surface); border: 1px solid var(--fz-border); display: flex; flex-direction: column; gap: 6px;
+  }
+  .back { transform: rotateY(180deg); }
+  .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fz-muted); }
+  .content { flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; overflow: auto; }
+  .markers { display: flex; flex-wrap: wrap; gap: 4px; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--fz-border); color: var(--fz-muted); }
+  .badge.learned { border-color: var(--fz-learned); color: var(--fz-learned); }
+  .tags { font-size: 11px; color: var(--fz-muted); overflow-wrap: anywhere; }
+  .empty, .status { color: var(--fz-muted); padding: 16px 0; }
+  pre.fallback { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+  @media (prefers-reduced-motion: reduce) { .inner { transition: none; } }
+</style>
+</head>
+<body>
+<p class="status" id="status">Loading flashcards...</p>
+<main id="view" hidden>
+  <header>
+    <h1 id="title"></h1>
+    <span class="counts" id="counts"></span>
+  </header>
+  <p class="note" id="truncated" hidden></p>
+  <div class="filters" role="group" aria-label="Show">
+    <button type="button" data-filter="all" aria-pressed="true">All</button>
+    <button type="button" data-filter="active" aria-pressed="false">Active</button>
+    <button type="button" data-filter="archived" aria-pressed="false">Learned</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="empty" id="empty" hidden></p>
+</main>
+<script>
+(() => {
+  "use strict";
+
+  // ---- MCP Apps messaging: JSON-RPC 2.0 over postMessage with the host ----
+  let nextId = 1;
+  const pending = new Map();
+  const post = (message) => window.parent.postMessage(message, "*");
+  const request = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    post({ jsonrpc: "2.0", id, method, params });
+  });
+  const notify = (method, params) => post({ jsonrpc: "2.0", method, params });
+
+  // ---- State and rendering ----
+  let data = null;
+  let filter = "all";
+  const $ = (id) => document.getElementById(id);
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function face(side, label, text, card) {
+    const node = el("div", "face " + side);
+    node.append(el("span", "label", label), el("div", "content", text));
+    const markers = el("div", "markers");
+    markers.append(el("span", "badge", card.source === "manual" ? "Manual" : "AI"));
+    if (card.archivedAt) markers.append(el("span", "badge learned", "Learned"));
+    node.append(markers);
+    if (Array.isArray(card.tags) && card.tags.length > 0) node.append(el("div", "tags", card.tags.join(", ")));
+    return node;
+  }
+
+  function cardNode(card) {
+    const button = el("button", "card");
+    button.type = "button";
+    button.setAttribute("aria-label", "Flashcard. Activate to flip between question and answer.");
+    const inner = el("div", "inner");
+    inner.append(face("front", "Question", card.question, card), face("back", "Answer", card.answer, card));
+    button.append(inner);
+    button.addEventListener("click", () => button.classList.toggle("flipped"));
+    return button;
+  }
+
+  function render() {
+    if (!data) return;
+    $("status").hidden = true;
+    $("view").hidden = false;
+    $("title").textContent = "Flashcards of " + data.email;
+    $("counts").textContent = data.total + " in total, " + data.active + " active, " + data.archived + " learned";
+    const truncated = $("truncated");
+    truncated.hidden = !data.truncated;
+    truncated.textContent = data.truncated ? "Showing the newest " + data.returned + " of " + data.total + "." : "";
+
+    const cards = (data.flashcards || []).filter((c) =>
+      filter === "all" ? true : filter === "archived" ? !!c.archivedAt : !c.archivedAt);
+    const grid = $("grid");
+    grid.replaceChildren(...cards.map(cardNode));
+    const empty = $("empty");
+    empty.hidden = cards.length > 0;
+    empty.textContent = data.total === 0 ? "This user has no flashcards yet." : "No flashcards match this filter.";
+  }
+
+  function showText(result) {
+    // A host that sends no structured content still gets the readable form.
+    const text = (result && Array.isArray(result.content))
+      ? result.content.filter((b) => b && b.type === "text").map((b) => b.text).join("\n")
+      : "";
+    const status = $("status");
+    status.replaceChildren(el("pre", "fallback", text || "No flashcards to show."));
+    status.hidden = false;
+    $("view").hidden = true;
+  }
+
+  document.querySelectorAll("[data-filter]").forEach((button) => {
+    button.addEventListener("click", () => {
+      filter = button.getAttribute("data-filter");
+      document.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      render();
+    });
+  });
+
+  // ---- Theme from the host ----
+  function applyHostContext(context) {
+    if (!context) return;
+    if (context.theme === "dark" || context.theme === "light") {
+      document.documentElement.setAttribute("data-theme", context.theme);
+    }
+    const variables = context.styles && context.styles.variables;
+    if (variables && typeof variables === "object") {
+      for (const [name, value] of Object.entries(variables)) {
+        if (typeof name === "string" && name.startsWith("--") && typeof value === "string") {
+          document.documentElement.style.setProperty(name, value);
+        }
+      }
+    }
+  }
+
+  // ---- Messages from the host ----
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const message = event.data;
+    if (!message || message.jsonrpc !== "2.0") return;
+
+    if (message.id !== undefined && message.id !== null && pending.has(message.id) && !message.method) {
+      const waiter = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) waiter.reject(message.error); else waiter.resolve(message.result);
+      return;
+    }
+
+    switch (message.method) {
+      case "ui/notifications/tool-result": {
+        const result = message.params || {};
+        if (result.isError) { showText(result); break; }
+        if (result.structuredContent && Array.isArray(result.structuredContent.flashcards)) {
+          data = result.structuredContent;
+          render();
+        } else {
+          showText(result);
+        }
+        break;
+      }
+      case "ui/notifications/host-context-changed":
+        applyHostContext(message.params);
+        break;
+      case "ui/resource-teardown":
+        if (message.id !== undefined) post({ jsonrpc: "2.0", id: message.id, result: {} });
+        break;
+      default:
+        break;
+    }
+  });
+
+  // ---- Handshake, then report the size whenever it changes ----
+  const app = { name: "fiszki-flashcards", version: "1.0.0" };
+  const capabilities = { availableDisplayModes: ["inline"] };
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: app,
+    clientInfo: app,
+    appCapabilities: capabilities,
+    capabilities: capabilities,
+  }).then((result) => {
+    applyHostContext(result && result.hostContext);
+  }).catch(() => {
+    // Keep working with the defaults; the host may still send the result.
+  }).finally(() => {
+    notify("ui/notifications/initialized", {});
+  });
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => notify("ui/notifications/size-changed", {
+      width: Math.ceil(document.documentElement.scrollWidth),
+      height: Math.ceil(document.documentElement.scrollHeight),
+    })).observe(document.body);
+  }
+})();
+</script>
+</body>
+</html>

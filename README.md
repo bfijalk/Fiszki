@@ -21,11 +21,12 @@ A modern web application that revolutionizes flashcard creation by combining AI 
 7. [CI/CD Pipeline](#cicd-pipeline)
 8. [Deployment](#deployment)
 9. [Environment Configuration](#environment-configuration)
-10. [Architecture](#architecture)
-11. [Security & Privacy](#security--privacy)
-12. [Contributing](#contributing)
-13. [Roadmap](#roadmap)
-14. [License](#license)
+10. [MCP Server](#mcp-server)
+11. [Architecture](#architecture)
+12. [Security & Privacy](#security--privacy)
+13. [Contributing](#contributing)
+14. [Roadmap](#roadmap)
+15. [License](#license)
 
 ---
 
@@ -432,6 +433,91 @@ and the log says which migration is missing.
 **Local development.** `appsettings.Development.json` pre-registers the client `fiszki-test-client` with
 the redirect address `http://127.0.0.1/callback` and the resource `http://localhost:5300/mcp`. The
 functional tests in `Features/OAuthAuthorization.feature` and `Features/ConnectedApps.feature` use it.
+
+---
+
+## MCP Server
+
+`Fiszki.McpServer` is a [Model Context Protocol](https://modelcontextprotocol.io) server that lets AI
+assistants such as Claude and VS Code read Fiszki data for a signed-in user. It runs as its own Azure Web
+App, **`https://fiszki-mcp.azurewebsites.net/mcp`**, reads the same database as the website through
+`Fiszki.Services`, and never changes any data. Design and rules: `openspec/changes/add-mcp-server/`.
+
+### Tools
+
+| Tool | Input | What it returns | Scope |
+|---|---|---|---|
+| `get_leaderboard` | `page` (optional, 30 users per page) | The ranking exactly as on the Leaderboard page (masked emails, points, flashcards, learned, progress) and the caller's own position and gap to the user above | `leaderboard:read` |
+| `get_user_flashcards` | `email` | All flashcards of that user (active and learned, AI and manual, newest first, at most 1000). Your own, or anyone's for an administrator; another user's email answers "No user with this email was found." | `flashcards:read` |
+
+`get_user_flashcards` comes with an **MCP App** view (`ui://fiszki/flashcards.html`): hosts that support
+MCP Apps show the flashcards as cards that flip between question and answer, with All / Active / Learned
+filters. Other hosts get the same data as text.
+
+### Signing in
+
+The server is an OAuth protected resource. A host that connects without a token gets `401` with the
+address of `/.well-known/oauth-protected-resource/mcp`, which names the Fiszki website as the
+authorization server. The user then signs in on the Fiszki sign-in page and allows the app; see
+[OAuth Authorization Server](#oauth-authorization-server-for-mcp-hosts). Apps can be disconnected on the
+**Connected apps** page.
+
+### Connecting
+
+- **Claude** (claude.ai, Claude Desktop): Settings, Connectors, *Add custom connector*, URL
+  `https://fiszki-mcp.azurewebsites.net/mcp`. Leave the advanced OAuth fields empty; Claude identifies
+  itself with its client metadata document.
+- **VS Code**: add the server to `.vscode/mcp.json` (or the user `mcp.json`) and start it from the MCP
+  view; VS Code opens the Fiszki sign-in page in the browser:
+
+  ```json
+  {
+    "servers": {
+      "fiszki": { "type": "http", "url": "https://fiszki-mcp.azurewebsites.net/mcp" }
+    }
+  }
+  ```
+
+- **Claude Code**: `claude mcp add --transport http fiszki https://fiszki-mcp.azurewebsites.net/mcp`. It shows
+  the text form; it does not render MCP App views.
+
+### Configuration (`fiszki-mcp` Web App)
+
+| Setting | Value |
+|---|---|
+| `OAuth__Issuer` | `https://fiszki.azurewebsites.net/` (with the trailing slash, as in the tokens) |
+| `Mcp__ResourceUrl` | `https://fiszki-mcp.azurewebsites.net/mcp` (no trailing slash). The website's `OAuth__Resources__0` must hold exactly the same value |
+| `ConnectionStrings__FiszkiDatabase` | The same database as the website |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` (the app runs on Linux behind Azure's TLS front end) |
+
+The app was created with the Azure CLI (`az webapp create` without `--domain-name-scope`), because the Azure
+portal now always adds a hash and a region to new apps' host names. CI deploys it only when
+`Fiszki.McpServer`, `Fiszki.Services`, `Fiszki.Database` or the workflow changed; a manual run of the
+workflow on `main` with *deploy_mcp* forces a deploy. The publish profile is the repository secret
+`AZURE_MCP_WEBAPP_PUBLISH_PROFILE`.
+
+### Administrators
+
+Administrators can read any user's flashcards through `get_user_flashcards`. There is no screen for roles;
+give the role in the database, and every such read is logged with both user ids:
+
+```sql
+UPDATE users SET "Role" = 'Admin' WHERE lower("Email") = lower('someone@example.com');
+```
+
+The role is read on every call, so setting it back to `'Basic'` takes effect on the next call.
+
+### Running locally
+
+1. Apply the migrations to your local database (see [Database Migrations](#database-migrations)) and run the
+   website (`dotnet run --project Fiszki.csproj`, http://localhost:5290).
+2. Run the MCP server: `dotnet run --project Fiszki.McpServer/Fiszki.McpServer.csproj` (http://localhost:5300).
+   `appsettings.Development.json` points it at the local database, at the website as issuer and at
+   `http://localhost:5300/mcp` as its resource, which matches the website's development configuration.
+3. Connect VS Code to `http://localhost:5300/mcp` as above.
+
+Tests: `dotnet test Fiszki.McpServer.Tests` (the server in memory with test tokens) and the
+`UserFlashcardsService` tests in `Fiszki.Tests`.
 
 ---
 

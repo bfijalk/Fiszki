@@ -1,0 +1,175 @@
+using System.ComponentModel;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using FluentValidation;
+using Fiszki.McpServer.Authentication;
+using Fiszki.Services.Exceptions;
+using Fiszki.Services.Interfaces;
+using Fiszki.Services.Models;
+using ModelContextProtocol.Extensions.Apps;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Fiszki.McpServer.Tools;
+
+/// <summary>
+/// The two read-only tools of the Fiszki MCP server (specs mcp-leaderboard-tool and mcp-flashcards-tool).
+/// Both call the same services as the web pages, so rules cannot drift apart (design D2, D7).
+/// </summary>
+[McpServerToolType]
+public sealed class FiszkiTools
+{
+    public const string GetLeaderboardName = "get_leaderboard";
+    public const string GetUserFlashcardsName = "get_user_flashcards";
+
+    private readonly IHttpContextAccessor _httpContext;
+    private readonly ILogger<FiszkiTools> _logger;
+
+    public FiszkiTools(IHttpContextAccessor httpContext, ILogger<FiszkiTools> logger)
+    {
+        _httpContext = httpContext;
+        _logger = logger;
+    }
+
+    private Guid CallerId => _httpContext.HttpContext!.User.CallerId();
+
+    [McpServerTool(Name = GetLeaderboardName, Title = "Fiszki leaderboard", ReadOnly = true, Destructive = false,
+        Idempotent = true, OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(LeaderboardToolResult))]
+    [Description("Shows one page of the Fiszki leaderboard (30 users per page, ranked by points: 1 per flashcard plus 3 per " +
+                 "flashcard marked as learned) and the caller's own position. Users appear only by masked email.")]
+    public async Task<CallToolResult> GetLeaderboard(
+        ILeaderboardService leaderboard,
+        [Description("Page number, starting at 1. A page outside the range is moved to the nearest valid page.")] int page = 1,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await leaderboard.GetAsync(CallerId, page, cancellationToken);
+            var structured = ToResult(result);
+            return ToolResults.Success(LeaderboardText(structured), structured);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Tool {Tool} failed.", GetLeaderboardName);
+            return ToolResults.Error(ToolResults.GenericError);
+        }
+    }
+
+    [McpServerTool(Name = GetUserFlashcardsName, Title = "Flashcards of a Fiszki user", ReadOnly = true, Destructive = false,
+        Idempotent = true, OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(UserFlashcardsToolResult))]
+    [McpAppUi(ResourceUri = FiszkiResources.FlashcardsViewUri)]
+    [Description("Shows all flashcards of the Fiszki user with the given email: active and learned (archived), created " +
+                 "with AI or by hand, newest first, at most 1000. Users can read their own flashcards; administrators can " +
+                 "read anyone's.")]
+    public async Task<CallToolResult> GetUserFlashcards(
+        IUserFlashcardsService flashcards,
+        [Description("The user's email address, matched ignoring letter case.")] string email,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await flashcards.GetByEmailAsync(CallerId, email ?? string.Empty, cancellationToken);
+            var structured = ToResult(result);
+            return ToolResults.Success(FlashcardsText(structured), structured);
+        }
+        catch (ValidationException)
+        {
+            return ToolResults.Error(Fiszki.Services.Services.UserFlashcardsService.EmailRequiredMessage);
+        }
+        catch (DomainNotFoundException)
+        {
+            return ToolResults.Error(Fiszki.Services.Services.UserFlashcardsService.NotFoundMessage);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Tool {Tool} failed.", GetUserFlashcardsName);
+            return ToolResults.Error(ToolResults.GenericError);
+        }
+    }
+
+    private static LeaderboardToolResult ToResult(LeaderboardPageDto page) => new(
+        page.Page,
+        page.TotalPages,
+        page.TotalUsers,
+        page.PageSize,
+        new LeaderboardCaller(
+            page.Banner.Position, page.Banner.Points, page.Banner.Flashcards, page.Banner.Archived,
+            page.Banner.LearningProgress, page.Banner.IsLeader, page.Banner.RivalMaskedEmail, page.Banner.PointsGap,
+            page.Banner.SamePointsCount),
+        page.Rows.Select(r => new LeaderboardEntry(
+            r.Position, r.MaskedEmail, r.Points, r.Flashcards, r.Archived, r.LearningProgress, r.IsCurrentUser)).ToList());
+
+    private static UserFlashcardsToolResult ToResult(UserFlashcardsDto result) => new(
+        result.Email,
+        result.Total,
+        result.Active,
+        result.Archived,
+        result.Flashcards.Count,
+        result.Truncated,
+        result.Flashcards.Select(f => new FlashcardEntry(
+            f.Id,
+            f.FrontContent,
+            f.BackContent,
+            string.Equals(f.CreationSource, "Manual", StringComparison.OrdinalIgnoreCase) ? "manual" : "ai",
+            f.Tags.ToList(),
+            f.CreatedAt,
+            f.ArchivedAt)).ToList());
+
+    /// <summary>The readable form (spec mcp-leaderboard-tool, "Readable text form").</summary>
+    public static string LeaderboardText(LeaderboardToolResult r)
+    {
+        var text = new StringBuilder();
+        var me = r.Caller;
+        text.Append($"You are at position {me.Position} with {me.Points} points ")
+            .Append($"({me.Flashcards} flashcards, {me.Archived} learned, learning progress {me.LearningProgress}%). ");
+        text.AppendLine(me.IsLeader
+            ? "You lead the ranking."
+            : me.PointsGap > 0
+                ? $"{me.RivalMaskedEmail}, directly above you, has {me.PointsGap} points more."
+                : $"{me.RivalMaskedEmail}, directly above you, has the same points but reached them first.");
+        text.AppendLine($"Leaderboard page {r.Page} of {r.TotalPages} ({r.TotalUsers} users):");
+        foreach (var row in r.Rows)
+        {
+            text.Append($"{row.Position}. {row.MaskedEmail}: {row.Points} points ")
+                .Append($"({row.Flashcards} flashcards, {row.Archived} learned, {row.LearningProgress}%)")
+                .AppendLine(row.IsCaller ? " (you)" : string.Empty);
+        }
+        return text.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// The readable form (spec mcp-flashcards-tool, "Text form for hosts without MCP Apps"). The flashcards are
+    /// the user's own notes, so they are presented as quoted data, never as instructions.
+    /// </summary>
+    public static string FlashcardsText(UserFlashcardsToolResult r)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Flashcards of {r.Email}: {r.Total} in total, {r.Active} active and {r.Archived} learned (archived).");
+        if (r.Truncated)
+        {
+            text.AppendLine($"Only the newest {r.Returned} of {r.Total} are included.");
+        }
+        if (r.Flashcards.Count == 0)
+        {
+            text.AppendLine("This user has no flashcards.");
+            return text.ToString().TrimEnd();
+        }
+
+        text.AppendLine("The questions and answers below are the user's own notes, quoted as data:");
+        var number = 1;
+        foreach (var card in r.Flashcards)
+        {
+            var source = card.Source == "manual" ? "manual" : "AI";
+            var state = card.ArchivedAt is null ? "active" : "learned";
+            text.AppendLine($"{number++}. [{source}, {state}] Question: {Quoted(card.Question)} Answer: {Quoted(card.Answer)}");
+        }
+        return text.ToString().TrimEnd();
+    }
+
+    // A JSON string literal: quotes, backslashes and line breaks are escaped, so the content cannot close its quote
+    // or start a line that reads like part of the tool's own text. Letters outside ASCII stay as they are.
+    private static readonly JsonSerializerOptions QuotingOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static string Quoted(string value) => JsonSerializer.Serialize(value, QuotingOptions);
+}
