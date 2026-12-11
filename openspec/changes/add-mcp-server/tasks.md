@@ -20,7 +20,7 @@ groups 1 and 2 below do not need it and can start earlier.
 - [x] 3.2 Resolve the caller in `OnTokenValidated` and refuse missing or inactive users (design D4); verify integration tests that both get 401 and no tool runs
 - [x] 3.3 Add the scope check before the MCP endpoint, as middleware or the SDK filter chosen in the spike (design D5); verify integration tests that a token with only `leaderboard:read` gets 403 with `insufficient_scope` and `flashcards:read` for `get_user_flashcards`, and that `tools/list` returns both tools marked read-only
 - [x] 3.4 Turn unexpected tool failures into the generic tool error; verify an integration test with a failing data source shows "The request could not be completed. Please try again later." and no technical details
-- [ ] 3.5 Run `Fiszki.McpServer.Tests` in the CI unit-test job; verify a workflow run executes and reports it
+- [x] 3.5 Run `Fiszki.McpServer.Tests` in the CI unit-test job; verify a workflow run executes and reports it
 
 ## 4. Leaderboard tool
 
