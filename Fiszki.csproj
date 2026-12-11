@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Nested projects (and the local PostgreSQL data folder) are not part of the web app: without this,
          the Web SDK picks up their json files, bin and obj included, as Content and copies them to the output. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Fiszki.Tests/**;Fiszki.FunctionalTests/**;Fiszki.Database/**;Fiszki.Services/**;PostgreSQL/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Fiszki.Tests/**;Fiszki.FunctionalTests/**;Fiszki.Database/**;Fiszki.Services/**;Fiszki.McpServer/**;Fiszki.McpServer.Tests/**;PostgreSQL/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

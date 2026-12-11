@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IFlashcardService, FlashcardService>();
         services.AddScoped<IGenerationService, GenerationService>();
         services.AddScoped<ILeaderboardService, LeaderboardService>();
+        services.AddScoped<IUserFlashcardsService, UserFlashcardsService>();
 
         // Test Data Seeder (for test mode)
         services.AddScoped<TestDataSeeder>();

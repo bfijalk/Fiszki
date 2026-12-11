@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- MCP Apps APIs of ModelContextProtocol.Extensions.Apps 2.4.0 are marked experimental (design risks): pinned version, review on upgrade. -->
+    <NoWarn>$(NoWarn);MCPEXP003</NoWarn>
+    <UserSecretsId>a487d07a-c553-40fd-b89d-ce8589d41b46</UserSecretsId>
+
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageReference Include="ModelContextProtocol.Extensions.Apps" Version="2.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The MCP App view, served as the resource ui://fiszki/flashcards.html -->
+    <EmbeddedResource Include="ui\flashcards.html" />
+    <Content Remove="ui\flashcards.html" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Fiszki.Services\Fiszki.Services.csproj" />
+    <ProjectReference Include="..\Fiszki.Database\Fiszki.Database.csproj" />
+  </ItemGroup>
+
+</Project>
