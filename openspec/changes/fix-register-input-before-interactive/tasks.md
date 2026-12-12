@@ -14,7 +14,7 @@
 ## 3. Integration checks
 
 - [x] 3.1 Run `dotnet test` for `Fiszki.Tests` and `Fiszki.ArchitectureTests`, and the whole functional suite the way CI does (`TestMode=true`, launch profile); verify no regressions, in particular in `Register.feature` "Password mismatch shows message"; the AI generation scenarios need an OpenRouter API key and may fail locally without it, so state which scenarios failed and why
-- [ ] 3.2 Open a pull request from `fix-register-input-before-interactive` to main and verify its Functional Tests (E2E) job passes on the first attempt
+- [x] 3.2 Open a pull request from `fix-register-input-before-interactive` to main and verify its Functional Tests (E2E) job passes on the first attempt
 
 ## Workflow follow-up
 
