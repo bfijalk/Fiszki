@@ -163,6 +163,7 @@ Fiszki/
 │   ├── Commands/              # Command pattern
 │   └── Validation/            # FluentValidation
 ├── Fiszki.Tests/              # Unit tests
+├── Fiszki.ArchitectureTests/  # Architecture rules (ArchUnitNET)
 ├── Fiszki.FunctionalTests/    # Integration & E2E tests
 └── wwwroot/                   # Static assets
 ```
@@ -220,6 +221,13 @@ dotnet analyze
 - **Database**: EF Core operations with real PostgreSQL
 - **API**: Service layer integration
 - **Authentication**: Login/logout workflows
+
+### Architecture Tests
+- **Framework**: [ArchUnitNET](https://github.com/TNG/ArchUnitNET) in `Fiszki.ArchitectureTests`, run with `dotnet test Fiszki.ArchitectureTests`
+- **Intent**: the rules state the intended architecture, not the current code. A failing rule names code to fix; rules are not narrowed or given exceptions to make them pass
+- **Layers**: the website and the MCP server do not depend on each other; Blazor components and MCP tools never reference `Fiszki.Database`; the hosts neither query data themselves nor use service implementations outside their composition root (`Program`); `Fiszki.Services` stays free of ASP.NET Core and its contracts do not expose database types; namespaces are free of cycles
+- **Conventions**: services implement an interface from `Fiszki.Services.Interfaces`, validators live in `Fiszki.Services.Validation`, EF Core configurations in `Fiszki.Database.Configurations`, exceptions end with `Exception` (those of `Fiszki.Services` live in `Fiszki.Services.Exceptions`), interfaces start with `I`
+- **Not tested**: the direction between the projects themselves, which the project references already enforce
 
 ### Component Tests
 - **Blazor Components**: UI behavior and rendering

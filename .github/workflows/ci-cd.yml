@@ -118,7 +118,19 @@ jobs:
           --logger trx \
           --results-directory ./test-results \
           --collect:"XPlat Code Coverage"
-    
+
+    - name: 🏛️ Run architecture tests
+      # Also when an earlier suite failed, so every suite reports; the job fails if any does.
+      # No coverage: these tests read the compiled assemblies, they do not run the code.
+      if: ${{ !cancelled() }}
+      run: |
+        dotnet test Fiszki.ArchitectureTests/Fiszki.ArchitectureTests.csproj \
+          --configuration Release \
+          --no-build \
+          --verbosity normal \
+          --logger trx \
+          --results-directory ./test-results
+
     - name: 📊 Upload test results
       uses: actions/upload-artifact@v4
       if: always()
