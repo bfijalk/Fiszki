@@ -245,7 +245,7 @@ dotnet analyze
 
 ### Fully Integrated CI/CD Process
 
-Our application features a comprehensive **double-gate CI/CD pipeline** that ensures maximum quality and reliability before any code reaches production.
+Browser (E2E) tests **gate every pull request**; a merge to `main` then builds, runs the unit tests and deploys, without running the browser tests a second time.
 
 #### Continuous Integration
 - **Automated Testing**: Multi-stage testing pipeline with **independent job execution**
@@ -259,21 +259,25 @@ Our application features a comprehensive **double-gate CI/CD pipeline** that ens
 - **Build Verification**: Ensures successful compilation across environments
 - **Security Scanning**: Dependency vulnerability checks and security validation
 
-#### Double-Gate Validation Strategy
-1. **Gate 1 - Pull Request Validation**:
+#### When the Tests Run
+1. **Pull request into `main`** (opened, new commits, reopened):
    - ✅ **Build Stage**: Compilation and artifact generation
-   - ✅ **Unit Testing Stage**: Service layer validation with xUnit (independent job)
-   - ✅ **Integration Testing Stage**: Database interactions with EF Core (independent job)
-   - ✅ **E2E Testing Stage (Playwright)**: Full application workflow testing (independent job)
-   - ✅ Quality gate validation (blocks merge if any stage fails)
+   - ✅ **Unit Testing Stage**: the unit test jobs (independent job)
+   - ✅ **E2E Testing Stage (Playwright)**: Full application workflow testing in test mode (independent job)
+   - ✅ **Required Status Check**: blocks the merge unless all three passed
 
-2. **Gate 2 - Pre-Deployment Validation**:
-   - ✅ **Build Stage**: Complete rebuild and artifact generation
-   - ✅ **Unit Testing Stage**: Re-execution of service layer tests (independent job)
-   - ✅ **Integration Testing Stage**: Re-execution of database interaction tests (independent job)  
-   - ✅ **E2E Testing Stage (Playwright)**: Re-execution of full workflow tests (independent job)
-   - ✅ **Application startup verification in test mode**
-   - ✅ **Deployment readiness validation**
+2. **Merge to `main`** (the push the merge creates):
+   - ✅ **Build Stage**: Release build and the artifacts that are deployed
+   - ✅ **Unit Testing Stage**: the unit test jobs
+   - ⏭️ **E2E Testing Stage**: not repeated
+   - 🚀 **Deployment** once the build, the unit tests and the status check passed
+
+3. **Other pushes and manual runs**: build and unit tests only.
+
+**Why the browser tests do not run again on `main`:** the repository ruleset `main-merge` (no bypass) only lets
+a pull request merge when it is **up to date with `main`** and its E2E tests and status check passed on its
+latest commit, and it blocks direct pushes to `main`. The code that lands on `main` is therefore exactly the
+code the pull request's browser tests ran on. If that ruleset is ever relaxed, the second run is needed again.
 
 #### Pipeline Stages Breakdown
 
@@ -296,7 +300,7 @@ Our application features a comprehensive **double-gate CI/CD pipeline** that ens
 - **Framework**: Playwright with Chrome/Firefox support
 - **Environment**: Isolated application instance with **in-memory database**
 - **Scope**: Complete user workflows from login to flashcard management
-- **Execution**: Independent job requiring **application startup in test mode**
+- **Execution**: Independent job requiring **application startup in test mode**; runs for **pull requests only**
 - **Coverage**: Critical user paths and cross-browser compatibility
 - **Results**: Test artifacts, screenshots, and application logs
 
@@ -329,8 +333,8 @@ Our application features a comprehensive **double-gate CI/CD pipeline** that ens
 
 ### Current Implementation
 - **Trigger Strategy**: 
-  - **Pull Requests**: Build + Unit + Integration + E2E tests (validation gate)
-  - **Main Branch Merge**: Full double-validation + deployment to production
+  - **Pull Requests**: Build + unit tests + E2E tests (merge gate)
+  - **Main Branch Merge**: Build + unit tests + deployment to production (E2E tests already passed on the pull request)
 - **Platform**: Azure App Services hosting with PostgreSQL managed database
 - **Testing Framework**: xUnit + Playwright + EF Core InMemory for comprehensive coverage
 - **Monitoring**: Azure Application Insights integration with custom dashboards
@@ -344,7 +348,7 @@ The application uses a fully automated CI/CD pipeline:
 
 1. **Code Push**: Developer merges to main branch
 2. **Automated Build**: Azure DevOps/GitHub Actions builds the application
-3. **Testing**: Full test suite execution
+3. **Testing**: Unit tests (the browser tests already passed on the pull request)
 4. **Database Updates**: Automatic migration deployment
 5. **Azure Deployment**: Live deployment to Azure App Services
 6. **Health Verification**: Automated post-deployment checks

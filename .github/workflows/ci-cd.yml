@@ -143,7 +143,10 @@ jobs:
     name: 🎭 Functional Tests (E2E)
     runs-on: ubuntu-latest
     needs: [build, unit-tests]
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    # Pull requests only (opened, new commits, reopened). Not on the push to main after a merge: the main-merge
+    # ruleset merges only pull requests that are up to date with main and whose browser tests passed, so main
+    # gets exactly the tested code (change run-functional-tests-only-on-pull-requests, design D1 and D3).
+    if: github.event_name == 'pull_request'
     environment:
       name: Functional tests environment
     
@@ -273,35 +276,39 @@ jobs:
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push')
     steps:
       - name: 🔍 Verify all jobs passed
+        # Decided by event, not by branch (design D2 of change run-functional-tests-only-on-pull-requests).
+        env:
+          EVENT: ${{ github.event_name }}
+          BUILD: ${{ needs.build.result }}
+          UNIT_TESTS: ${{ needs.unit-tests.result }}
+          FUNCTIONAL_TESTS: ${{ needs.functional-tests.result }}
         run: |
-          echo "Checking status of all required jobs..."
-          echo "Build status: ${{ needs.build.result }}"
-          echo "Unit Tests status: ${{ needs.unit-tests.result }}"
-          echo "Functional Tests status: ${{ needs.functional-tests.result }}"
-          
-          # Check if build failed
-          if [[ "${{ needs.build.result }}" != "success" ]]; then
+          echo "Event: $EVENT"
+          echo "Build status: $BUILD"
+          echo "Unit Tests status: $UNIT_TESTS"
+          echo "Functional Tests status: $FUNCTIONAL_TESTS"
+
+          if [[ "$BUILD" != "success" ]]; then
             echo "❌ Build job failed or was cancelled"; exit 1; fi
-          
-          # Check if unit tests failed
-          if [[ "${{ needs.unit-tests.result }}" != "success" ]]; then
+
+          if [[ "$UNIT_TESTS" != "success" ]]; then
             echo "❌ Unit Tests job failed or was cancelled"; exit 1; fi
-          
-          # For functional tests, handle different scenarios
-          if [[ "${{ github.event_name }}" == "pull_request" ]] || [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
-            # This is a PR OR push to main, functional tests should have run
-            if [[ "${{ needs.functional-tests.result }}" != "success" ]]; then
-              echo "❌ Functional Tests job failed or was cancelled"; exit 1; fi
-            echo "✅ All required jobs passed including functional tests"
+
+          if [[ "$EVENT" == "pull_request" ]]; then
+            # Pull requests are the only runs with browser tests, so they must have passed.
+            if [[ "$FUNCTIONAL_TESTS" != "success" ]]; then
+              echo "❌ Functional Tests job failed, was cancelled or did not run"; exit 1; fi
+            echo "✅ Build, unit tests and functional tests passed"
           else
-            # This is a push to a feature branch, functional tests are expected to be skipped
-            if [[ "${{ needs.functional-tests.result }}" == "skipped" ]]; then
-              echo "⚠️ Functional tests were skipped (feature branch push) - proceeding based on build and unit tests only"
-            elif [[ "${{ needs.functional-tests.result }}" == "success" ]]; then
+            # Pushes, main included, skip the browser tests: the pull request ran them, and the main-merge
+            # ruleset merges only pull requests that are up to date with main and whose browser tests passed.
+            if [[ "$FUNCTIONAL_TESTS" == "skipped" ]]; then
+              echo "⏭️ Functional tests skipped on a push; they gate the pull request"
+            elif [[ "$FUNCTIONAL_TESTS" == "success" ]]; then
               echo "✅ Functional tests ran and passed"
             else
               echo "❌ Functional Tests job failed unexpectedly"; exit 1; fi
-            echo "✅ Required jobs passed - safe to proceed"
+            echo "✅ Build and unit tests passed"
           fi
 
   deploy:
