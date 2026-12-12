@@ -8,18 +8,19 @@ using OpenIddict.Server;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Server.OpenIddictServerEvents;
 
-namespace Fiszki.OAuth;
+namespace Fiszki.OAuth.Setup;
 
 /// <summary>
 /// Registers the OpenIddict authorization server that signs MCP hosts in with Fiszki accounts
 /// (change add-oauth-authorization-server, design D1, D5 and D6).
 /// </summary>
+/// <remarks>
+/// It wires the endpoints, handlers and services of the other OAuth namespaces together, so it lives in its own
+/// namespace above them: they depend on <c>Fiszki.OAuth</c>, and nothing depends on this setup but the app's
+/// composition root.
+/// </remarks>
 public static class OAuthServerSetup
 {
-    public const string AuthorizationEndpoint = "connect/authorize";
-    public const string TokenEndpoint = "connect/token";
-    public const string RevocationEndpoint = "connect/revoke";
-
     public const string AuthorizationRateLimitPolicy = "oauth-authorization";
     public const int AuthorizationRequestsPerMinute = 30;
 
@@ -45,9 +46,9 @@ public static class OAuthServerSetup
                     server.SetIssuer(new Uri(options.Issuer));
                 }
 
-                server.SetAuthorizationEndpointUris(AuthorizationEndpoint)
-                      .SetTokenEndpointUris(TokenEndpoint)
-                      .SetRevocationEndpointUris(RevocationEndpoint)
+                server.SetAuthorizationEndpointUris(OAuthPaths.AuthorizationEndpoint)
+                      .SetTokenEndpointUris(OAuthPaths.TokenEndpoint)
+                      .SetRevocationEndpointUris(OAuthPaths.RevocationEndpoint)
                       .SetConfigurationEndpointUris(
                           ".well-known/openid-configuration",
                           ".well-known/oauth-authorization-server");
@@ -148,11 +149,11 @@ public static class OAuthServerSetup
     public static WebApplication MapFiszkiOAuthEndpoints(this WebApplication app)
     {
         // The cast picks the Delegate overload; as a RequestDelegate the returned IResult would be ignored.
-        app.MapMethods("/" + AuthorizationEndpoint, new[] { HttpMethods.Get, HttpMethods.Post },
+        app.MapMethods("/" + OAuthPaths.AuthorizationEndpoint, new[] { HttpMethods.Get, HttpMethods.Post },
                 (Delegate)Endpoints.AuthorizationEndpoint.HandleAsync)
             .RequireRateLimiting(AuthorizationRateLimitPolicy)
             .DisableAntiforgery(); // the consent branch validates the token itself; OpenIddict reads the form
-        app.MapPost("/" + TokenEndpoint, (Delegate)Endpoints.TokenEndpoint.HandleAsync)
+        app.MapPost("/" + OAuthPaths.TokenEndpoint, (Delegate)Endpoints.TokenEndpoint.HandleAsync)
             .DisableAntiforgery();
         return app;
     }

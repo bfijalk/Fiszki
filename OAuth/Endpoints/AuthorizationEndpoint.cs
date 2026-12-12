@@ -169,6 +169,6 @@ public static class AuthorizationEndpoint
             .SelectMany(p => ((Microsoft.Extensions.Primitives.StringValues)p.Value)
                 .Where(v => v is not null)
                 .Select(v => KeyValuePair.Create(p.Key, v)));
-        return httpContext.Request.PathBase + "/" + OAuthServerSetup.AuthorizationEndpoint + QueryString.Create(parameters);
+        return httpContext.Request.PathBase + "/" + OAuthPaths.AuthorizationEndpoint + QueryString.Create(parameters);
     }
 }

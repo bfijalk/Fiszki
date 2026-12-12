@@ -103,4 +103,8 @@ public class UserService : IUserService
         }
         return user.ToDto();
     }
+
+    public Task<bool> IsActiveAsync(Guid userId, CancellationToken ct = default) =>
+        // No tracking: the answer must reflect the database now, e.g. a user deactivated a moment ago.
+        _db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive, ct);
 }

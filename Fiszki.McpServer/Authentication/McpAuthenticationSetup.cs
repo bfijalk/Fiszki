@@ -1,7 +1,6 @@
 using System.Security.Claims;
-using Fiszki.Database;
+using Fiszki.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
@@ -133,9 +132,8 @@ public static class McpAuthenticationSetup
             return;
         }
 
-        var db = context.HttpContext.RequestServices.GetRequiredService<FiszkiDbContext>();
-        var isActive = await db.Users.AsNoTracking()
-            .AnyAsync(u => u.Id == userId && u.IsActive, context.HttpContext.RequestAborted);
+        var users = context.HttpContext.RequestServices.GetRequiredService<IUserService>();
+        var isActive = await users.IsActiveAsync(userId, context.HttpContext.RequestAborted);
         if (!isActive)
         {
             context.Fail("The access token's user does not exist or is inactive.");

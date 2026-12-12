@@ -6,7 +6,7 @@ namespace Fiszki.OAuth;
 /// </summary>
 public static class OAuthReturnUrl
 {
-    public const string AuthorizationPath = "/" + OAuthServerSetup.AuthorizationEndpoint;
+    public const string AuthorizationPath = "/" + OAuthPaths.AuthorizationEndpoint;
 
     public static bool IsSafe(string? returnUrl) =>
         !string.IsNullOrEmpty(returnUrl)

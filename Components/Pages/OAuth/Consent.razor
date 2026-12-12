@@ -60,7 +60,7 @@ else
         or delete anything in Fiszki. You can disconnect it at any time on the Connected apps page.
     </p>
 
-    <form method="post" action="/@OAuthServerSetup.AuthorizationEndpoint" data-testid="oauth-consent-form">
+    <form method="post" action="/@OAuthPaths.AuthorizationEndpoint" data-testid="oauth-consent-form">
         <AntiforgeryToken />
         @foreach (var (name, value) in _requestParameters)
         {

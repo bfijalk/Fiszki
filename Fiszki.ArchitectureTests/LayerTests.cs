@@ -1,6 +1,7 @@
 using ArchUnitNET.Fluent.Slices;
 using ArchUnitNET.xUnit;
 using Fiszki.Database;
+using Microsoft.AspNetCore.Components.Authorization;
 using Xunit;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using static Fiszki.ArchitectureTests.FiszkiArchitecture;
@@ -61,6 +62,14 @@ public class LayerTests
             .And().DoNotHaveFullName(CompositionRoot)
             .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^Fiszki\.Services\.Services(\..*)?$")
             .Because("outside the composition root, hosts depend on abstractions (dependency inversion), never on service implementations")
+            .Check(Architecture);
+
+    [Fact]
+    public void Blazor_components_do_not_depend_on_a_concrete_authentication_state_provider() =>
+        Types().That().ResideInNamespaceMatching(@"^Fiszki\.Components(\..*)?$")
+            .Should().NotDependOnAny(
+                Classes().That().AreAssignableTo(typeof(AuthenticationStateProvider)).And().AreNotAbstract())
+            .Because("components read the signed-in user through AuthenticationStateProvider and change it through an interface, never by casting to the implementation")
             .Check(Architecture);
 
     [Fact]

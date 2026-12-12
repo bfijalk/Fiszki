@@ -96,14 +96,11 @@
 
 @code {
     [Inject] private Microsoft.AspNetCore.Components.NavigationManager Nav { get; set; } = default!;
-    [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!;
+    [Inject] private IUserSession UserSession { get; set; } = default!;
 
     private void Logout()
     {
-        if (AuthStateProvider is Fiszki.Services.Services.CustomAuthStateProvider custom)
-        {
-            custom.MarkUserAsLoggedOut();
-        }
+        UserSession.MarkUserAsLoggedOut();
         Nav.NavigateTo("/");
     }
 }

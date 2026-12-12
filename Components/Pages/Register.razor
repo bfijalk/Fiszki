@@ -6,11 +6,9 @@
 @using Fiszki.Services.Interfaces
 @using Fiszki.Services.Commands
 @using Fiszki.Services.Exceptions
-@using Fiszki.Services.Services
-@using Microsoft.AspNetCore.Components.Authorization
 @inject IUserService UserService
 @inject NavigationManager NavigationManager
-@inject AuthenticationStateProvider AuthStateProvider
+@inject IUserSession UserSession
 
 <h1 class="text-center mt-4">Create Account</h1>
 
@@ -99,12 +97,8 @@
         {
             var dto = await UserService.RegisterAsync(new RegisterUserCommand(email?.Trim() ?? string.Empty, password?.Trim() ?? string.Empty));
 
-            // Use the same pattern as Login page - cast AuthenticationStateProvider to CustomAuthStateProvider
-            if (AuthStateProvider is CustomAuthStateProvider custom)
-            {
-                custom.MarkUserAsAuthenticated(dto);
-            }
-            
+            UserSession.MarkUserAsAuthenticated(dto);
+
             _success = "Account created";
             NavigationManager.NavigateTo("/");
         }
