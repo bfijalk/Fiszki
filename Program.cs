@@ -1,6 +1,8 @@
+using Fiszki.Authentication;
 using Fiszki.Components;
 using Fiszki.Database;
 using Fiszki.OAuth;
+using Fiszki.OAuth.Setup;
 using Fiszki.Services;
 using Fiszki.Services.Services;
 using Microsoft.EntityFrameworkCore;
@@ -32,7 +34,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 // Authorization services needed for components
 builder.Services.AddAuthorizationCore(); // per docs for custom auth state provider
 builder.Services.AddCascadingAuthenticationState();
-builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();
+// One provider per circuit, seen by Blazor as AuthenticationStateProvider and by pages as IUserSession.
+builder.Services.AddScoped<CustomAuthStateProvider>();
+builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<CustomAuthStateProvider>());
+builder.Services.AddScoped<IUserSession>(sp => sp.GetRequiredService<CustomAuthStateProvider>());
 
 // Database configuration - support for test mode with in-memory database
 var isTestMode = builder.Environment.IsEnvironment("Test") || 

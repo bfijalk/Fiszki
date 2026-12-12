@@ -20,7 +20,7 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/LeaderboardPage.cs
   - Fiszki.FunctionalTests/Steps/LeaderboardSteps.cs
   - docs/TEST_SELECTORS.md
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
+verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
 confidence: high
 ---
 

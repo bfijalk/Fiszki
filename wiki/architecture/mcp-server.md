@@ -18,11 +18,14 @@ sources:
   - Fiszki.McpServer.Tests/ConfigurationTests.cs
   - Fiszki.McpServer.Tests/StructuredContentTests.cs
   - Fiszki.McpServer.Tests/ViewTests.cs
+  - Fiszki.Services/Interfaces/IUserService.cs
+  - Fiszki.Services/Services/UserService.cs
+  - Fiszki.ArchitectureTests/LayerTests.cs
   - openspec/specs/mcp-server/spec.md
   - .github/workflows/ci-cd.yml
   - README.md
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
-confidence: medium
+verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+confidence: high
 ---
 
 # MCP server
@@ -88,8 +91,10 @@ The website is the OAuth authorization server (it issues the access tokens; chan
   `TokenWithTheRightIssuerButAForeignSignature_Is401`).
 - **The caller.** The token's `sub` is the Fiszki user id. On every request the server checks that
   this user exists and is active, so a deactivated account loses access at once even with a valid
-  token (`Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs` `RequireActiveUserAsync`;
-  requirement "Token user must be an active user"; `Fiszki.McpServer.Tests/CallerTests.cs`
+  token. The check goes through the services like any other read
+  (`Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs` `RequireActiveUserAsync` calls
+  `Fiszki.Services/Services/UserService.cs` `IsActiveAsync`, an untracked query, so a change made a
+  moment ago counts; requirement "Token user must be an active user"; `Fiszki.McpServer.Tests/CallerTests.cs`
   `UserDeactivatedWhileTheTokenIsValid_LosesAccessAtOnce`). Tools read the id with
   `Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs` `CallerId`. The role is **not** taken from
   the token; the flashcards tool reads it from the database on each call.
@@ -107,8 +112,13 @@ The website is the OAuth authorization server (it issues the access tokens; chan
 `Fiszki.McpServer/Program.cs` registers `FiszkiDbContext` (PostgreSQL, or the in-memory database
 `FiszkiMcpTestDb` in the `Test` environment) and calls `AddFiszkiServices`, like the website, so the
 ranking, points, masking and access rules cannot drift apart. The tools call `ILeaderboardService`
-(see [[leaderboard]]) and `IUserFlashcardsService` (see [[mcp-flashcards-tool]]). The server never adds
-migrations; a schema change must reach the database before either app is deployed.
+(see [[leaderboard]]) and `IUserFlashcardsService` (see [[mcp-flashcards-tool]]), and the caller check
+calls `IUserService`. No code of the server queries the database itself; only `Program.cs` registers
+the context and checks the connection at startup. An architecture test enforces this, and also that
+the server never uses the website's code (`Fiszki.ArchitectureTests/LayerTests.cs`
+`Hosts_do_not_read_or_write_data_themselves`, `MCP_server_does_not_depend_on_the_website`; see
+[[application-layers]]). The server never adds migrations; a schema change must reach the database
+before either app is deployed.
 
 ### Structured content matches the output schema
 

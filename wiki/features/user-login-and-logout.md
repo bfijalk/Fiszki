@@ -8,6 +8,7 @@ sources:
   - Components/Pages/Login.razor
   - Components/Pages/Logout.razor
   - Components/Layout/NavMenu.razor
+  - Authentication/IUserSession.cs
   - Components/Routes.razor
   - Components/Pages/Flashcards.razor
   - Components/Pages/GeneratePage.razor
@@ -118,7 +119,8 @@ For developers. Layers and wiring: [[application-layers]].
 
 - **Login page:** `Components/Pages/Login.razor` (MudBlazor form). `HandleLogin` builds a
   `LoginCommand` from the raw email and password (no trimming), calls `IUserService.LoginAsync`, and
-  on success calls `CustomAuthStateProvider.MarkUserAsAuthenticated` and navigates to `/flashcards`.
+  on success calls `IUserSession.MarkUserAsAuthenticated` (the login state, see [[authentication-session]])
+  and navigates to `/flashcards`.
   It catches `UnauthorizedDomainException` (message "Invalid credentials") separately from every
   other exception (message "Unexpected error. Please try again.").
 - **Service:** `Fiszki.Services/Services/UserService.cs` `LoginAsync` validates the command, finds
@@ -128,7 +130,7 @@ For developers. Layers and wiring: [[application-layers]].
 - **Validator:** `Fiszki.Services/Validation/LoginCommandValidator.cs` `LoginCommandValidator`
   (email required, valid format, at most 255 characters; password required, at most 128).
 - **Logout:** `Components/Layout/NavMenu.razor` `Logout` and `Components/Pages/Logout.razor`
-  `OnInitialized` call `CustomAuthStateProvider.MarkUserAsLoggedOut` and navigate to `/`.
+  `OnInitialized` call `IUserSession.MarkUserAsLoggedOut` and navigate to `/`.
 - **Test selectors:** `email-input`, `password-input`, `login-button`, `create-account-button`,
   `login-error-alert`, `nav-login`, `nav-logout`.
 

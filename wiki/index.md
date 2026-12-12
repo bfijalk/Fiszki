@@ -34,11 +34,11 @@ Cross-cutting rules that apply to more than one feature.
 
 Layers, components, services, integration points.
 
-- [[application-layers]] - Blazor Server layers, direct UI-to-service calls with no HTTP API for the pages, the OAuth endpoints, the MCP server as a second host, user identity flow, database provider and test mode
+- [[application-layers]] - Blazor Server layers, direct UI-to-service calls with no HTTP API for the pages, the OAuth endpoints, the MCP server as a second host, user identity flow, database provider and test mode, and the layer rules the architecture tests (ArchUnitNET) enforce
 - [[openrouter-integration]] - the minimal OpenRouter chat client: configuration, request, error mapping, no retries or rate limiting
 - [[generation-job-flow]] - in-memory generation jobs, background task, polling, states, what cancel and failure really do
-- [[authentication-session]] - the in-memory login state per browser connection, unused cookie setup, page protection, roles the website never checks
-- [[ci-cd-and-startup]] - what the CI/CD workflow and application startup really do: the website deploy, the conditional MCP server deploy, and what is missing: migrations, post-deploy health check, rollback, staging
+- [[authentication-session]] - the in-memory login state per browser connection, which pages change through IUserSession, unused cookie setup, page protection, roles the website never checks
+- [[ci-cd-and-startup]] - what the CI/CD workflow and application startup really do: the unit, MCP and architecture tests, the website deploy, the conditional MCP server deploy, and what is missing: migrations, post-deploy health check, rollback, staging
 - [[mcp-server]] - the MCP server for AI assistants: OAuth protected resource, caller and scope checks, read-only tools, schema-checked structured content, a view for every tool, configuration and deployment
 
 ## Data model

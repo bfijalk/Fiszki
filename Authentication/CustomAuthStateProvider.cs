@@ -1,12 +1,15 @@
 using System.Security.Claims;
-using System.Threading.Tasks;
 using Fiszki.Services.Models;
 using Microsoft.AspNetCore.Components.Authorization;
 
-namespace Fiszki.Services.Services;
+namespace Fiszki.Authentication;
 
-// Simple in-memory authentication state provider (MVP) modeled after MS docs
-public class CustomAuthStateProvider : AuthenticationStateProvider
+/// <summary>
+/// Simple in-memory authentication state provider (MVP) modeled after MS docs: the signed-in user lives as long
+/// as the Blazor circuit. Registered once per circuit both as <see cref="AuthenticationStateProvider"/> and as
+/// <see cref="IUserSession"/>, so pages change the user through the interface and Blazor sees the change.
+/// </summary>
+public class CustomAuthStateProvider : AuthenticationStateProvider, IUserSession
 {
     private ClaimsPrincipal _currentUser = new(new ClaimsIdentity());
 

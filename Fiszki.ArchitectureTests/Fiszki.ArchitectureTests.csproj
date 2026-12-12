@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="xunit" Version="2.9.3" />
+        <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3">
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+            <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+        <!-- ArchUnitNET is still 0.x: minor versions can change the rule API, so review the rules on upgrade. -->
+        <PackageReference Include="TngTech.ArchUnitNET.xUnit" Version="0.13.5" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- The website brings Fiszki.Services and Fiszki.Database with it. -->
+        <ProjectReference Include="../Fiszki.csproj" />
+        <ProjectReference Include="../Fiszki.McpServer/Fiszki.McpServer.csproj" />
+    </ItemGroup>
+
+</Project>

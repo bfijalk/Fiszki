@@ -8,14 +8,17 @@ sources:
   - Fiszki.Database/Configurations/UserConfiguration.cs
   - Fiszki.Database/Migrations/20251014085238_InitialCreate.cs
   - Fiszki.Services/Models/UserDto.cs
+  - Fiszki.Services/Interfaces/IUserService.cs
   - Fiszki.Services/Services/UserService.cs
-  - Fiszki.Services/Services/CustomAuthStateProvider.cs
+  - Authentication/CustomAuthStateProvider.cs
   - Fiszki.Services/Services/TestDataSeeder.cs
   - Fiszki.Services/Services/LeaderboardService.cs
   - Fiszki.Services/Services/UserFlashcardsService.cs
   - Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs
+  - OAuth/Endpoints/AuthorizationEndpoint.cs
+  - OAuth/Endpoints/TokenEndpoint.cs
   - README.md
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
+verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
 confidence: high
 ---
 
@@ -67,14 +70,19 @@ database. The service passes the data to pages as a DTO without the hash
   [[mcp-flashcards-tool]]). No screen sets the role: seeded test data contains an `Admin`, and
   `README.md` (section "Administrators") gives the SQL that makes a user an administrator by hand.
 - **`IsActive` is only read** when signing in, see [[user-login-and-logout]], by the [[leaderboard]],
-  which leaves inactive users out, and by the MCP server, which refuses the access token of a user who
+  which leaves inactive users out, by the MCP server, which refuses the access token of a user who
   is missing or inactive on every request
-  (`Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs` `RequireActiveUserAsync`; see
-  [[mcp-server]]). Nothing sets it to false.
+  (`Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs` `RequireActiveUserAsync`, through
+  `Fiszki.Services/Services/UserService.cs` `IsActiveAsync`; see [[mcp-server]]), and by the website's
+  OAuth server, which gives such a user no authorization code and refuses their refresh token
+  (`OAuth/Endpoints/AuthorizationEndpoint.cs` `ActiveUserIdAsync`, `OAuth/Endpoints/TokenEndpoint.cs`
+  `IsActiveAsync`). Nothing sets it to false.
 - **The counters are never updated.** Generating or saving flashcards does not change them; they hold
   only the numbers set for seeded test users, see [[ai-flashcard-generation]].
-- **Lookup by id exists but the application does not use it.** `UserService.GetByIdAsync` is only
-  called from tests.
+- **Lookup by id is used only by the OAuth endpoints.** `Fiszki.Services/Services/UserService.cs`
+  `GetByIdAsync` loads the signed-in user in the authorization endpoint and the user of a refresh token
+  in the token endpoint (see above); no page calls it. An unknown id is an error there, so both endpoints
+  turn it into "not active"; the MCP server's check uses `IsActiveAsync` instead, which answers false.
 - **Read by the leaderboard.** The [[leaderboard]] lists active users by their masked `Email`, using `IsActive` and
   `CreatedAt`; it does not use the two counters (points are counted from the flashcards). In test mode the
   seeder also creates 31 active users without flashcards for it

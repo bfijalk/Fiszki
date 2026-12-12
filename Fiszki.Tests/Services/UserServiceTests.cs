@@ -271,4 +271,39 @@ public class UserServiceTests : IDisposable
         await act.Should().ThrowAsync<DomainNotFoundException>()
             .WithMessage("User not found");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task IsActiveAsync_WithExistingUser_ShouldReturnWhetherTheUserIsActive(bool isActive)
+    {
+        // Arrange
+        var userId = Guid.NewGuid();
+        _dbContext.Users.Add(new User
+        {
+            Id = userId,
+            Email = "test@example.com",
+            PasswordHash = "hash",
+            IsActive = isActive,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        });
+        await _dbContext.SaveChangesAsync();
+
+        // Act
+        var result = await _userService.IsActiveAsync(userId);
+
+        // Assert
+        result.Should().Be(isActive);
+    }
+
+    [Fact]
+    public async Task IsActiveAsync_WithNonExistentUser_ShouldReturnFalse()
+    {
+        // Act
+        var result = await _userService.IsActiveAsync(Guid.NewGuid());
+
+        // Assert
+        result.Should().BeFalse();
+    }
 }

@@ -2,10 +2,9 @@
 @using Fiszki.Services.Interfaces
 @using Fiszki.Services.Commands
 @using Fiszki.Services.Exceptions
-@using Microsoft.AspNetCore.Components.Authorization
 @inject NavigationManager NavigationManager
 @inject IUserService UserService
-@inject AuthenticationStateProvider AuthStateProvider
+@inject IUserSession UserSession
 
 <PageTitle>Login - Fiszki</PageTitle>
 
@@ -91,10 +90,7 @@
         {
             var command = new LoginCommand(_email, _password);
             var user = await UserService.LoginAsync(command);
-            if (AuthStateProvider is Fiszki.Services.Services.CustomAuthStateProvider custom)
-            {
-                custom.MarkUserAsAuthenticated(user);
-            }
+            UserSession.MarkUserAsAuthenticated(user);
             NavigationManager.NavigateTo("/flashcards");
         }
         catch (TooManyAttemptsException ex)

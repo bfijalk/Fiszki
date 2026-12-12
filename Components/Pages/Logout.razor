@@ -1,5 +1,5 @@
 @page "/logout"
-@inject AuthenticationStateProvider AuthStateProvider
+@inject IUserSession UserSession
 @inject NavigationManager Nav
 
 <PageTitle>Logout</PageTitle>
@@ -7,10 +7,7 @@
 @code {
     protected override void OnInitialized()
     {
-        if (AuthStateProvider is Fiszki.Services.Services.CustomAuthStateProvider custom)
-        {
-            custom.MarkUserAsLoggedOut();
-        }
+        UserSession.MarkUserAsLoggedOut();
         Nav.NavigateTo("/");
     }
 }

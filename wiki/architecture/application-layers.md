@@ -1,16 +1,21 @@
 ---
 title: Application layers and request flow
 type: architecture
-summary: How the Fiszki Blazor Server app is layered (UI, services, database), how the UI reaches services without an HTTP API, the only HTTP endpoints (OAuth), the second host that reuses the services (the MCP server), how the user identity flows, and which database provider is used.
-tags: [architecture, layers, blazor, services, dependency-injection, authentication, claims, database, test-mode, no-api, endpoints, oauth, mcp, hosts]
+summary: How the Fiszki Blazor Server app is layered (UI, services, database), how the UI reaches services without an HTTP API, the only HTTP endpoints (OAuth), the second host that reuses the services (the MCP server), how the user identity flows, which database provider is used, and which layer rules the architecture tests enforce.
+tags: [architecture, layers, blazor, services, dependency-injection, authentication, claims, database, test-mode, no-api, endpoints, oauth, mcp, hosts, architecture-tests, archunit, archunitnet, layer-rules, dependency-rules, namespace-cycles, user-session]
 sources:
   - Program.cs
   - Fiszki.Services/DependencyInjection.cs
-  - Fiszki.Services/Services/CustomAuthStateProvider.cs
+  - Authentication/CustomAuthStateProvider.cs
+  - Authentication/IUserSession.cs
   - Components/Pages/Flashcards.razor
-  - OAuth/OAuthServerSetup.cs
+  - OAuth/Setup/OAuthServerSetup.cs
+  - OAuth/OAuthPaths.cs
   - Fiszki.McpServer/Program.cs
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
+  - Fiszki.ArchitectureTests/FiszkiArchitecture.cs
+  - Fiszki.ArchitectureTests/LayerTests.cs
+  - Fiszki.ArchitectureTests/ConventionTests.cs
+verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
 confidence: high
 ---
 
@@ -25,9 +30,9 @@ Fiszki is a **Blazor Server** application with interactive server components. Pa
 domain services directly: there is no HTTP API between the UI and the services, and the pages
 inject service interfaces. The website's other HTTP endpoints all belong to its OAuth
 authorization server and serve AI hosts, not the pages: it maps the authorization and token
-endpoints itself (`OAuth/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints`), and OpenIddict also
-answers token revocation and the server metadata under `/.well-known/`
-(`OAuth/OAuthServerSetup.cs` `AddFiszkiOAuthServer`). The OAuth server comes from change
+endpoints itself (`OAuth/Setup/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints`; the paths are in
+`OAuth/OAuthPaths.cs` `OAuthPaths`), and OpenIddict also answers token revocation and the server
+metadata under `/.well-known/` (`OAuth/Setup/OAuthServerSetup.cs` `AddFiszkiOAuthServer`). The OAuth server comes from change
 `add-oauth-authorization-server`, which this wiki does not describe yet.
 
 A **second application**, the MCP server (`Fiszki.McpServer`), uses the same services and
@@ -58,14 +63,18 @@ database for AI assistants; see [[mcp-server]].
   `Program.cs` calls it once at startup, and so does `Fiszki.McpServer/Program.cs`.
 - **Database:** `FiszkiDbContext` is registered in `Program.cs`. Entities are mapped by
   configuration classes found in the database assembly.
+- **Login state:** the per-connection login state belongs to the website, not to `Fiszki.Services`:
+  `Authentication/CustomAuthStateProvider.cs` and `Authentication/IUserSession.cs`, see
+  [[authentication-session]].
 
 ## Interactions
 
 - **Who is the user.** (The login state itself is an in-memory object per browser connection, see
-  [[authentication-session]].) `Fiszki.Services/Services/CustomAuthStateProvider.cs`
+  [[authentication-session]].) `Authentication/CustomAuthStateProvider.cs`
   `CustomAuthStateProvider` builds the claims of the signed-in user, including
-  `NameIdentifier` (the user id), `Name` (email) and `Role`. Pages read the `NameIdentifier`
-  claim and pass the user id to services, see [[flashcard-ownership]].
+  `NameIdentifier` (the user id), `Name` (email) and `Role`. Pages sign the user in and out through
+  `Authentication/IUserSession.cs` `IUserSession`, read the `NameIdentifier` claim and pass the user
+  id to services, see [[flashcard-ownership]].
 - **Second host.** `Fiszki.McpServer/Program.cs` registers the same `FiszkiDbContext` and calls the same
   `AddFiszkiServices`, so the MCP tools apply the same rules as the pages. It is a separate process and
   Azure Web App; it only reads. See [[mcp-server]].
@@ -74,6 +83,45 @@ database for AI assistants; see [[mcp-server]].
   runs as a background job inside the service, see [[generation-job-flow]].
 - **Protected pages.** A page is protected with the `Authorize` attribute, for example
   `Components/Pages/Flashcards.razor` `Authorize`.
+
+## Enforced layer rules
+
+`Fiszki.ArchitectureTests` reads the compiled website, MCP server, services and database assemblies
+with ArchUnitNET and fails when code breaks a rule; CI runs it in the unit-test job, see
+[[ci-cd-and-startup]]. The rules state the intended architecture, not the code as it happens to be: a
+failing rule names code to fix (`Fiszki.ArchitectureTests/LayerTests.cs` `LayerTests`). The direction
+between the projects themselves (hosts, then services, then database) is not tested there, because
+the project references already enforce it.
+
+- **The two hosts are independent.** The website and the MCP server never use each other's types
+  (`Fiszki.ArchitectureTests/LayerTests.cs` `Website_does_not_depend_on_the_MCP_server`,
+  `MCP_server_does_not_depend_on_the_website`).
+- **No database in the presentation.** Blazor components and MCP tools never reference
+  `Fiszki.Database` (`Fiszki.ArchitectureTests/LayerTests.cs`
+  `Blazor_components_and_MCP_tools_do_not_reference_the_database`).
+- **Hosts do not query data.** No type of either host uses an entity or a member of `FiszkiDbContext`;
+  registering the context, for the app or for OpenIddict, is allowed (`Fiszki.ArchitectureTests/LayerTests.cs`
+  `Hosts_do_not_read_or_write_data_themselves`).
+- **Hosts use services through interfaces.** Outside the composition root (`Program`), host code never
+  uses a class from `Fiszki.Services.Services` (`Fiszki.ArchitectureTests/LayerTests.cs`
+  `Hosts_use_services_through_their_interfaces`), and Blazor components never depend on a concrete
+  authentication state provider (`Fiszki.ArchitectureTests/LayerTests.cs`
+  `Blazor_components_do_not_depend_on_a_concrete_authentication_state_provider`).
+- **Services stay free of the web.** `Fiszki.Services` does not depend on ASP.NET Core
+  (`Fiszki.ArchitectureTests/LayerTests.cs` `Services_do_not_depend_on_ASP_NET_Core`), and its
+  interfaces, models, commands, DTOs and exceptions never expose database types
+  (`Fiszki.ArchitectureTests/LayerTests.cs` `Service_contracts_do_not_expose_database_types`).
+- **No namespace cycles** under `Fiszki`, a parent namespace and its sub-namespaces included
+  (`Fiszki.ArchitectureTests/LayerTests.cs` `Namespaces_are_free_of_cycles`). This is why the OAuth
+  wiring lives in `Fiszki.OAuth.Setup`, above the endpoints and handlers it registers, while the
+  endpoint paths sit in `Fiszki.OAuth`.
+- **Conventions.** Classes named `*Service` in `Fiszki.Services.Services` implement an interface from
+  `Fiszki.Services.Interfaces`, validators live in `Fiszki.Services.Validation`, EF Core configurations
+  in `Fiszki.Database.Configurations`, exception classes end with `Exception` (those of the services
+  live in `Fiszki.Services.Exceptions`), and interfaces start with `I`
+  (`Fiszki.ArchitectureTests/ConventionTests.cs` `ConventionTests`).
+- **Blind spot.** The rules read compiled code, so a dependency only through a constant, which the
+  compiler copies into the caller, is invisible to them.
 
 ## Configuration and wiring
 
