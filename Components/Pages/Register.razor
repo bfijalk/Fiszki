@@ -26,22 +26,22 @@
         <div class="card-body">
             <div class="mb-3">
                 <label for="emailInput" class="form-label">Email</label>
-                <input id="email-input" class="form-control" type="email" value="@email" @oninput="OnEmailInput" autocomplete="email" data-testid="email-input" />
+                <input id="email-input" class="form-control" type="email" value="@email" @oninput="OnEmailInput" autocomplete="email" disabled="@(!RendererInfo.IsInteractive)" data-testid="email-input" />
             </div>
             <div class="mb-3">
                 <label for="passwordInput" class="form-label">Password</label>
-                <input id="password-input" class="form-control" type="password" value="@password" @oninput="OnPasswordInput" autocomplete="new-password" data-testid="password-input" />
+                <input id="password-input" class="form-control" type="password" value="@password" @oninput="OnPasswordInput" autocomplete="new-password" disabled="@(!RendererInfo.IsInteractive)" data-testid="password-input" />
             </div>
             <div class="mb-4">
                 <label for="passwordConfirmInput" class="form-label">Confirm Password</label>
-                <input id="password-confirm-input" class="form-control" type="password" value="@passwordConfirm" @oninput="OnPasswordConfirmInput" autocomplete="new-password" data-testid="password-confirm-input" />
+                <input id="password-confirm-input" class="form-control" type="password" value="@passwordConfirm" @oninput="OnPasswordConfirmInput" autocomplete="new-password" disabled="@(!RendererInfo.IsInteractive)" data-testid="password-confirm-input" />
                 @if (ShowPasswordMismatch)
                 {
                     <div class="form-text text-danger" id="password-mismatch-message" data-testid="password-mismatch-message">Passwords don't match.</div>
                 }
             </div>
 
-            <button type="button" class="btn btn-primary w-100" @onclick="HandleRegister" disabled="@_isSubmitting" id="register-button" data-testid="register-button">
+            <button type="button" class="btn btn-primary w-100" @onclick="HandleRegister" disabled="@(_isSubmitting || !RendererInfo.IsInteractive)" id="register-button" data-testid="register-button">
                 @if (_isSubmitting)
                 {<span>Registering...</span>}
                 else
