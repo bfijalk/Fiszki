@@ -7,6 +7,7 @@ sources:
   - Fiszki.FunctionalTests/Features/Register.feature
   - Components/Pages/Register.razor
   - Components/Pages/Login.razor
+  - Authentication/IUserSession.cs
   - Fiszki.Services/Interfaces/IUserService.cs
   - Fiszki.Services/Services/UserService.cs
   - Fiszki.Services/Commands/RegisterUserCommand.cs
@@ -92,7 +93,8 @@ For developers. Layers and wiring: [[application-layers]].
 - **Page:** `Components/Pages/Register.razor` is plain Bootstrap markup rendered interactively. The
   fields are plain state variables updated on every keystroke; `HandleRegister` trims email and
   password, calls `IUserService.RegisterAsync`, and on success calls
-  `CustomAuthStateProvider.MarkUserAsAuthenticated` and navigates to `/`. The page writes the typed
+  `IUserSession.MarkUserAsAuthenticated` (the login state, see [[authentication-session]]) and
+  navigates to `/`. The page writes the typed
   email and the password length to the server console while typing.
 - **Service:** `Fiszki.Services/Services/UserService.cs` `RegisterAsync` validates the command, looks
   for an existing user by lower-cased email, throws `ConflictException` if found, hashes the password

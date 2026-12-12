@@ -2,7 +2,7 @@
 title: Glossary
 type: glossary
 summary: Domain terms of the Fiszki project with English synonyms, so that lexical search finds the right page whichever word is used.
-tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator]
+tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator, architecture-tests, archunit, user-session]
 sources:
   - Fiszki.Database/Entities/Flashcard.cs
   - Fiszki.Database/Entities/LearningProgress.cs
@@ -13,7 +13,9 @@ sources:
   - Fiszki.Services/Services/FlashcardService.cs
   - Fiszki.Services/Validation/CreateFlashcardCommandValidator.cs
   - Fiszki.Services/Services/UserService.cs
-  - Fiszki.Services/Services/CustomAuthStateProvider.cs
+  - Authentication/CustomAuthStateProvider.cs
+  - Authentication/IUserSession.cs
+  - Fiszki.ArchitectureTests/LayerTests.cs
   - Fiszki.Database/Entities/User.cs
   - Components/Layout/NavMenu.razor
   - Program.cs
@@ -25,7 +27,7 @@ sources:
   - Fiszki.McpServer/Tools/FiszkiResources.cs
   - Fiszki.McpServer/Authentication/ScopeCheckMiddleware.cs
   - .github/workflows/ci-cd.yml
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
+verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
 confidence: high
 ---
 
@@ -68,7 +70,7 @@ translated by the agent before searching.
 | Login | sign-in, authentication | Signing in with email and password on the Login page; it lasts only for the current browser connection | [[user-login-and-logout]], [[authentication-session]] |
 | Logout | sign-out | Clearing the login, from the menu button or the logout page | [[user-login-and-logout]] |
 | Circuit | connection, session | The server-side connection of one browser tab to the Blazor application; the login lives as long as it | [[authentication-session]] |
-| Authentication state | logged-in state, claims | The in-memory record of who is logged in, with user id, email and role claims | [[authentication-session]] |
+| Authentication state | logged-in state, claims, user session, IUserSession | The in-memory record of who is logged in, with user id, email and role claims; pages set and clear it through the user session (`IUserSession`) | [[authentication-session]] |
 | Credentials | email and password, login data | The email and password rules, which differ between registration and login | [[credential-rules]] |
 | Role | user role, Basic, Admin | Account role stored on the user and put in the login claims; the website never checks it, only the MCP flashcards tool does (an `Admin` may read any user's flashcards there) | [[user-entity]], [[authentication-session]], [[mcp-flashcards-tool]] |
 | Administrator | admin, Admin role | A user with the role `Admin`; set by hand in the database; can read, never change, any user's flashcards through the MCP tool `get_user_flashcards` | [[mcp-flashcards-tool]], [[flashcard-ownership]], [[user-entity]] |
@@ -91,6 +93,7 @@ translated by the agent before searching.
 | Sample flashcards | examples, demo cards | The ten cards written into the Examples page; not real user data | [[information-pages]] |
 | Pipeline | CI, CI/CD, workflow, GitHub Actions | The workflow that builds, tests and deploys; it never applies database migrations | [[ci-cd-and-startup]] |
 | Required status check | merge check, gate | The pipeline job that fails unless build, unit tests and (for pull requests and main) browser tests passed | [[ci-cd-and-startup]] |
+| Architecture tests | architecture rules, layer rules, dependency rules, ArchUnit, ArchUnitNET, namespace cycles | Tests that read the compiled assemblies and fail when code breaks a layer, dependency or naming rule; they run in the unit-test job | [[application-layers]], [[ci-cd-and-startup]] |
 | Deployment | deploy, release, Azure | Publishing the built website to the Azure Web App `Fiszki` on a push to main, and the MCP server to `fiszki-mcp` when its inputs changed or on a manual run | [[ci-cd-and-startup]] |
 | Startup | boot, initialization | What the application does when it starts: pipeline setup and a database check, plus test-data seeding in test mode | [[ci-cd-and-startup]] |
 | MCP | Model Context Protocol, AI assistant integration, connector | The standard protocol through which AI assistants call tools; Fiszki offers it from a separate app, the MCP server | [[mcp-server]] |

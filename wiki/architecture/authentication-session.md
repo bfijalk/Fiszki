@@ -1,10 +1,12 @@
 ---
 title: Authentication state and sessions
 type: architecture
-summary: How the application remembers who is logged in: an in-memory object per browser connection with claims, unused cookie configuration, how pages are protected, where roles are (not) used, and why a reload logs the user out.
-tags: [authentication, session, state, claims, circuit, blazor, cookie, authorize, roles, custom-auth-state-provider, protected-pages, logout]
+summary: How the application remembers who is logged in: an in-memory object per browser connection with claims, which pages change through IUserSession, unused cookie configuration, how pages are protected, where roles are (not) used, and why a reload logs the user out.
+tags: [authentication, session, state, claims, circuit, blazor, cookie, authorize, roles, custom-auth-state-provider, protected-pages, logout, user-session, iusersession]
 sources:
-  - Fiszki.Services/Services/CustomAuthStateProvider.cs
+  - Authentication/CustomAuthStateProvider.cs
+  - Authentication/IUserSession.cs
+  - Fiszki.Tests/Integration/UserSessionRegistrationTests.cs
   - Program.cs
   - Components/Routes.razor
   - Components/Layout/NavMenu.razor
@@ -31,23 +33,34 @@ server's memory, one per browser connection. The user-facing flows are in
 
 ```
  Login / Register page
-        |  on success: MarkUserAsAuthenticated(user)
+        |  on success: IUserSession.MarkUserAsAuthenticated(user)
         v
  CustomAuthStateProvider (scoped = one per connection)
+   seen as IUserSession by pages and as AuthenticationStateProvider by Blazor
    holds one ClaimsPrincipal in a field
         |  GetAuthenticationStateAsync
         v
  Routes (AuthorizeRouteView) + NavMenu (AuthorizeView) + pages reading the user id claim
         ^
-        |  on logout: MarkUserAsLoggedOut()   (menu button or /logout page)
+        |  on logout: IUserSession.MarkUserAsLoggedOut()   (menu button or /logout page)
 ```
 
-- **Provider:** `Fiszki.Services/Services/CustomAuthStateProvider.cs` `CustomAuthStateProvider`
-  keeps the current user in a field, starting as an empty (anonymous) identity.
-  `MarkUserAsAuthenticated` builds an identity with three claims, user id (`NameIdentifier`), email
-  (`Name`) and role (`Role`), and notifies the framework; `MarkUserAsLoggedOut` resets it.
-- **Registration in the container:** `Program.cs` registers the provider as **scoped**, together
-  with the authorization services and the cascading authentication state.
+- **Provider:** `Authentication/CustomAuthStateProvider.cs` `CustomAuthStateProvider`, part of the
+  website (namespace `Fiszki.Authentication`, not `Fiszki.Services`), keeps the current user in a
+  field, starting as an empty (anonymous) identity. `MarkUserAsAuthenticated` builds an identity with
+  three claims, user id (`NameIdentifier`), email (`Name`) and role (`Role`), and notifies the
+  framework; `MarkUserAsLoggedOut` resets it.
+- **The pages' view of it:** `Authentication/IUserSession.cs` `IUserSession` has only these two
+  methods. Pages inject it and never cast the framework's provider to the class; an architecture test
+  keeps it that way (`Fiszki.ArchitectureTests/LayerTests.cs`
+  `Blazor_components_do_not_depend_on_a_concrete_authentication_state_provider`; see
+  [[application-layers]]).
+- **Registration in the container:** `Program.cs` registers the provider as **scoped** and resolves
+  both `AuthenticationStateProvider` and `IUserSession` to that same object, so a login through the
+  session is what Blazor reads; it also adds the authorization services and the cascading
+  authentication state (`Fiszki.Tests/Integration/UserSessionRegistrationTests.cs`
+  `UserSession_AndAuthenticationStateProvider_AreTheSameObjectWithinACircuit`,
+  `EachCircuit_GetsItsOwnUserSession`).
 - **Callers:** the Login and Register pages mark the user as logged in; the menu button and the
   Logout page mark the user as logged out.
 
@@ -85,9 +98,12 @@ server's memory, one per browser connection. The user-facing flows are in
 - **Rendering.** The routes and the Register page use interactive server rendering, which is what
   makes the per-connection state work.
 
-## Behavior worth knowing (code reading, no tests)
+## Behavior worth knowing (code reading)
 
-- **No test covers the provider**, the protection of pages or the session ending on reload.
+- **Tested:** the registration of the provider and its claims after signing in and out, on the real
+  `Program` (`Fiszki.Tests/Integration/UserSessionRegistrationTests.cs`
+  `SigningInAndOutThroughTheSession_ChangesTheStateBlazorReads`). **Not tested:** the protection of
+  pages and the session ending on reload.
 - **No list of sessions.** The logged-in users exist only inside their own connections' objects, so
   nothing can list or end another user's login from the server side.
 

@@ -1,16 +1,17 @@
 ---
 title: CI/CD pipeline and application startup
 type: architecture
-summary: What the GitHub Actions workflow really does (jobs, when each runs, the two Azure deployments: the website on every push to main and the MCP server only when its inputs changed) and what the website does at startup (pipeline, OAuth server, database initialization, test-mode seeding), including what is not there: migrations, a post-deploy health check, rollback, scanning.
-tags: [ci, cd, pipeline, github-actions, workflow, deployment, azure, startup, program, database-initialization, migrations, test-mode, seeding, health-check, rollback, functional-tests, coverage, mcp, fiszki-mcp, deploy-mcp, artifacts, manual-run]
+summary: What the GitHub Actions workflow really does (jobs, when each runs, the unit, MCP and architecture tests, the two Azure deployments: the website on every push to main and the MCP server only when its inputs changed) and what the website does at startup (pipeline, OAuth server, database initialization, test-mode seeding), including what is not there: migrations, a post-deploy health check, rollback, scanning.
+tags: [ci, cd, pipeline, github-actions, workflow, deployment, azure, startup, program, database-initialization, migrations, test-mode, seeding, health-check, rollback, functional-tests, coverage, mcp, fiszki-mcp, deploy-mcp, artifacts, manual-run, architecture-tests, archunit]
 sources:
   - .github/workflows/ci-cd.yml
   - Program.cs
   - Fiszki.Services/Services/TestDataSeeder.cs
   - test-mode.sh
   - Fiszki.csproj
-  - OAuth/OAuthServerSetup.cs
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
+  - Fiszki.sln
+  - OAuth/Setup/OAuthServerSetup.cs
+verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
 confidence: high
 ---
 
@@ -34,7 +35,7 @@ run, which has one input, `deploy_mcp`.
 | Job | Runs when | What it does |
 |---|---|---|
 | Build | always | Restores and builds in Release; on the main branch also publishes the website and the MCP server into **separate folders** and uploads each as its own artifact |
-| Unit Tests | after Build | Runs the unit test project and then the MCP server test project (`Fiszki.McpServer.Tests`, also when the first failed) in Release, with TRX result files and code coverage collection, and uploads the results; the job fails if either fails |
+| Unit Tests | after Build | Runs, in Release and each also when an earlier one failed, the unit test project, the MCP server test project (`Fiszki.McpServer.Tests`) and the architecture test project (`Fiszki.ArchitectureTests`, see [[application-layers]]), with TRX result files (code coverage collection only for the first two), and uploads the results; the job fails if any fails |
 | Functional Tests (E2E) | pull requests and pushes to main only | Builds, installs the Playwright browser, **starts the application in test mode** in the background, waits until it answers, runs the browser tests, shows the application log if they fail, stops it and uploads the results |
 | Required Status Check | after the three above | Fails if Build or Unit Tests failed; for pull requests and pushes to main also fails if Functional Tests did not succeed; for pushes to other branches it accepts skipped functional tests |
 | Deploy to Azure | only for a **push to main** whose status check succeeded | Downloads the website artifact and deploys it to the Azure Web App named `Fiszki`, slot `Production`, using a publish profile stored as a repository secret |
@@ -55,6 +56,8 @@ Notes:
 - **The website deploys on every push to main; the MCP server only when something it is built from
   changed.** A change only to the website's own files (for example `Components/`) does not restart the
   MCP server.
+- **A broken architecture rule stops the pipeline like a failing unit test:** the browser tests, the
+  status check and both deployments all wait for the Unit Tests job.
 
 **Not in the workflow:** a database migration step, a health check or smoke test after deployment,
 an automatic rollback, a coverage report or quality gate (coverage is only collected), a security
@@ -73,13 +76,13 @@ files, so publishing it does not copy their files into its output (`Fiszki.cspro
 1. **Registers services:** interactive server rendering, MudBlazor, the unused cookie setup, the
    authorization services and the per-connection authentication state ([[authentication-session]]),
    the database context (PostgreSQL, or in-memory in test mode), the application services and the
-   OAuth authorization server for AI hosts (`OAuth/OAuthServerSetup.cs` `AddFiszkiOAuthServer`; change
+   OAuth authorization server for AI hosts (`OAuth/Setup/OAuthServerSetup.cs` `AddFiszkiOAuthServer`; change
    `add-oauth-authorization-server`, not yet described in this wiki).
 2. **Builds the request pipeline.** Outside the Development environment it uses the `/Error` page
    and HSTS. Always: HTTPS redirection, the OAuth pages' transport security and availability checks,
    static files, anti-forgery, the rate limiter (before authentication, for the OAuth authorization
    endpoint), authentication and authorization, the interactive components, then the OAuth endpoints
-   (`OAuth/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints`).
+   (`OAuth/Setup/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints`).
 3. **Initializes the database.**
    - **Test mode:** creates the in-memory database and **seeds sample users and flashcards** on every
      start (`Fiszki.Services/Services/TestDataSeeder.cs` `SeedAsync`).

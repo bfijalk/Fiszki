@@ -2,7 +2,7 @@
 title: Information pages
 type: feature
 summary: The five open information pages (Home, How to Start, Examples, About Technicalities, About Me): what each contains, that they are static text, and a table of the claims they make that do not match the code, the workflow or the repository.
-tags: [information, home, landing, how-to-start, guide, examples, samples, about, about-technicalities, about-me, claims, accuracy, marketing, spaced-repetition, ci-cd, deployment]
+tags: [information, home, landing, how-to-start, guide, examples, samples, about, about-technicalities, about-me, claims, accuracy, marketing, spaced-repetition, ci-cd, deployment, architecture, clean-architecture, layers, integration-tests]
 sources:
   - Components/Pages/Home.razor
   - Components/Pages/HowToStart.razor
@@ -16,7 +16,9 @@ sources:
   - Program.cs
   - .github/workflows/ci-cd.yml
   - Fiszki.FunctionalTests/Features/Navigation.feature
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
+  - Fiszki.ArchitectureTests/LayerTests.cs
+  - Fiszki.Tests/Integration/FiszkiWebApplicationFactory.cs
+verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
 confidence: high
 ---
 
@@ -128,18 +130,20 @@ hierarchy). Verdicts: **True** (matches the code), **False** (the code does not 
 |---|---|---|
 | Core features "Interactive learning sessions" and "Progress tracking" | **Mostly false** | There is no learning session. A simple progress tracking exists since archiving: the user marks flashcards as learned and sees a learning progress percentage, see [[flashcard-archiving]]; the spaced-repetition table is still unused, see [[learning-progress-entity]]. |
 | Stack lists "ASP.NET Core 8" next to ".NET 10" | **False** | Every project targets .NET 10 (`Fiszki.csproj`). |
+| "System Architecture": Presentation, Service and Data Access layers | **True** | The website, `Fiszki.Services` and `Fiszki.Database`, in that order; the project references keep the direction, and the architecture tests check, among other rules, that components never use the database, see [[application-layers]]. |
+| "Clean Architecture" | **Partly** | The layers are kept apart and checked by the architecture tests (`Fiszki.ArchitectureTests/LayerTests.cs` `LayerTests`), but they point at the database rather than at an independent core: services use the EF Core context and entities directly (see the next row), see [[application-layers]]. |
 | "Repository Pattern" | **False** | Services use the database context directly. |
 | "CQRS (Command Query)" | **Partly** | Commands are plain records passed to services; there is no query side and no handlers. |
 | "Async Processing: background jobs" | **Partly** | An in-memory background task per service instance, see [[generation-job-flow]]. |
 | "Resilient AI calls", "retry logic" | **False** | No retries; a failed AI call is replaced by placeholder cards, see [[openrouter-integration]]. |
 | "Token Management: cost optimization" | **False** | The cost is always zero (a TODO) and token use is only logged, see [[openrouter-integration]]. |
-| "Integration Tests: database interactions" | **Partly** | There is no integration test project; unit tests use an in-memory database. |
+| "Integration Tests: database interactions" | **Partly** | There is no separate integration test project and no test runs against PostgreSQL. Integration tests in `Fiszki.Tests` (`Fiszki.Tests/Integration/FiszkiWebApplicationFactory.cs` `FiszkiWebApplicationFactory`) and in `Fiszki.McpServer.Tests` host the apps in memory with the in-memory database, which the unit tests use too. |
 | "Code coverage analysis", "TRX reports" | **Partly** | Coverage is collected and TRX files are produced; no report or quality gate step exists, see [[ci-cd-and-startup]]. |
 | "Database migration execution", "automated rollback", "health check validation" in deployment | **False** | None of these is in the workflow or in the startup code, see [[ci-cd-and-startup]]. |
 | "Manual Dispatch: on-demand deployment" | **Mostly false** | A manual run exists, but the website deploys only on a push to the main branch; a manual run on main can deploy only the MCP server (input `deploy_mcp`), see [[ci-cd-and-startup]]. |
 | Azure Web App deployment to the Production slot | **True** | See [[ci-cd-and-startup]]. |
 | "Application Insights monitoring" | **False** | No such package or configuration in the code. |
-| "Security scanning", "code quality gates", "performance monitoring" | **False** | No such step in the workflow. |
+| "Security scanning", "code quality gates", "performance monitoring" | **Mostly false** | No security scan and no performance monitoring step. The only code-quality check besides the tests is the architecture test step, which fails the unit-test job when a layer, dependency or naming rule is broken, see [[ci-cd-and-startup]]. |
 | Auto-scale, managed certificates, private endpoint, daily backups, custom domain, zero-downtime | **Not checkable** | Cloud settings that are not in the repository. |
 | Purpose "learn Polish vocabulary" | **True** | The generation prompt is written for Polish learners, see [[ai-flashcard-generation]]. |
 

@@ -264,3 +264,41 @@ Discrepancies recorded: none new.
 Unverified: how MCP hosts actually render the two views (task 7.3, by hand); the leaderboard view was only rendered in
 headless Chrome with a mock host. The three new pages are `confidence: medium` because they cite `openspec/specs/mcp-*`
 files that are not committed yet.
+
+## [2026-12-12] ingest | Architecture tests and the fixes they drove
+
+Incremental ingest after commits `7fe300b` (new `Fiszki.ArchitectureTests` project: ArchUnitNET layer and
+convention rules, run in the CI unit-test job) and `11628f1` (the four violations those rules found, fixed:
+the MCP server checks the active user through `IUserService.IsActiveAsync` instead of querying the database;
+`CustomAuthStateProvider` moved from `Fiszki.Services` to the website's `Authentication/` with the new
+`IUserSession` that pages inject instead of casting; the `Fiszki.OAuth` namespace cycle removed by moving the
+endpoint paths to `OAuth/OAuthPaths.cs` and `OAuthServerSetup` to `OAuth/Setup/`). Branch
+`add-architecture-tests`, not merged yet.
+
+Pages updated: `architecture/application-layers.md` (new section "Enforced layer rules"; login state now part
+of the website; new OAuth paths), `architecture/ci-cd-and-startup.md` (the architecture test step in the Unit
+Tests job and its effect on the pipeline; new OAuth paths), `architecture/mcp-server.md` (the caller check goes
+through `IUserService`; no server code queries the database, enforced by a test; confidence back to high now
+that `openspec/specs/mcp-server` is committed), `data-model/user-entity.md` (`IsActive` is also read by the
+OAuth endpoints; corrected: `GetByIdAsync` is used by the OAuth endpoints, not only by tests, which was already
+true since change `add-oauth-authorization-server`), `features/information-pages.md` (new verdicts for the
+"System Architecture" layers, true, and "Clean Architecture", partly; the integration-test and quality-gate
+verdicts made precise), `glossary.md` (new term "Architecture tests"; "Authentication state" gains
+`IUserSession`), `index.md`. Reviewed with no text change, `verified_commit` refreshed:
+`architecture/openrouter-integration.md`, `features/ai-flashcard-generation.md`, `features/leaderboard.md`,
+`features/mcp-flashcards-tool.md` and `features/mcp-leaderboard-tool.md` (both back to confidence high, their
+specs being committed).
+
+Partly updated, `verified_commit` deliberately **not** refreshed, because their other drift comes from change
+`add-oauth-authorization-server` and is left for that change's ingest: `architecture/authentication-session.md`
+(provider location, `IUserSession`, the registration of one object for both views, the new integration tests),
+`features/user-login-and-logout.md` and `features/user-registration.md` (the pages call `IUserSession`). Not
+touched, stale only through that change: `business-rules/credential-rules.md`, `features/site-navigation.md`
+(both still accurate for this ingest's changes), `features/flashcard-archiving.md`, `features/flashcard-deletion.md`,
+`features/flashcard-list-and-filters.md`.
+
+Discrepancies recorded: none new.
+
+Unverified: nothing new. The login and registration flows after the move to `IUserSession` were checked by the
+integration tests and a test-mode smoke run of `/login`, `/register` and `/logout`; the browser tests were not run
+locally.

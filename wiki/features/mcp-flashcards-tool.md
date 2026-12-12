@@ -18,8 +18,8 @@ sources:
   - Fiszki.McpServer.Tests/StructuredContentTests.cs
   - Fiszki.McpServer.Tests/ViewTests.cs
   - README.md
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
-confidence: medium
+verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+confidence: high
 ---
 
 # Flashcards in AI assistants (MCP tool get_user_flashcards)
