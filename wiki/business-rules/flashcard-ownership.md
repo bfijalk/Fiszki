@@ -1,8 +1,8 @@
 ---
 title: Flashcard ownership
 type: business-rule
-summary: A user can read, update, delete, archive and restore only their own flashcards; the service scopes every flashcard operation by user id.
-tags: [flashcards, ownership, authorization, security, user, access, isolation, archive, restore]
+summary: A user can read, update, delete, archive and restore only their own flashcards; the service scopes every flashcard operation by user id; the one exception is that an administrator can read (never change) any user's flashcards through the MCP tool get_user_flashcards.
+tags: [flashcards, ownership, authorization, security, user, access, isolation, archive, restore, admin, administrator, role, mcp, privacy]
 sources:
   - Fiszki.Services/Services/FlashcardService.cs
   - Fiszki.Services/Interfaces/IFlashcardService.cs
@@ -11,7 +11,9 @@ sources:
   - Fiszki.Services/Services/GenerationService.cs
   - Fiszki.Services/Mapping/FlashcardMapper.cs
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
+  - Fiszki.Services/Services/UserFlashcardsService.cs
+  - Fiszki.Tests/Services/UserFlashcardsServiceTests.cs
+verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
 confidence: high
 ---
 
@@ -31,13 +33,28 @@ A flashcard that exists but belongs to someone else behaves exactly like one tha
 exist: get returns nothing, update fails with a "not found" error, delete, archive and restore do nothing and
 report no error. The service therefore never reveals that another user's flashcard exists.
 
+## Exception: administrators reading through MCP
+
+There is one way to read someone else's flashcards: the MCP tool `get_user_flashcards`, used from an AI
+assistant (see [[mcp-flashcards-tool]]). It returns the caller's own flashcards, and a caller with the
+role `Admin` may also give another user's email and read all of that user's flashcards. It only reads;
+no path lets anyone change another user's flashcards. For a caller without the role, another user's
+email answers "No user with this email was found.", exactly as an unknown email, so the rule above
+still holds for them. The role is read from the database on every call, and each administrator read of
+another user writes an audit log entry with both user ids and no content.
+(`Fiszki.Services/Services/UserFlashcardsService.cs` `GetByEmailAsync`;
+`Fiszki.Tests/Services/UserFlashcardsServiceTests.cs` `Administrator_ReadsAnotherUser_EvenAnInactiveOne_AndIsAudited`,
+`Fiszki.Tests/Services/UserFlashcardsServiceTests.cs` `BasicUser_ForeignEmail_GetsTheSameErrorAsAnUnknownEmail`)
+
 ## Where it applies
 
 - [[flashcard-deletion]]: deleting another user's flashcard is a silent no-op.
 - [[flashcard-archiving]]: archiving or restoring another user's flashcard is a silent no-op.
 - [[ai-flashcard-generation]]: saved AI flashcards belong to the user who saved them.
-- [[leaderboard]]: the one place where one user sees data about other users, and it exposes only counts of
+- [[leaderboard]]: the one place where an ordinary user sees data about other users, and it exposes only counts of
   their flashcards and a masked email, never the content (`Fiszki.Services/Services/LeaderboardService.cs` `GetAsync`).
+  The MCP tool [[mcp-leaderboard-tool]] shows the same data.
+- [[mcp-flashcards-tool]]: own flashcards for everyone; any user's flashcards, read-only, for an administrator.
 
 ## Evidence
 
@@ -75,3 +92,4 @@ are visible in the service code; this page does not claim tests for them.
 - [[flashcard-entity]]
 - [[application-layers]]
 - [[leaderboard]]
+- [[mcp-flashcards-tool]]

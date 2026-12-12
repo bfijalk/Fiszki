@@ -70,8 +70,10 @@ server's memory, one per browser connection. The user-facing flows are in
   pass it to the services, see [[flashcard-ownership]]. If the claim is missing, pages show
   "Unable to determine current user." (the Flashcards page) or ask the user to log in again (the
   Generate page).
-- **Roles do nothing.** The role is a claim, but no code checks it: there is no role-based
-  authorization, so an `Admin` and a `Basic` user can do the same. See [[user-entity]].
+- **Roles do nothing on the website.** The role is a claim, but no website code checks it: there is no
+  role-based authorization, so an `Admin` and a `Basic` user can do the same in the browser. The only
+  check of the role is outside the website: the MCP tool `get_user_flashcards` reads it from the
+  database and lets an `Admin` read any user's flashcards, see [[mcp-flashcards-tool]] and [[user-entity]].
 
 ## Configuration and wiring
 

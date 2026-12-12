@@ -2,7 +2,7 @@
 title: Leaderboard
 type: feature
 summary: How the leaderboard ranks active users by points (1 per flashcard plus 3 per archived "learned" flashcard, so an archived card is worth 4): the Flashcards, Archived, Learning progress and Points columns, ordering and tie-break by the latest creation or archiving, masked emails, 30 users per page, the motivation banner, how points change, what the tests cover.
-tags: [leaderboard, ranking, points, score, position, rank, rival, competition, motivation, banner, pagination, masked-email, gamification, archived, learned, learning-progress, bonus, tie-break]
+tags: [leaderboard, ranking, mcp, points, score, position, rank, rival, competition, motivation, banner, pagination, masked-email, gamification, archived, learned, learning-progress, bonus, tie-break]
 sources:
   - openspec/specs/leaderboard/spec.md
   - Components/Pages/Leaderboard.razor
@@ -20,8 +20,8 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/LeaderboardPage.cs
   - Fiszki.FunctionalTests/Steps/LeaderboardSteps.cs
   - docs/TEST_SELECTORS.md
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
-confidence: medium
+verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
+confidence: high
 ---
 
 # Leaderboard
@@ -165,7 +165,7 @@ For developers. Layers and wiring: [[application-layers]].
   item is in `Components/Layout/NavMenu.razor` (`AuthorizeView`, test id `nav-leaderboard`).
 - **Service:** `Fiszki.Services/Services/LeaderboardService.cs` `GetAsync` (interface
   `Fiszki.Services/Interfaces/ILeaderboardService.cs`, registered as scoped in
-  `Fiszki.Services/DependencyInjection.cs` `AddFiszkiServices`). One query returns one row per active user
+  `Fiszki.Services/DependencyInjection.cs` `AddFiszkiServices`; the MCP server calls it too, see [[mcp-leaderboard-tool]]). One query returns one row per active user
   with the number of flashcards, the number of archived flashcards, and the newest creation and newest archiving times;
   points (`flashcards + ArchivedBonus * archived`), the learning progress and the moment the score was reached
   (the later of the two times) are then computed in memory, together with the ranking, positions, page slice
@@ -219,6 +219,8 @@ For developers. Layers and wiring: [[application-layers]].
   `TotalCardsAccepted` counters.
 - The login state comes from [[authentication-session]]; the menu entry and its position are in [[site-navigation]].
 - The banner's button leads to Generate, which needs an OpenRouter API key, see [[openrouter-integration]].
+- AI assistants get the same ranking, with the same masking and the caller's own place, from the MCP tool
+  `get_leaderboard`, which calls the same service, see [[mcp-leaderboard-tool]].
 
 ## Discrepancies
 
@@ -245,3 +247,4 @@ For developers. Layers and wiring: [[application-layers]].
 - [[ai-flashcard-generation]]
 - [[application-layers]]
 - [[glossary]]
+- [[mcp-leaderboard-tool]]

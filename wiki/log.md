@@ -231,3 +231,36 @@ Unverified: the ranking and archive queries on PostgreSQL are covered by no auto
 PostgreSQL 14 with a throwaway program that is not in the repository), the error states of archive and restore, and the 100-card
 cap of the Archived view. `leaderboard.md` and `flashcard-archiving.md` are `confidence: medium` because they cite
 `openspec/specs/` files that are not committed yet.
+
+## [2026-12-11] ingest | Archive of add-mcp-server
+
+After-archive ingest for `openspec/changes/archive/2026-12-11-add-mcp-server` (PRs #34 and #35: the MCP server
+`Fiszki.McpServer` with the tools `get_leaderboard` and `get_user_flashcards`, an MCP App view per tool, schema-checked
+structured content, the optional email, and the conditional `fiszki-mcp` deploy). Main specs created by the archive:
+`openspec/specs/mcp-server`, `mcp-leaderboard-tool`, `mcp-flashcards-tool`. The change was archived with 2 open tasks
+(7.2: CI not yet seen answering `mcp=false`; 7.3: manual checks of the views in VS Code and Claude Desktop).
+
+Pages created: `architecture/mcp-server.md` (protected resource, caller and scope checks, read-only tools, generic error,
+structured content with nulls kept, views, configuration, deployment), `features/mcp-leaderboard-tool.md`,
+`features/mcp-flashcards-tool.md`.
+
+Pages updated: `architecture/application-layers.md` (corrected: the website now has HTTP endpoints, all of them OAuth;
+the MCP server as a second host; `IUserFlashcardsService` and the login limiter in DI), `architecture/ci-cd-and-startup.md`
+(seven jobs, separate artifacts, MCP tests in the unit-test job, change detection and `deploy-mcp`, `deploy_mcp` manual
+input, four secrets, no staging, `DefaultItemExcludes`, OAuth registration and middleware at startup),
+`business-rules/flashcard-ownership.md` (the administrator read-only exception through MCP), `data-model/user-entity.md`
+(the role now matters in the MCP flashcards tool; the MCP server reads `IsActive`), `features/leaderboard.md` (MCP access;
+confidence back to high now that its spec is committed), `features/information-pages.md` (the "Manual Dispatch" claim is
+now mostly false), `glossary.md` (MCP terms, administrator, scope, access token; corrected Role, Navigation menu and
+Deployment), `index.md`. Reviewed with no text change, `verified_commit` refreshed: `architecture/generation-job-flow.md`,
+`architecture/openrouter-integration.md`, `features/ai-flashcard-generation.md`.
+
+Partly updated, `verified_commit` deliberately **not** refreshed: `architecture/authentication-session.md` (only the
+"roles do nothing" sentence was corrected; its other drift comes from change `add-oauth-authorization-server`, which
+may now use the cookie setup the page calls unused, and is left for that change's ingest).
+
+Discrepancies recorded: none new.
+
+Unverified: how MCP hosts actually render the two views (task 7.3, by hand); the leaderboard view was only rendered in
+headless Chrome with a mock host. The three new pages are `confidence: medium` because they cite `openspec/specs/mcp-*`
+files that are not committed yet.

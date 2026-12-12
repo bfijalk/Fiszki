@@ -16,7 +16,7 @@ sources:
   - Program.cs
   - .github/workflows/ci-cd.yml
   - Fiszki.FunctionalTests/Features/Navigation.feature
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
+verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
 confidence: high
 ---
 
@@ -136,7 +136,7 @@ hierarchy). Verdicts: **True** (matches the code), **False** (the code does not 
 | "Integration Tests: database interactions" | **Partly** | There is no integration test project; unit tests use an in-memory database. |
 | "Code coverage analysis", "TRX reports" | **Partly** | Coverage is collected and TRX files are produced; no report or quality gate step exists, see [[ci-cd-and-startup]]. |
 | "Database migration execution", "automated rollback", "health check validation" in deployment | **False** | None of these is in the workflow or in the startup code, see [[ci-cd-and-startup]]. |
-| "Manual Dispatch: on-demand deployment" | **False** | A manual run exists but the deploy job runs only for a push to the main branch, see [[ci-cd-and-startup]]. |
+| "Manual Dispatch: on-demand deployment" | **Mostly false** | A manual run exists, but the website deploys only on a push to the main branch; a manual run on main can deploy only the MCP server (input `deploy_mcp`), see [[ci-cd-and-startup]]. |
 | Azure Web App deployment to the Production slot | **True** | See [[ci-cd-and-startup]]. |
 | "Application Insights monitoring" | **False** | No such package or configuration in the code. |
 | "Security scanning", "code quality gates", "performance monitoring" | **False** | No such step in the workflow. |

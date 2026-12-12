@@ -16,7 +16,7 @@ sources:
   - appsettings.Test.json
   - .github/workflows/ci-cd.yml
   - README.md
-verified_commit: cdf3374897d4b0f5eab4affaaba6a6874064698e
+verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
 confidence: high
 ---
 
