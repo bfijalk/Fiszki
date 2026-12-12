@@ -33,7 +33,7 @@ sources:
   - Components/Pages/AboutTechnicalities.razor
   - Fiszki.FunctionalTests/Features/FlashcardCreation.feature
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
+verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
 confidence: high
 ---
 

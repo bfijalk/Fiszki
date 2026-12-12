@@ -2,7 +2,7 @@
 title: User entity
 type: data-model
 summary: The users table and User entity: fields, the case-insensitive unique email, role and active flag, card counters, relations and delete cascade, and which fields the application actually uses or ever changes.
-tags: [user, users, entity, table, database, email, unique, citext, role, admin, active, counters, password-hash, cascade, leaderboard]
+tags: [user, users, entity, table, database, email, unique, citext, role, admin, administrator, active, counters, password-hash, cascade, leaderboard, mcp]
 sources:
   - Fiszki.Database/Entities/User.cs
   - Fiszki.Database/Configurations/UserConfiguration.cs
@@ -12,7 +12,10 @@ sources:
   - Fiszki.Services/Services/CustomAuthStateProvider.cs
   - Fiszki.Services/Services/TestDataSeeder.cs
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
+  - Fiszki.Services/Services/UserFlashcardsService.cs
+  - Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs
+  - README.md
+verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
 confidence: high
 ---
 
@@ -57,11 +60,17 @@ database. The service passes the data to pages as a DTO without the hash
   times set to now, email kept as typed.
 - **Never changed by the application afterwards.** No code updates a user: not the role, the active
   flag, the password or `UpdatedAt`. There is no profile page, password change or account deletion.
-- **`Role` has no effect.** The role is put in the login claims but nothing checks it, so an `Admin`
-  can do exactly what a `Basic` user can. Only seeded test data contains an `Admin`. See
-  [[authentication-session]].
-- **`IsActive` is only read** when signing in, see [[user-login-and-logout]], and by the [[leaderboard]],
-  which leaves inactive users out. Nothing sets it to false.
+- **`Role` matters in one place only.** On the website the role is put in the login claims but nothing
+  checks it, so an `Admin` can do exactly what a `Basic` user can there (see [[authentication-session]]).
+  The MCP tool `get_user_flashcards` reads the role from the database on every call and lets an `Admin`
+  read any user's flashcards (`Fiszki.Services/Services/UserFlashcardsService.cs` `GetByEmailAsync`; see
+  [[mcp-flashcards-tool]]). No screen sets the role: seeded test data contains an `Admin`, and
+  `README.md` (section "Administrators") gives the SQL that makes a user an administrator by hand.
+- **`IsActive` is only read** when signing in, see [[user-login-and-logout]], by the [[leaderboard]],
+  which leaves inactive users out, and by the MCP server, which refuses the access token of a user who
+  is missing or inactive on every request
+  (`Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs` `RequireActiveUserAsync`; see
+  [[mcp-server]]). Nothing sets it to false.
 - **The counters are never updated.** Generating or saving flashcards does not change them; they hold
   only the numbers set for seeded test users, see [[ai-flashcard-generation]].
 - **Lookup by id exists but the application does not use it.** `UserService.GetByIdAsync` is only
@@ -93,3 +102,5 @@ differs in form. The code wins.
 - [[learning-progress-entity]]
 - [[authentication-session]]
 - [[leaderboard]]
+- [[mcp-flashcards-tool]]
+- [[mcp-server]]

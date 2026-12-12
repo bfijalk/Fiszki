@@ -2,7 +2,7 @@
 title: Glossary
 type: glossary
 summary: Domain terms of the Fiszki project with English synonyms, so that lexical search finds the right page whichever word is used.
-tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress]
+tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator]
 sources:
   - Fiszki.Database/Entities/Flashcard.cs
   - Fiszki.Database/Entities/LearningProgress.cs
@@ -20,7 +20,12 @@ sources:
   - Components/Pages/Leaderboard.razor
   - Fiszki.Services/Services/LeaderboardService.cs
   - Fiszki.Services/Services/EmailMasker.cs
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
+  - Fiszki.Services/Services/UserFlashcardsService.cs
+  - Fiszki.McpServer/Tools/FiszkiTools.cs
+  - Fiszki.McpServer/Tools/FiszkiResources.cs
+  - Fiszki.McpServer/Authentication/ScopeCheckMiddleware.cs
+  - .github/workflows/ci-cd.yml
+verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
 confidence: high
 ---
 
@@ -65,7 +70,8 @@ translated by the agent before searching.
 | Circuit | connection, session | The server-side connection of one browser tab to the Blazor application; the login lives as long as it | [[authentication-session]] |
 | Authentication state | logged-in state, claims | The in-memory record of who is logged in, with user id, email and role claims | [[authentication-session]] |
 | Credentials | email and password, login data | The email and password rules, which differ between registration and login | [[credential-rules]] |
-| Role | user role, Basic, Admin | Account role stored on the user and put in the login claims; nothing checks it | [[user-entity]], [[authentication-session]] |
+| Role | user role, Basic, Admin | Account role stored on the user and put in the login claims; the website never checks it, only the MCP flashcards tool does (an `Admin` may read any user's flashcards there) | [[user-entity]], [[authentication-session]], [[mcp-flashcards-tool]] |
+| Administrator | admin, Admin role | A user with the role `Admin`; set by hand in the database; can read, never change, any user's flashcards through the MCP tool `get_user_flashcards` | [[mcp-flashcards-tool]], [[flashcard-ownership]], [[user-entity]] |
 | Active account | inactive account, IsActive | A flag that blocks login when false; nothing in the application sets it to false | [[user-entity]], [[user-login-and-logout]] |
 | Password hash | BCrypt, stored password | The only form in which the password is stored: a BCrypt hash with work factor 12 | [[credential-rules]], [[user-entity]] |
 | Flashcards page | my flashcards, flashcard list, main screen | The `/flashcards` page: list, counters, views and the entry point for creating, deleting and generating | [[flashcard-list-and-filters]] |
@@ -74,7 +80,7 @@ translated by the agent before searching.
 | Card view / List view | grid view, list mode, view mode | The two ways to show flashcards; card view is the default and the only one that can flip cards | [[flashcard-list-and-filters]] |
 | Flip | show answer, show question, turn card | Turning a card in card view to see its back; the state is not saved | [[flashcard-list-and-filters]] |
 | Empty state | no flashcards yet | The "No flashcards yet" message with the "Generate with AI" and "Create Manually" buttons; shown only to a user with no flashcards at all (a filter that matches nothing, or everything archived, shows a short message instead) | [[flashcard-list-and-filters]], [[flashcard-deletion]], [[flashcard-archiving]] |
-| Navigation menu | menu, navbar, sidebar | The side menu: Home first; for logged-in users the Flashcards, Generate and Leaderboard group sits above the open links, separated by a line, with Logout last; visitors see the open links and Login | [[site-navigation]] |
+| Navigation menu | menu, navbar, sidebar | The side menu: Home first; for logged-in users the Flashcards, Generate, Leaderboard and Connected apps group sits above the open links, separated by a line, with Logout last; visitors see the open links and Login | [[site-navigation]] |
 | Leaderboard | ranking, rank, top users, scoreboard | The `/leaderboard` page that ranks active users by points and tells the user how far the user above is | [[leaderboard]] |
 | Points | score, flashcard count, bonus | One point per flashcard a user currently owns, AI and manual alike, plus 3 more for each archived (learned) flashcard, so an archived card is worth 4; deleting or restoring a flashcard takes points back | [[leaderboard]], [[flashcard-archiving]] |
 | Rival | competitor, user above, nearest user above | In the leaderboard banner, the user directly above the current user, or users with exactly the same points | [[leaderboard]] |
@@ -85,5 +91,13 @@ translated by the agent before searching.
 | Sample flashcards | examples, demo cards | The ten cards written into the Examples page; not real user data | [[information-pages]] |
 | Pipeline | CI, CI/CD, workflow, GitHub Actions | The workflow that builds, tests and deploys; it never applies database migrations | [[ci-cd-and-startup]] |
 | Required status check | merge check, gate | The pipeline job that fails unless build, unit tests and (for pull requests and main) browser tests passed | [[ci-cd-and-startup]] |
-| Deployment | deploy, release, Azure | Publishing the built application to the Azure Web App on a push to main | [[ci-cd-and-startup]] |
+| Deployment | deploy, release, Azure | Publishing the built website to the Azure Web App `Fiszki` on a push to main, and the MCP server to `fiszki-mcp` when its inputs changed or on a manual run | [[ci-cd-and-startup]] |
 | Startup | boot, initialization | What the application does when it starts: pipeline setup and a database check, plus test-data seeding in test mode | [[ci-cd-and-startup]] |
+| MCP | Model Context Protocol, AI assistant integration, connector | The standard protocol through which AI assistants call tools; Fiszki offers it from a separate app, the MCP server | [[mcp-server]] |
+| MCP host | AI assistant, AI client, Claude, VS Code, Claude Code | The AI application that connects to the MCP server on the user's behalf after the user signs in to Fiszki | [[mcp-server]] |
+| MCP server | Fiszki.McpServer, fiszki-mcp | The second Fiszki application, at `/mcp`, that offers the read-only tools; deployed as its own Azure Web App | [[mcp-server]] |
+| MCP tool | tool, get_leaderboard, get_user_flashcards | A read-only operation an AI assistant can call: `get_leaderboard` (the ranking and the caller's place) and `get_user_flashcards` (own flashcards, or anyone's for an administrator) | [[mcp-leaderboard-tool]], [[mcp-flashcards-tool]] |
+| MCP App view | view, MCP Apps, UI resource, flip cards, card view | The HTML page linked to a tool, which hosts with MCP Apps show in the chat instead of text; every tool has one (`ui://fiszki/leaderboard.html`, `ui://fiszki/flashcards.html`) | [[mcp-server]], [[mcp-leaderboard-tool]], [[mcp-flashcards-tool]] |
+| Text form | text summary, fallback text | The readable text every tool result carries, which hosts without MCP Apps show | [[mcp-leaderboard-tool]], [[mcp-flashcards-tool]] |
+| Scope | permission, access right, leaderboard:read, flashcards:read | What an access token allows; each MCP tool needs its own scope, and a missing one answers HTTP 403 `insufficient_scope` | [[mcp-server]] |
+| Access token | token, bearer token, JWT | The short-lived token the Fiszki website issues to an MCP host; it names the user (`sub`), the scopes and the MCP server as audience | [[mcp-server]] |
