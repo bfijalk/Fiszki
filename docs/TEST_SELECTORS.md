@@ -40,6 +40,10 @@ cy.get('[data-testid="login-button"]').click();
 
 ## Register Page (`/register`)
 
+`email-input`, `password-input`, `password-confirm-input` and `register-button` are disabled until the
+page is ready (connected to the server); text typed earlier would be lost. Tests wait for them to be
+enabled (Playwright's `FillAsync` and `ClickAsync` do this) rather than using fixed delays.
+
 ### Form Fields
 - `email-input` - Email input field
 - `password-input` - Password input field
