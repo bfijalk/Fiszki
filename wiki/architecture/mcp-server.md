@@ -1,8 +1,8 @@
 ---
 title: MCP server
 type: architecture
-summary: The Fiszki MCP server (Fiszki.McpServer), a second ASP.NET Core app that gives AI hosts such as Claude and VS Code read-only Fiszki tools: an OAuth protected resource that accepts only Fiszki access tokens, resolves the caller on every request, checks a scope per tool, returns text plus schema-checked structured content, links an MCP App view to every tool, and is deployed as its own Azure Web App.
-tags: [mcp, model-context-protocol, mcp-server, ai, assistant, claude, vs-code, host, connector, tools, oauth, protected-resource, access-token, jwt, scope, insufficient-scope, structured-content, output-schema, mcp-apps, view, deployment, azure, fiszki-mcp]
+summary: The Fiszki MCP server (Fiszki.McpServer), a second ASP.NET Core app that gives AI hosts such as Claude and VS Code read-only Fiszki tools: an OAuth protected resource that accepts only Fiszki access tokens, resolves the caller on every request, checks a scope per tool, returns text plus schema-checked structured content, links an MCP App view to every tool, and is deployed as its own web app on Azure App Service, only when its inputs changed or on a manual run.
+tags: [mcp, model-context-protocol, mcp-server, ai, assistant, claude, vs-code, host, connector, tools, oauth, protected-resource, access-token, jwt, scope, insufficient-scope, structured-content, output-schema, mcp-apps, view, deployment, deploy-mcp, azure, app-service]
 sources:
   - Fiszki.McpServer/Program.cs
   - Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs
@@ -24,7 +24,7 @@ sources:
   - openspec/specs/mcp-server/spec.md
   - .github/workflows/ci-cd.yml
   - README.md
-verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
 confidence: high
 ---
 
@@ -39,8 +39,8 @@ signed-in Fiszki user. It offers exactly two read-only tools, [[mcp-leaderboard-
 `Fiszki.McpServer.Tests/ScopeAndErrorTests.cs` `ToolsList_ShowsBothToolsMarkedReadOnly_ToAnyValidToken`).
 No tool creates, changes or deletes data (requirement "Read-only access").
 
-It is **not** part of the website: it has its own host, its own Azure Web App and its own deploy
-job, and it reads the same database through the same services (see "Interactions").
+It is **not** part of the website: it has its own host, its own web app on Azure App Service and its
+own deploy job, and it reads the same database through the same services (see "Interactions").
 
 ## Structure
 
@@ -76,8 +76,8 @@ job, and it reads the same database through the same services (see "Interactions
 
 ### Authentication: an OAuth protected resource
 
-The website is the OAuth authorization server (it issues the access tokens; change
-`add-oauth-authorization-server`, not yet described in this wiki). The MCP server only validates them
+The website is the OAuth authorization server (it issues the access tokens; see [[oauth-authorization]]).
+The MCP server only validates them
 (`Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs` `AddFiszkiMcpAuthentication`):
 
 - **No or bad token: 401.** The answer names the protected resource metadata at
@@ -136,8 +136,8 @@ content against the schema from `tools/list` with a small checker (required prop
 
 - Every tool names a `ui://fiszki/` resource served with the MCP Apps MIME type
   `text/html;profile=mcp-app`: `ui://fiszki/leaderboard.html` and `ui://fiszki/flashcards.html`
-  (`Fiszki.McpServer/Tools/FiszkiResources.cs` `LeaderboardView`, `FlashcardsView`; requirement "Every
-  tool has a view"; `Fiszki.McpServer.Tests/ViewTests.cs` `EveryTool_HasAViewServedWithTheMcpAppsMimeType`,
+  (`Fiszki.McpServer/Tools/FiszkiResources.cs` `LeaderboardView`, `FlashcardsView`;
+  requirement "Every tool has a view"; `Fiszki.McpServer.Tests/ViewTests.cs` `EveryTool_HasAViewServedWithTheMcpAppsMimeType`,
   which fails for a new tool without a view).
 - Each view is one self-contained HTML file under `Fiszki.McpServer/ui/`, embedded in the assembly: no
   external scripts, styles, fonts or images, and data written only as text, never parsed as markup. It
@@ -157,13 +157,16 @@ content against the schema from `tools/list` with a small checker (required prop
   `Fiszki.McpServer.Tests/ConfigurationTests.cs` `InvalidSetting_StopsTheServerAtStartup_NamingTheSetting`).
 - **Packages.** `ModelContextProtocol.AspNetCore` and `ModelContextProtocol.Extensions.Apps` pinned to
   2.4.0; the Apps APIs are experimental (`Fiszki.McpServer/Fiszki.McpServer.csproj`).
-- **Deployment.** The Azure Web App `fiszki-mcp` (`https://fiszki-mcp.azurewebsites.net/mcp`). CI
-  publishes the MCP server into its own artifact and deploys it only when something it is built from
-  changed, or on a manual run with the `deploy_mcp` input (`.github/workflows/ci-cd.yml`, jobs
-  `changes` and `deploy-mcp`); see [[ci-cd-and-startup]].
-- **Connecting a host.** `README.md` (section "MCP Server") describes adding the address as a custom
-  connector in Claude or as an HTTP server in VS Code; the host then opens the Fiszki sign-in and
-  consent pages.
+- **Deployment.** Its own production web app on Azure App Service. CI publishes the MCP server into its
+  own artifact on main and deploys it only when something it is built from changed (`Fiszki.McpServer/`,
+  `Fiszki.Services/`, `Fiszki.Database/`, the workflow file, the SDK and NuGet settings) and the push's
+  required status check passed, or on a manual run on main with the `deploy_mcp` input once the build and
+  unit tests passed (`.github/workflows/ci-cd.yml` jobs `changes` and `deploy-mcp`). The `deploy-mcp`
+  condition starts with `always()` and did not change when the browser tests moved to pull requests only,
+  so it never waits for browser tests on main; see [[ci-cd-and-startup]].
+- **Connecting a host.** `README.md` (section "MCP Server") gives the address and describes adding it as a
+  custom connector in Claude, as an HTTP server in VS Code or in Claude Code; the host then opens the Fiszki
+  sign-in and consent pages.
 - **Tests.** `Fiszki.McpServer.Tests` hosts the server in memory with a test signing key and sends
   JSON-RPC requests to `/mcp`, as a host does; CI runs it in the unit-test job.
 
@@ -175,3 +178,5 @@ content against the schema from `tools/list` with a small checker (required prop
 - [[ci-cd-and-startup]]
 - [[user-entity]]
 - [[flashcard-ownership]]
+- [[oauth-authorization]]
+- [[connected-apps]]

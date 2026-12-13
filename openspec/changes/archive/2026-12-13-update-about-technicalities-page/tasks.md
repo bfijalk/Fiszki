@@ -35,7 +35,8 @@ All edits are in `Components/Pages/AboutTechnicalities.razor`. Keep the route, t
 - [x] 3.1 In `.github/workflows/ci-cd.yml`, change the `deploy` job condition to `!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.required-status-check.result == 'success'` (design D6). Verify:
   - the workflow still parses as YAML;
   - the condition gives the intended result in each case: push to `main` with a successful status check runs; push to `main` with a failed status check is skipped; pull request is skipped; push to another branch is skipped; cancelled run is skipped.
-- [ ] 3.2 After the merge, verify in the run for the push to `main` that `Deploy to Azure (main)` runs and succeeds while `Functional Tests (E2E)` is skipped. Then verify that the live website's `/about-technicalities` shows the new content.
+- [x] 3.2 After the merge, verify in the run for the push to `main` that `Deploy to Azure (main)` runs and succeeds while `Functional Tests (E2E)` is skipped. Then verify that the live website's `/about-technicalities` shows the new content.
+  - Done: run 49089175432 for the push of PR #40 to `main` skipped `Functional Tests (E2E)` and `Deploy to Azure (main)` succeeded; the live `/about-technicalities` answers 200 and shows the new content (the Authorization & AI Assistants card, Enforced Boundaries, the MCP tool names).
 
 ## 4. Check the result
 
@@ -51,7 +52,7 @@ All edits are in `Components/Pages/AboutTechnicalities.razor`. Keep the route, t
     - "Token usage logged for every generation" now reads "for every AI response", because failed calls log no usage.
     - "MCP server deployed when the workflow changed" now reads "the build setup", because the change detection also covers the build configuration files.
 - [x] 4.4 Check this change's own artifacts and the commit message for operational details (design D3). Use the same search as task 2.7 over `openspec/changes/update-about-technicalities-page/`. Verify that no live resource value appears and that nothing says which of the removed infrastructure claims were true (design D3).
-- [ ] 4.5 Open the pull request. Verify that its run passes `Functional Tests (E2E)`, including the `Navigation.feature` scenarios that use the menu label, and `Required Status Check`, and that `Deploy to Azure (main)` is skipped for the pull request.
+- [x] 4.5 Open the pull request. Verify that its run passes `Functional Tests (E2E)`, including the `Navigation.feature` scenarios that use the menu label, and `Required Status Check`, and that `Deploy to Azure (main)` is skipped for the pull request.
 
 ## Workflow follow-up
 

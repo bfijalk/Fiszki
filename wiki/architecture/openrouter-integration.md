@@ -1,8 +1,8 @@
 ---
 title: OpenRouter integration
 type: architecture
-summary: The minimal OpenRouter chat client Fiszki uses for AI generation: how it is configured and called, which options are actually used, how HTTP errors are mapped, and that there are no retries or rate limiting.
-tags: [openrouter, ai, llm, client, http, configuration, api-key, structured-output, json-schema, errors, retry, rate-limit, gpt-4o-mini]
+summary: The minimal OpenRouter chat client Fiszki uses for AI generation: how it is configured and called, which options are actually used, how HTTP errors are mapped, where the API key comes from (CI uses a real key on pull requests only), and that there are no retries or rate limiting.
+tags: [openrouter, ai, llm, client, http, configuration, api-key, structured-output, json-schema, errors, typed-exceptions, retry, rate-limit, token-usage, gpt-4o-mini]
 sources:
   - Fiszki.Services/Interfaces/OpenRouter/IOpenRouterChatService.cs
   - Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs
@@ -16,7 +16,8 @@ sources:
   - appsettings.Test.json
   - .github/workflows/ci-cd.yml
   - README.md
-verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+  - Components/Pages/AboutTechnicalities.razor
+verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
 confidence: high
 ---
 
@@ -78,7 +79,10 @@ every failure the same way and falls back to placeholder cards.
 
 ## What is not implemented
 
-- **No retries.** The "transient" and "fatal" exception types exist, but nothing retries.
+- **No retries.** The "transient" and "fatal" exception types exist, but nothing retries. The About
+  Technicalities page now claims only what the code does: HTTP errors become typed exceptions and
+  generation falls back to placeholder cards (its earlier "retry logic" claim was removed by change
+  `update-about-technicalities-page`, see [[information-pages]]).
 - **No rate limiting in use.** `Fiszki.Services/Services/OpenRouter/RateLimiters.cs`
   `SemaphoreRateLimiter` exists but is never registered or called.
 - **No streaming**, no model registry, no cost calculation: the result's cost is always 0 (a
@@ -107,8 +111,9 @@ The key is never stored in the repository's main settings: `appsettings.json` ha
 `README.md` tells developers to set it with user secrets or the environment variable
 `OpenRouter__ApiKey`. The test settings file contains a short value (8 characters) that is not shaped like an
 OpenRouter key. CI starts the application in test mode with the key taken from a repository
-secret (`.github/workflows/ci-cd.yml`), so the functional tests there run against an application
-that can call the real model; a local test-mode run uses the short value instead. The name of the base-address key is `BaseUri`; `README.md` calls
+secret (`.github/workflows/ci-cd.yml` job `functional-tests`), so the functional tests there run against an
+application that can call the real model. That job runs for pull requests only, so only pull requests call
+the real model from CI, see [[ci-cd-and-startup]]. A local test-mode run uses the short value instead. The name of the base-address key is `BaseUri`; `README.md` calls
 it `BaseUrl`, which the code does not read.
 
 ## Wiring
@@ -133,11 +138,12 @@ HTTP client for the class and registers `IOpenRouterChatService` as scoped. See
 The historical plan for this client (openrouter-service-implementation-plan.md in the old `.ai`
 folder) describes a much larger design: streaming, retries with a circuit breaker, a token-bucket
 rate limiter, a model registry and cost calculation. The code implements only the minimal
-non-streaming and structured completion described above. Also, `Components/Pages/AboutTechnicalities.razor`
-tells users the integration has "retry logic"; the code has none. The code wins.
+non-streaming and structured completion described above. The code wins.
 
 ## Related
 
 - [[ai-flashcard-generation]]
 - [[generation-job-flow]]
 - [[application-layers]]
+- [[information-pages]]
+- [[ci-cd-and-startup]]

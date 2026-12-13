@@ -13,7 +13,7 @@ sources:
   - Fiszki.McpServer.Tests/LeaderboardToolTests.cs
   - Fiszki.McpServer.Tests/StructuredContentTests.cs
   - Fiszki.McpServer.Tests/ViewTests.cs
-verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
 confidence: high
 ---
 
@@ -60,8 +60,8 @@ and the code or tests behind it.
 
 ## User flow
 
-1. The user connects the assistant to `https://fiszki-mcp.azurewebsites.net/mcp` and signs in to Fiszki
-   once (see [[mcp-server]]).
+1. The user connects the assistant to the Fiszki MCP server (its address is in `README.md`, section
+   "MCP Server") and signs in to Fiszki once (see [[mcp-server]] and [[oauth-authorization]]).
 2. The user asks, for example, "show me the leaderboard" or "where am I in the ranking?".
 3. The assistant calls `get_leaderboard`, optionally with a page number.
 4. A host with MCP Apps shows the leaderboard view; any host can read the text form.

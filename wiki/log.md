@@ -302,3 +302,47 @@ Discrepancies recorded: none new.
 Unverified: nothing new. The login and registration flows after the move to `IUserSession` were checked by the
 integration tests and a test-mode smoke run of `/login`, `/register` and `/logout`; the browser tests were not run
 locally.
+
+## [2026-12-13] ingest | Archive of add-oauth-authorization-server, fix-register-input-before-interactive, run-functional-tests-only-on-pull-requests and update-about-technicalities-page
+
+After-archive ingest for four changes archived on 2026-12-13, verified against `6b7a568` (main after PR #40).
+New main specs: `oauth-authorization`, `login-throttling`, `connected-apps`, `user-registration`,
+`ci-cd-pipeline`, `about-technicalities-page`; `site-navigation` modified (Connected apps in the menu). The
+OAuth, sign-in limit and Connected apps specs name code constants instead of threshold values, by the user's
+decision, and the wiki follows the same rule: no hosting, Azure configuration or security threshold details.
+This is also the ingest that earlier entries left the `add-oauth-authorization-server` drift for.
+
+Pages created: `features/oauth-authorization.md`, `features/connected-apps.md`,
+`business-rules/login-throttling.md`.
+
+Pages updated: `architecture/authentication-session.md` (corrected: a direct visit to a protected page is
+redirected to `/login` by the cookie setup the page called unused; the separate OAuth sign-in cookie),
+`features/user-login-and-logout.md` (corrected: there is a temporary block after too many failed attempts;
+the redirect; the website login and the OAuth sign-in are separate), `business-rules/credential-rules.md`
+(the OAuth sign-in column and the limit), `data-model/user-entity.md` (how OAuth authorizations and tokens
+refer to a user), `features/site-navigation.md` (Connected apps, the menu-less OAuth pages; the old "redirect
+to login" discrepancy resolved), `features/user-registration.md` (the form disabled until the page is ready),
+`architecture/ci-cd-and-startup.md` (browser tests on pull requests only, the event-based status check, the
+`!cancelled()` fix of the website deploy, manual runs, the main-merge rule; app, slot and secret names
+removed), `features/information-pages.md` (About Technicalities rules and a rebuilt verdict table; claims about
+hosting that the repository cannot show are marked not checkable), `architecture/mcp-server.md` (deployment at
+service level, app name and address removed), `architecture/openrouter-integration.md` and
+`features/ai-flashcard-generation.md` (the About page's "retry logic" discrepancy resolved),
+`architecture/application-layers.md` (links to the new pages), `features/mcp-leaderboard-tool.md` (the server
+address replaced by a pointer to README.md), `glossary.md` (OAuth, consent, sign-in block,
+page ready, protected page, functional tests, main-merge rule, manual run; corrected Registration, Login,
+Active account, Required status check, Deployment, MCP server, Information pages), `index.md`. Reviewed with
+only the frontmatter refreshed: `features/flashcard-archiving.md` (confidence back to high, its spec being
+committed), `features/flashcard-deletion.md`, `features/flashcard-list-and-filters.md`, `features/leaderboard.md`,
+`features/mcp-flashcards-tool.md`.
+
+Discrepancies recorded: `oauth-authorization` (the spec says sign-in is required for every authorization, but
+the OAuth sign-in cookie lets the same browser skip it for a short time); `authentication-session` (comments in
+`Program.cs` call the cookie setup unused, but its redirect works); `ci-cd-and-startup` (README CI and
+Deployment subsections still describe steps the workflow does not have; a stale comment on the `deploy-mcp`
+job). Resolved: the About Technicalities "retry logic" claim; the site-navigation "redirect to login" one.
+
+Unverified: behavior with real MCP hosts; `prompt=none` answers; a `client_id` claim in access tokens; the
+blocking message on the OAuth sign-in page and failures on both sign-in pages adding up (true by construction,
+no test); the hosting claims of About Technicalities and the main-merge rule, which live outside the
+repository. Pages citing the six new specs are `confidence: medium` until the specs are committed.

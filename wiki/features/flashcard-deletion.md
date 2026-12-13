@@ -17,7 +17,7 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/FlashcardsPage.cs
   - docs/TEST_SELECTORS.md
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
+verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
 confidence: high
 ---
 
