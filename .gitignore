@@ -518,3 +518,6 @@ PostgreSQL/postgresql.log
 appsettings.json
 appsettings.Development.json
 appsettings.Development.json
+
+# SpecFlow code-behind: generated from the .feature files on every build
+*.feature.cs
