@@ -15,7 +15,7 @@ sources:
   - Fiszki.ArchitectureTests/FiszkiArchitecture.cs
   - Fiszki.ArchitectureTests/LayerTests.cs
   - Fiszki.ArchitectureTests/ConventionTests.cs
-verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
 confidence: high
 ---
 
@@ -33,7 +33,8 @@ authorization server and serve AI hosts, not the pages: it maps the authorizatio
 endpoints itself (`OAuth/Setup/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints`; the paths are in
 `OAuth/OAuthPaths.cs` `OAuthPaths`), and OpenIddict also answers token revocation and the server
 metadata under `/.well-known/` (`OAuth/Setup/OAuthServerSetup.cs` `AddFiszkiOAuthServer`). The OAuth server comes from change
-`add-oauth-authorization-server`, which this wiki does not describe yet.
+`add-oauth-authorization-server`; how it works is described in [[oauth-authorization]], and the
+page that lets a user take that access away in [[connected-apps]].
 
 A **second application**, the MCP server (`Fiszki.McpServer`), uses the same services and
 database for AI assistants; see [[mcp-server]].
@@ -59,7 +60,7 @@ database for AI assistants; see [[mcp-server]].
 - **Services:** `Fiszki.Services/DependencyInjection.cs` `AddFiszkiServices` registers
   validators and services as scoped, including `IFlashcardService` mapped to `FlashcardService`, `ILeaderboardService` mapped to
   `LeaderboardService` (see [[leaderboard]]) and `IUserFlashcardsService` mapped to `UserFlashcardsService`,
-  which only the MCP server calls (see [[mcp-flashcards-tool]]). The login attempt limiter is a singleton.
+  which only the MCP server calls (see [[mcp-flashcards-tool]]). The login attempt limiter is a singleton (see [[login-throttling]]).
   `Program.cs` calls it once at startup, and so does `Fiszki.McpServer/Program.cs`.
 - **Database:** `FiszkiDbContext` is registered in `Program.cs`. Entities are mapped by
   configuration classes found in the database assembly.

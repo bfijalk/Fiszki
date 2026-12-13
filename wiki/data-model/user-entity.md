@@ -1,8 +1,8 @@
 ---
 title: User entity
 type: data-model
-summary: The users table and User entity: fields, the case-insensitive unique email, role and active flag, card counters, relations and delete cascade, and which fields the application actually uses or ever changes.
-tags: [user, users, entity, table, database, email, unique, citext, role, admin, administrator, active, counters, password-hash, cascade, leaderboard, mcp]
+summary: The users table and User entity: fields, the case-insensitive unique email, role and active flag, card counters, relations and delete cascade, how the OAuth tables refer to a user, and which fields the application (website, OAuth server, MCP server) actually uses or ever changes.
+tags: [user, users, entity, table, database, email, unique, citext, role, admin, administrator, active, inactive, counters, password-hash, cascade, leaderboard, mcp, oauth, openiddict, subject, authorizations, tokens, connected-apps]
 sources:
   - Fiszki.Database/Entities/User.cs
   - Fiszki.Database/Configurations/UserConfiguration.cs
@@ -10,6 +10,7 @@ sources:
   - Fiszki.Services/Models/UserDto.cs
   - Fiszki.Services/Interfaces/IUserService.cs
   - Fiszki.Services/Services/UserService.cs
+  - Fiszki.Services/Services/LoginAttemptLimiter.cs
   - Authentication/CustomAuthStateProvider.cs
   - Fiszki.Services/Services/TestDataSeeder.cs
   - Fiszki.Services/Services/LeaderboardService.cs
@@ -17,8 +18,13 @@ sources:
   - Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs
   - OAuth/Endpoints/AuthorizationEndpoint.cs
   - OAuth/Endpoints/TokenEndpoint.cs
+  - OAuth/ConnectedApps/ConnectedAppsService.cs
+  - Components/Pages/OAuth/SignIn.razor
+  - Components/Pages/OAuth/Consent.razor
+  - Fiszki.Database/FiszkiDbContext.cs
+  - Fiszki.Database/Migrations/20261203142455_AddOpenIddict.cs
   - README.md
-verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
 confidence: high
 ---
 
@@ -56,6 +62,16 @@ database. The service passes the data to pages as a DTO without the hash
   [[flashcard-entity]].
 - **Learning progress:** one user, many records. Deleting the user deletes them, see
   [[learning-progress-entity]].
+- **OAuth authorizations and tokens (no foreign key).** The OpenIddict tables of the OAuth server
+  (`OpenIddictAuthorizations`, `OpenIddictTokens`, next to `OpenIddictApplications` and
+  `OpenIddictScopes`) live in the same database (`Fiszki.Database/FiszkiDbContext.cs` `OnModelCreating`,
+  `UseOpenIddict`). They name a user only by the user id written as text in their `Subject` column;
+  there is no foreign key to `users` (`Fiszki.Database/Migrations/20261203142455_AddOpenIddict.cs`
+  `Up`). The database therefore does not check that the subject is an existing user, and deleting a
+  user would not remove that user's authorizations and tokens (no code deletes users). The migration
+  does not change the `users` table. The Connected apps page finds a user's apps by this subject
+  (`OAuth/ConnectedApps/ConnectedAppsService.cs` `ListAsync`), see [[connected-apps]]; the tables
+  themselves are described in [[oauth-authorization]].
 
 ## Lifecycle
 
@@ -69,7 +85,9 @@ database. The service passes the data to pages as a DTO without the hash
   read any user's flashcards (`Fiszki.Services/Services/UserFlashcardsService.cs` `GetByEmailAsync`; see
   [[mcp-flashcards-tool]]). No screen sets the role: seeded test data contains an `Admin`, and
   `README.md` (section "Administrators") gives the SQL that makes a user an administrator by hand.
-- **`IsActive` is only read** when signing in, see [[user-login-and-logout]], by the [[leaderboard]],
+- **`IsActive` is only read** when signing in on the Login page or on the OAuth sign-in page (both through
+  `Fiszki.Services/Services/UserService.cs` `LoginAsync`, where an inactive account with the right password
+  also counts as a failed attempt, see [[user-login-and-logout]] and [[login-throttling]]), by the [[leaderboard]],
   which leaves inactive users out, by the MCP server, which refuses the access token of a user who
   is missing or inactive on every request
   (`Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs` `RequireActiveUserAsync`, through
@@ -79,6 +97,17 @@ database. The service passes the data to pages as a DTO without the hash
   `IsActiveAsync`). Nothing sets it to false.
 - **The counters are never updated.** Generating or saving flashcards does not change them; they hold
   only the numbers set for seeded test users, see [[ai-flashcard-generation]].
+- **What the OAuth server uses of a user.** The OAuth sign-in page checks the email and password like the
+  Login page and puts the user's `Id` and `Email` in its short-lived sign-in cookie
+  (`Components/Pages/OAuth/SignIn.razor` `SignInAsync`); the consent page shows that email as the signed-in
+  account (`Components/Pages/OAuth/Consent.razor` `OnInitializedAsync`). The authorization and token
+  endpoints use `Id` and `IsActive` (above). Access tokens carry only the user id as subject, never the
+  email (`OAuth/Endpoints/AuthorizationEndpoint.cs` `CreatePrincipal`). The OAuth server does not read
+  `Role` or the counters. See [[oauth-authorization]].
+- **The failed sign-in block is not stored on the user.** Blocking an email after too many failed
+  attempts changes no field: the count lives in the application's memory, keyed by the email, and works
+  the same for an email that has no account (`Fiszki.Services/Services/LoginAttemptLimiter.cs`
+  `LoginAttemptLimiter`; see [[login-throttling]]). It is not an account lock and does not touch `IsActive`.
 - **Lookup by id is used only by the OAuth endpoints.** `Fiszki.Services/Services/UserService.cs`
   `GetByIdAsync` loads the signed-in user in the authorization endpoint and the user of a refresh token
   in the token endpoint (see above); no page calls it. An unknown id is an error there, so both endpoints
@@ -112,3 +141,6 @@ differs in form. The code wins.
 - [[leaderboard]]
 - [[mcp-flashcards-tool]]
 - [[mcp-server]]
+- [[oauth-authorization]]
+- [[connected-apps]]
+- [[login-throttling]]

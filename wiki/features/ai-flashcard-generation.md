@@ -2,7 +2,7 @@
 title: AI flashcard generation
 type: feature
 summary: How a logged-in user generates flashcard proposals with AI on the Generate page, reviews, edits and rejects them, and saves the accepted ones as flashcards; limits, states, fallback behavior and what is not saved.
-tags: [generation, generate, ai, proposals, flashcards, openrouter, source-text, language, max-cards, accept-all, reject, save-selected, review, edit, fallback, placeholder]
+tags: [generation, generate, ai, proposals, flashcards, openrouter, source-text, language, max-cards, accept-all, reject, save-selected, review, edit, fallback, placeholder, token-usage]
 sources:
   - Fiszki.FunctionalTests/Features/FlashcardGeneration.feature
   - Components/Pages/GeneratePage.razor
@@ -33,7 +33,7 @@ sources:
   - Components/Pages/AboutTechnicalities.razor
   - Fiszki.FunctionalTests/Features/FlashcardCreation.feature
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
 confidence: high
 ---
 
@@ -247,7 +247,8 @@ For developers. Layers and wiring: [[application-layers]].
   (`Fiszki.FunctionalTests/Steps/FlashcardSteps.cs` `ThenTheGeneratedFlashcardsShouldContainExpectedContent`)
   passes if **any one** of five expected words appears **anywhere on the page**, not specifically
   in a generated card. Whether the run produced real or placeholder cards depends on the API key
-  of the environment, see [[openrouter-integration]].
+  of the environment, see [[openrouter-integration]]. In CI these scenarios run only for pull requests,
+  where the application has a real key, see [[ci-cd-and-startup]].
 
 ## Dependencies and side effects
 
@@ -255,6 +256,9 @@ For developers. Layers and wiring: [[application-layers]].
 - Calls an external AI service, see [[openrouter-integration]]; it needs an API key to work.
 - Does not change user counters (rule 19).
 - Each saved flashcard adds one point on the [[leaderboard]], the same as a manual one.
+- The About Technicalities page describes this feature's AI handling: in-memory generation jobs with
+  progress polling, placeholder cards when the AI call fails, token usage logged for every AI response.
+  These claims match the code; they are checked in [[information-pages]].
 
 ## Discrepancies
 
@@ -271,8 +275,6 @@ Older notes and some UI texts disagree with the code. The code wins (see SCHEMA,
 - **Logging.** The API plan says the source text must be excluded from logs; the code logs it.
 - **HTTP API.** The API plan describes generation endpoints; there is no HTTP API, the page calls
   `IGenerationService` directly, see [[application-layers]].
-- **"Retry logic".** `Components/Pages/AboutTechnicalities.razor` says the OpenRouter integration
-  has retry logic. The code has none, see [[openrouter-integration]].
 - **Per-proposal actions.** The historical UI plan (ui-plan-prompted.md in the old `.ai` folder)
   says each proposal can be accepted, edited or rejected. The code has edit and reject per
   proposal but accepts only in bulk (rule 12).
@@ -289,4 +291,6 @@ Older notes and some UI texts disagree with the code. The code wins (see SCHEMA,
 - [[flashcard-ownership]]
 - [[flashcard-deletion]]
 - [[application-layers]]
+- [[information-pages]]
+- [[ci-cd-and-startup]]
 - [[glossary]]

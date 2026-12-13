@@ -21,16 +21,16 @@ are logged in.
 
 ### Requirement: Logged-in items above public items
 The system SHALL show a logged-in user the items available only after login (Flashcards, Generate,
-Leaderboard) directly after Home and above the items that every visitor sees (How to Start, Examples,
-About Technicalities, About Me), in that order within each group.
+Leaderboard, Connected apps) directly after Home and above the items that every visitor sees (How to
+Start, Examples, About Technicalities, About Me), in that order within each group.
 
 #### Scenario: Order for a logged-in user
 - **WHEN** a logged-in user views the side menu
-- **THEN** the items appear in this order: Home, Flashcards, Generate, Leaderboard, How to Start, Examples, About Technicalities, About Me, Logout
+- **THEN** the items appear in this order: Home, Flashcards, Generate, Leaderboard, Connected apps, How to Start, Examples, About Technicalities, About Me, Logout
 
 #### Scenario: Every logged-in item is above every public item
 - **WHEN** a logged-in user views the side menu
-- **THEN** Flashcards, Generate and Leaderboard are each shown above How to Start, Examples, About Technicalities and About Me
+- **THEN** Flashcards, Generate, Leaderboard and Connected apps are each shown above How to Start, Examples, About Technicalities and About Me
 
 ### Requirement: Logout is the last menu item
 The system SHALL show Logout as the last item of the side menu for a logged-in user, below the
@@ -47,7 +47,7 @@ separators to a visitor who is not logged in.
 
 #### Scenario: Separators for a logged-in user
 - **WHEN** a logged-in user views the side menu
-- **THEN** a separator is shown between Leaderboard and How to Start, and another between About Me and Logout
+- **THEN** a separator is shown between Connected apps and How to Start, and another between About Me and Logout
 
 #### Scenario: No separators for a visitor
 - **WHEN** a visitor who is not logged in views the side menu

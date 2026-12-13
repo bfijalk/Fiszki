@@ -2,7 +2,7 @@
 title: Glossary
 type: glossary
 summary: Domain terms of the Fiszki project with English synonyms, so that lexical search finds the right page whichever word is used.
-tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator, architecture-tests, archunit, user-session]
+tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator, architecture-tests, archunit, user-session, oauth, consent, connected-apps, login-throttling, ci-cd, functional-tests, registration]
 sources:
   - Fiszki.Database/Entities/Flashcard.cs
   - Fiszki.Database/Entities/LearningProgress.cs
@@ -27,7 +27,13 @@ sources:
   - Fiszki.McpServer/Tools/FiszkiResources.cs
   - Fiszki.McpServer/Authentication/ScopeCheckMiddleware.cs
   - .github/workflows/ci-cd.yml
-verified_commit: 11628f1b5a94999162997dbd1c135b024cbff87f
+  - Components/Pages/Register.razor
+  - Components/Pages/ConnectedApps.razor
+  - Components/Pages/OAuth/SignIn.razor
+  - Components/Pages/OAuth/Consent.razor
+  - OAuth/Setup/OAuthServerSetup.cs
+  - Fiszki.Services/Services/LoginAttemptLimiter.cs
+verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
 confidence: high
 ---
 
@@ -66,15 +72,18 @@ translated by the agent before searching.
 | Tags | labels, keywords | Optional free-form labels stored with a flashcard, at most 10 of up to 50 characters; not shown anywhere in the UI | [[manual-flashcard-creation]], [[flashcard-content-limits]] |
 | Content limits | length limits, maximum length | The maximum text and tag sizes enforced by the validators, which differ between manual create, AI save and update | [[flashcard-content-limits]] |
 | Concurrency check | stale update, expected update time | The service refuses an update when the caller's last seen update time no longer matches the stored one | [[manual-flashcard-creation]] |
-| Registration | sign-up, create account | Creating an account on the Register page; the user is logged in automatically afterwards | [[user-registration]] |
-| Login | sign-in, authentication | Signing in with email and password on the Login page; it lasts only for the current browser connection | [[user-login-and-logout]], [[authentication-session]] |
+| Registration | sign-up, create account, register | Creating an account on the Register page, whose form is disabled until the page is ready; the user is logged in automatically afterwards | [[user-registration]] |
+| Page ready | interactive, prerendering, prerendered page, connected, RendererInfo.IsInteractive, disabled form | The moment a page that the server first sent as finished HTML has connected to the server and starts reacting to input; the Register form stays disabled until then so nothing typed is lost | [[user-registration]] |
+| Login | sign-in, authentication, website login | Signing in with email and password on the Login page; it lasts only for the current browser connection and is separate from the OAuth sign-in that connects an outside app; failed attempts count toward the sign-in block | [[user-login-and-logout]], [[authentication-session]], [[login-throttling]] |
+| Protected page | login-required page, Authorize, not authorized, login redirect | A page with `Authorize` (Flashcards, Generate, Leaderboard, Connected apps); a direct visit without a login is redirected to `/login` | [[authentication-session]], [[user-login-and-logout]] |
+| Sign-in block | too many attempts, throttling, login throttling, blocked email, lockout, failed sign-in limit, brute force | A temporary refusal of every sign-in for an email after too many failures (`LoginAttemptLimiter` `MaxFailures`/`Window`/`BlockDuration`), shared by the Login page and the OAuth sign-in; not an account lock | [[login-throttling]], [[user-login-and-logout]] |
 | Logout | sign-out | Clearing the login, from the menu button or the logout page | [[user-login-and-logout]] |
 | Circuit | connection, session | The server-side connection of one browser tab to the Blazor application; the login lives as long as it | [[authentication-session]] |
 | Authentication state | logged-in state, claims, user session, IUserSession | The in-memory record of who is logged in, with user id, email and role claims; pages set and clear it through the user session (`IUserSession`) | [[authentication-session]] |
 | Credentials | email and password, login data | The email and password rules, which differ between registration and login | [[credential-rules]] |
 | Role | user role, Basic, Admin | Account role stored on the user and put in the login claims; the website never checks it, only the MCP flashcards tool does (an `Admin` may read any user's flashcards there) | [[user-entity]], [[authentication-session]], [[mcp-flashcards-tool]] |
 | Administrator | admin, Admin role | A user with the role `Admin`; set by hand in the database; can read, never change, any user's flashcards through the MCP tool `get_user_flashcards` | [[mcp-flashcards-tool]], [[flashcard-ownership]], [[user-entity]] |
-| Active account | inactive account, IsActive | A flag that blocks login when false; nothing in the application sets it to false | [[user-entity]], [[user-login-and-logout]] |
+| Active account | inactive account, IsActive | A flag that blocks login when false, also on the OAuth sign-in and when an app refreshes its token; failed sign-ins of an inactive account still count toward the sign-in block; nothing in the application sets it to false | [[user-entity]], [[user-login-and-logout]], [[oauth-authorization]], [[login-throttling]] |
 | Password hash | BCrypt, stored password | The only form in which the password is stored: a BCrypt hash with work factor 12 | [[credential-rules]], [[user-entity]] |
 | Flashcards page | my flashcards, flashcard list, main screen | The `/flashcards` page: list, counters, views and the entry point for creating, deleting and generating | [[flashcard-list-and-filters]] |
 | Counters | statistics, stat cards, Total Cards, AI Generated, Manual | The three cards at the top of the Flashcards page; they count all the user's cards, archived ones included, and are also the filter buttons | [[flashcard-list-and-filters]], [[flashcard-archiving]] |
@@ -88,19 +97,31 @@ translated by the agent before searching.
 | Rival | competitor, user above, nearest user above | In the leaderboard banner, the user directly above the current user, or users with exactly the same points | [[leaderboard]] |
 | Masked email | hidden email, anonymized email | How other users appear in the leaderboard: the first two characters, `***` and the domain | [[leaderboard]] |
 | Menu separator | divider, menu line | The thin line between menu groups, shown only to logged-in users | [[site-navigation]] |
-| Information pages | home, how to start, examples, about, landing | The five open pages with fixed text; their claims often differ from the code | [[information-pages]] |
+| Information pages | home, how to start, examples, about, landing | The five open pages with fixed text; the claims of Home, How to Start and Examples often differ from the code, while About Technicalities was brought in line with it | [[information-pages]] |
 | About Me | author page, developer profile | The `/about` page: a profile of the application's developer; unrelated to the "About" link in the top bar, which opens external documentation | [[site-navigation]], [[information-pages]] |
 | Sample flashcards | examples, demo cards | The ten cards written into the Examples page; not real user data | [[information-pages]] |
-| Pipeline | CI, CI/CD, workflow, GitHub Actions | The workflow that builds, tests and deploys; it never applies database migrations | [[ci-cd-and-startup]] |
-| Required status check | merge check, gate | The pipeline job that fails unless build, unit tests and (for pull requests and main) browser tests passed | [[ci-cd-and-startup]] |
+| Pipeline | CI, CI/CD, workflow, GitHub Actions | The workflow that builds, tests and deploys; it runs the browser tests only for pull requests and never applies database migrations | [[ci-cd-and-startup]] |
+| Functional tests | E2E tests, browser tests, Playwright tests, SpecFlow scenarios | Browser tests run against the website in test mode; in CI they run only for pull requests into main, never again after the merge | [[ci-cd-and-startup]] |
+| Main-merge rule | repository ruleset, branch protection, up to date before merging | The GitHub setting that lets changes reach main only through up-to-date pull requests whose browser tests and status check passed; it is not stored in the repository | [[ci-cd-and-startup]] |
+| Manual run | workflow_dispatch, deploy_mcp, manual dispatch | A pipeline run started by hand: it builds and runs the unit tests, skips the browser tests, and deploys only the MCP server, on main with `deploy_mcp` | [[ci-cd-and-startup]] |
+| Required status check | merge check, gate | The pipeline job that fails unless build and unit tests passed; on a pull request it also requires the browser tests, on a push (main included) it accepts them as skipped; it does not run on manual runs | [[ci-cd-and-startup]] |
 | Architecture tests | architecture rules, layer rules, dependency rules, ArchUnit, ArchUnitNET, namespace cycles | Tests that read the compiled assemblies and fail when code breaks a layer, dependency or naming rule; they run in the unit-test job | [[application-layers]], [[ci-cd-and-startup]] |
-| Deployment | deploy, release, Azure | Publishing the built website to the Azure Web App `Fiszki` on a push to main, and the MCP server to `fiszki-mcp` when its inputs changed or on a manual run | [[ci-cd-and-startup]] |
+| Deployment | deploy, release, Azure, App Service | Publishing the website to its production web app on Azure App Service after a push to main whose status check passed, without rerunning the browser tests; the MCP server goes to its own web app when its inputs changed, or on a manual run on main with `deploy_mcp` | [[ci-cd-and-startup]] |
 | Startup | boot, initialization | What the application does when it starts: pipeline setup and a database check, plus test-data seeding in test mode | [[ci-cd-and-startup]] |
 | MCP | Model Context Protocol, AI assistant integration, connector | The standard protocol through which AI assistants call tools; Fiszki offers it from a separate app, the MCP server | [[mcp-server]] |
-| MCP host | AI assistant, AI client, Claude, VS Code, Claude Code | The AI application that connects to the MCP server on the user's behalf after the user signs in to Fiszki | [[mcp-server]] |
-| MCP server | Fiszki.McpServer, fiszki-mcp | The second Fiszki application, at `/mcp`, that offers the read-only tools; deployed as its own Azure Web App | [[mcp-server]] |
+| MCP host | AI assistant, AI client, Claude, VS Code, Claude Code | The AI application that connects to the MCP server on the user's behalf after the user signs in to Fiszki and agrees on the consent page | [[mcp-server]], [[oauth-authorization]] |
+| MCP server | Fiszki.McpServer | The second Fiszki application, at `/mcp`, that offers the read-only tools; deployed as its own web app on Azure App Service | [[mcp-server]] |
 | MCP tool | tool, get_leaderboard, get_user_flashcards | A read-only operation an AI assistant can call: `get_leaderboard` (the ranking and the caller's place) and `get_user_flashcards` (own flashcards, or anyone's for an administrator) | [[mcp-leaderboard-tool]], [[mcp-flashcards-tool]] |
 | MCP App view | view, MCP Apps, UI resource, flip cards, card view | The HTML page linked to a tool, which hosts with MCP Apps show in the chat instead of text; every tool has one (`ui://fiszki/leaderboard.html`, `ui://fiszki/flashcards.html`) | [[mcp-server]], [[mcp-leaderboard-tool]], [[mcp-flashcards-tool]] |
 | Text form | text summary, fallback text | The readable text every tool result carries, which hosts without MCP Apps show | [[mcp-leaderboard-tool]], [[mcp-flashcards-tool]] |
-| Scope | permission, access right, leaderboard:read, flashcards:read | What an access token allows; each MCP tool needs its own scope, and a missing one answers HTTP 403 `insufficient_scope` | [[mcp-server]] |
-| Access token | token, bearer token, JWT | The short-lived token the Fiszki website issues to an MCP host; it names the user (`sub`), the scopes and the MCP server as audience | [[mcp-server]] |
+| Scope | permission, access right, leaderboard:read, flashcards:read, offline_access | What an access token allows; the user grants scopes on the consent page, each MCP tool needs its own scope, and a missing one answers HTTP 403 `insufficient_scope` | [[mcp-server]], [[oauth-authorization]] |
+| Access token | token, bearer token, JWT | The short-lived token the Fiszki website issues to an MCP host (`OAuthServerSetup` `AccessTokenLifetime`); it names the user (`sub`), the scopes and the MCP server as audience | [[mcp-server]], [[oauth-authorization]] |
+| OAuth authorization server | OAuth, OAuth 2.1, OpenIddict, authorization server, connect an app | The part of the website that lets outside apps, such as MCP hosts, get access tokens for a user after the user signs in and agrees | [[oauth-authorization]] |
+| Client metadata document | CIMD, client id metadata document, client_id URL | The JSON document at an HTTPS address that an app uses as its client id; Fiszki fetches it safely and takes the app's name and redirect addresses from it | [[oauth-authorization]] |
+| Pre-registered client | test client, plain client id | A client with a plain id listed in the configuration instead of a metadata document; only the Development and Test configurations list one | [[oauth-authorization]] |
+| PKCE | code challenge, code verifier, S256 | Proof that the app exchanging an authorization code is the one that asked for it; required, with the S256 method only | [[oauth-authorization]] |
+| OAuth sign-in | app sign-in, authorization sign-in, /oauth/signin | The menu-less page where a user enters their Fiszki email and password to connect an outside app; same checks and failed-attempt count as the Login page, and its short-lived cookie (`OAuthSignIn` `Lifetime`) does not log into the website | [[oauth-authorization]], [[authentication-session]], [[credential-rules]], [[login-throttling]] |
+| Consent | allow, deny, grant, consent page | The user's Allow on the consent page, stored as an authorization for one app and its scopes; reused for the same or fewer scopes, revoked by Disconnect | [[oauth-authorization]], [[connected-apps]] |
+| Refresh token | offline access, offline_access, stay connected | Lets an app get new access tokens without the user; issued only with `offline_access`, replaced on every use, refused after a disconnect or for an inactive account | [[oauth-authorization]] |
+| Connected apps | authorized apps, app access, connected applications | The `/connected-apps` page that lists the apps a user allowed and lets the user disconnect them | [[connected-apps]] |
+| Disconnect | revoke, remove app, revoke access | Revoking an app's consent and refresh tokens from the Connected apps page; an access token already issued works until it expires | [[connected-apps]] |
