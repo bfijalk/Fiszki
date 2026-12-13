@@ -10,7 +10,7 @@
                     <i class="bi bi-gear-fill me-3"></i>About Technicalities
                 </h1>
                 <p class="lead text-muted">
-                    Technical overview of the Fiszki flashcard application architecture, technologies, and deployment
+                    Technical overview of the Fiszki flashcard application: architecture, technologies, testing, and deployment
                 </p>
             </div>
         </div>
@@ -25,25 +25,29 @@
                         <i class="bi bi-info-circle-fill me-2"></i>Project Overview
                     </h2>
                     <p class="lead mb-4">
-                        <strong>Fiszki</strong> is a modern web application designed to help users learn Polish vocabulary through AI-generated flashcards. 
-                        The application leverages cutting-edge technologies to provide an intelligent, scalable, and user-friendly language learning platform.
+                        <strong>Fiszki</strong> is a web application that helps users learn Polish vocabulary with AI-generated flashcards.
+                        It consists of a Blazor Server website and an MCP server that lets AI assistants read a user's flashcards and the leaderboard.
+                        Both are built on .NET 10 and run on Azure.
                     </p>
                     <div class="row">
                         <div class="col-md-6">
                             <h5 class="text-primary mb-3">Core Features</h5>
                             <ul class="list-unstyled">
-                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>AI-powered flashcard generation</li>
-                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Interactive learning sessions</li>
-                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>User authentication & authorization</li>
-                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Progress tracking</li>
+                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>AI-powered flashcard generation with review before saving</li>
+                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Manual flashcard creation</li>
+                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Flashcard list with filters and flipping between question and answer</li>
+                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>"I learned it" archiving with a learning progress percentage</li>
+                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Leaderboard with points for created and learned flashcards</li>
+                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Account registration and sign-in</li>
+                                <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Access from AI assistants (Claude, VS Code) through MCP</li>
                                 <li class="mb-2"><i class="bi bi-check-circle-fill text-success me-2"></i>Responsive web design</li>
                             </ul>
                         </div>
                         <div class="col-md-6">
                             <h5 class="text-primary mb-3">Technical Goals</h5>
                             <ul class="list-unstyled">
-                                <li class="mb-2"><i class="bi bi-target text-info me-2"></i>Scalable cloud-native architecture</li>
                                 <li class="mb-2"><i class="bi bi-target text-info me-2"></i>Modern .NET 10 ecosystem</li>
+                                <li class="mb-2"><i class="bi bi-target text-info me-2"></i>Layering enforced by tests</li>
                                 <li class="mb-2"><i class="bi bi-target text-info me-2"></i>CI/CD automation</li>
                                 <li class="mb-2"><i class="bi bi-target text-info me-2"></i>High code quality & testing</li>
                                 <li class="mb-2"><i class="bi bi-target text-info me-2"></i>Azure cloud integration</li>
@@ -63,17 +67,18 @@
                     <h2 class="text-primary mb-4">
                         <i class="bi bi-stack me-2"></i>Technology Stack
                     </h2>
-                    
+
                     <div class="row">
                         <!-- Frontend -->
-                        <div class="col-lg-4 mb-4">
+                        <div class="col-md-6 col-xl-3 mb-4">
                             <div class="bg-light p-4 rounded h-100">
                                 <h4 class="text-primary mb-3">
                                     <i class="bi bi-display me-2"></i>Frontend
                                 </h4>
                                 <ul class="list-unstyled">
-                                    <li class="mb-2"><strong>Blazor Server</strong> - Interactive web UI</li>
-                                    <li class="mb-2"><strong>ASP.NET Core 8</strong> - Web framework</li>
+                                    <li class="mb-2"><strong>Blazor Server</strong> - Interactive server-side UI</li>
+                                    <li class="mb-2"><strong>ASP.NET Core 10</strong> - Web framework</li>
+                                    <li class="mb-2"><strong>MudBlazor</strong> - Component library</li>
                                     <li class="mb-2"><strong>Bootstrap 5</strong> - CSS framework</li>
                                     <li class="mb-2"><strong>Bootstrap Icons</strong> - Icon library</li>
                                     <li class="mb-2"><strong>Razor Components</strong> - Component architecture</li>
@@ -82,7 +87,7 @@
                         </div>
 
                         <!-- Backend -->
-                        <div class="col-lg-4 mb-4">
+                        <div class="col-md-6 col-xl-3 mb-4">
                             <div class="bg-light p-4 rounded h-100">
                                 <h4 class="text-primary mb-3">
                                     <i class="bi bi-server me-2"></i>Backend
@@ -92,23 +97,40 @@
                                     <li class="mb-2"><strong>Entity Framework Core</strong> - ORM</li>
                                     <li class="mb-2"><strong>PostgreSQL</strong> - Primary database</li>
                                     <li class="mb-2"><strong>FluentValidation</strong> - Input validation</li>
+                                    <li class="mb-2"><strong>BCrypt</strong> - Password hashing</li>
                                     <li class="mb-2"><strong>Dependency Injection</strong> - IoC container</li>
                                 </ul>
                             </div>
                         </div>
 
                         <!-- AI Integration -->
-                        <div class="col-lg-4 mb-4">
+                        <div class="col-md-6 col-xl-3 mb-4">
                             <div class="bg-light p-4 rounded h-100">
                                 <h4 class="text-primary mb-3">
                                     <i class="bi bi-robot me-2"></i>AI Integration
                                 </h4>
                                 <ul class="list-unstyled">
                                     <li class="mb-2"><strong>OpenRouter API</strong> - LLM gateway</li>
-                                    <li class="mb-2"><strong>Structured JSON</strong> - Schema validation</li>
-                                    <li class="mb-2"><strong>Async Processing</strong> - Background jobs</li>
-                                    <li class="mb-2"><strong>Error Handling</strong> - Resilient AI calls</li>
-                                    <li class="mb-2"><strong>Token Management</strong> - Cost optimization</li>
+                                    <li class="mb-2"><strong>Structured JSON</strong> - JSON schema response format</li>
+                                    <li class="mb-2"><strong>Async Processing</strong> - In-memory generation jobs with progress polling</li>
+                                    <li class="mb-2"><strong>Error Handling</strong> - Placeholder cards when the AI call fails</li>
+                                    <li class="mb-2"><strong>Token Usage</strong> - Logged for every AI response</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- Authorization & AI Assistants -->
+                        <div class="col-md-6 col-xl-3 mb-4">
+                            <div class="bg-light p-4 rounded h-100">
+                                <h4 class="text-primary mb-3">
+                                    <i class="bi bi-shield-lock me-2"></i>Authorization & AI Assistants
+                                </h4>
+                                <ul class="list-unstyled">
+                                    <li class="mb-2"><strong>OpenIddict</strong> - OAuth 2.1 authorization server</li>
+                                    <li class="mb-2"><strong>PKCE & Consent</strong> - Authorization code flow approved by the user</li>
+                                    <li class="mb-2"><strong>Model Context Protocol SDK</strong> - MCP server over Streamable HTTP</li>
+                                    <li class="mb-2"><strong>MCP Apps</strong> - Interactive views for tool results</li>
+                                    <li class="mb-2"><strong>JWT Access Tokens</strong> - Scoped, read-only access</li>
                                 </ul>
                             </div>
                         </div>
@@ -126,53 +148,84 @@
                     <h2 class="text-primary mb-4">
                         <i class="bi bi-diagram-3-fill me-2"></i>System Architecture
                     </h2>
-                    
+
                     <div class="row">
                         <div class="col-lg-8">
                             <h5 class="text-primary mb-3">Component Interaction</h5>
                             <div class="mb-4">
                                 <h6 class="fw-bold">1. Presentation Layer (Blazor Components)</h6>
                                 <p class="ms-3 text-muted">
-                                    Razor components handle user interactions, form validation, and real-time UI updates. 
-                                    Interactive server-side rendering provides responsive user experience.
+                                    Razor components handle user interactions, form validation, and real-time UI updates.
+                                    Interactive server-side rendering provides a responsive user experience. Components call the services
+                                    directly, without an HTTP API in between.
                                 </p>
                             </div>
-                            
+
                             <div class="mb-4">
                                 <h6 class="fw-bold">2. Service Layer (Business Logic)</h6>
                                 <p class="ms-3 text-muted">
-                                    <code>Fiszki.Services</code> contains business logic, command handling, validation, and external API integration. 
-                                    Services are injected using built-in DI container.
+                                    <code>Fiszki.Services</code> contains business logic, command objects, validation, and the AI integration.
+                                    Services are used through their interfaces and injected using the built-in DI container.
                                 </p>
                             </div>
-                            
+
                             <div class="mb-4">
                                 <h6 class="fw-bold">3. Data Access Layer (EF Core)</h6>
                                 <p class="ms-3 text-muted">
-                                    <code>Fiszki.Database</code> manages PostgreSQL database interactions through Entity Framework Core with 
+                                    <code>Fiszki.Database</code> manages PostgreSQL database interactions through Entity Framework Core with
                                     code-first migrations and fluent configuration.
                                 </p>
                             </div>
-                            
+
                             <div class="mb-4">
                                 <h6 class="fw-bold">4. External Services Integration</h6>
                                 <p class="ms-3 text-muted">
-                                    OpenRouter API integration for AI-powered flashcard generation with structured JSON responses, 
-                                    retry logic, and comprehensive error handling.
+                                    OpenRouter API integration for AI-powered flashcard generation with structured JSON responses.
+                                    HTTP errors are turned into typed exceptions, and when the AI call fails the generation falls back to
+                                    placeholder cards.
+                                </p>
+                            </div>
+
+                            <div class="mb-4">
+                                <h6 class="fw-bold">5. OAuth 2.1 Authorization Server (in the website)</h6>
+                                <p class="ms-3 text-muted">
+                                    Built with OpenIddict. AI assistants sign the user in through the authorization code flow with PKCE:
+                                    the user signs in with their Fiszki account and approves the access on a consent page. Clients can
+                                    identify themselves with client metadata documents, authorization requests are rate limited, and users
+                                    can disconnect apps on the Connected apps page.
+                                </p>
+                            </div>
+
+                            <div class="mb-4">
+                                <h6 class="fw-bold">6. MCP Server (second application)</h6>
+                                <p class="ms-3 text-muted">
+                                    <code>Fiszki.McpServer</code> is a separate application that uses the same services and database as the
+                                    website. With the token they receive from the website's OAuth server, AI assistants call its read-only
+                                    tools <code>get_leaderboard</code> and <code>get_user_flashcards</code>; each tool comes with an MCP App
+                                    view for assistants that can display it.
+                                </p>
+                            </div>
+
+                            <div class="mb-4">
+                                <h6 class="fw-bold">Enforced Boundaries</h6>
+                                <p class="ms-3 text-muted">
+                                    Architecture tests written with ArchUnitNET run in the CI/CD pipeline and fail it when a layer rule is
+                                    broken: for example, components never use the database directly, the two applications never depend on
+                                    each other, and namespaces are free of cycles.
                                 </p>
                             </div>
                         </div>
-                        
+
                         <div class="col-lg-4">
                             <div class="bg-primary text-white p-4 rounded">
                                 <h5 class="mb-3">Key Architectural Patterns</h5>
                                 <ul class="list-unstyled mb-0">
-                                    <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Clean Architecture</li>
-                                    <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>CQRS (Command Query)</li>
-                                    <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Repository Pattern</li>
+                                    <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Layered Architecture (verified by tests)</li>
+                                    <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Command Objects</li>
+                                    <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Interface-Based Services</li>
                                     <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Dependency Injection</li>
                                     <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Async/Await Pattern</li>
-                                    <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Exception Handling</li>
+                                    <li class="mb-2"><i class="bi bi-arrow-right me-2"></i>Typed Service Exceptions</li>
                                 </ul>
                             </div>
                         </div>
@@ -190,7 +243,7 @@
                     <h2 class="text-primary mb-4">
                         <i class="bi bi-gear-wide-connected me-2"></i>CI/CD Pipeline
                     </h2>
-                    
+
                     <div class="row">
                         <div class="col-lg-6">
                             <h5 class="text-primary mb-3">GitHub Actions Workflow</h5>
@@ -200,69 +253,73 @@
                                     <li>• .NET 10 SDK setup</li>
                                     <li>• NuGet package restoration</li>
                                     <li>• Release configuration build</li>
-                                    <li>• Artifact generation</li>
+                                    <li>• Separate publish artifacts for the website and the MCP server (main branch)</li>
                                 </ul>
                             </div>
-                            
+
                             <div class="mb-3">
-                                <h6 class="fw-bold text-info">🧪 Unit Testing Stage</h6>
+                                <h6 class="fw-bold text-info">🧪 Unit, Integration & Architecture Tests</h6>
                                 <ul class="list-unstyled ms-3">
-                                    <li>• Fast service layer validation with xUnit</li>
-                                    <li>• Input validation rules testing</li>
-                                    <li>• Business logic verification</li>
-                                    <li>• Code coverage analysis</li>
+                                    <li>• Service and validation tests with xUnit</li>
+                                    <li>• In-memory integration tests of the website and the MCP server</li>
+                                    <li>• MCP server tool and authorization tests</li>
+                                    <li>• Architecture rules checked with ArchUnitNET</li>
+                                    <li>• Code coverage collection</li>
                                     <li>• TRX report generation</li>
                                 </ul>
                             </div>
-                            
+
                             <div class="mb-3">
                                 <h6 class="fw-bold text-primary">🎭 E2E Testing Stage</h6>
                                 <ul class="list-unstyled ms-3">
-                                    <li>• Playwright browser automation</li>
+                                    <li>• Runs for pull requests into main</li>
+                                    <li>• SpecFlow (Gherkin) scenarios driven by Playwright</li>
                                     <li>• Application startup in test mode</li>
                                     <li>• In-memory database configuration</li>
                                     <li>• Real user interaction simulation</li>
-                                    <li>• Complete workflow validation</li>
-                                    <li>• Test artifacts and screenshots</li>
+                                    <li>• TRX results, and application logs when a test fails</li>
                                 </ul>
                             </div>
-                            
+
                             <div class="mb-3">
                                 <h6 class="fw-bold text-warning">🚀 Deployment Stage</h6>
                                 <ul class="list-unstyled ms-3">
-                                    <li>• Azure Web App deployment</li>
-                                    <li>• Production slot targeting</li>
-                                    <li>• Database migration execution</li>
-                                    <li>• Zero-downtime rolling deployment</li>
-                                    <li>• Health check validation</li>
-                                    <li>• Automated rollback on failure</li>
+                                    <li>• Website deployed to Azure App Service after a push to main, once all checks pass</li>
+                                    <li>• MCP server deployed only when its code, the shared layers, or the build setup changed</li>
+                                    <li>• MCP server redeploy on demand from a manual run</li>
                                 </ul>
                             </div>
                         </div>
-                        
+
                         <div class="col-lg-6">
                             <h5 class="text-primary mb-3">Pipeline Triggers & Features</h5>
-                            
+
                             <div class="alert alert-info">
                                 <h6 class="fw-bold mb-2">
                                     <i class="bi bi-info-circle me-2"></i>Trigger Strategy
                                 </h6>
-                                <ul class="mb-0">
-                                    <li><strong>Pull Requests:</strong> Build + Test (validation)</li>
-                                    <li><strong>Main Branch Push:</strong> Full pipeline with deployment</li>
-                                    <li><strong>Manual Dispatch:</strong> On-demand deployment</li>
+                                <ul class="mb-2">
+                                    <li><strong>Pull Request into main:</strong> Build, unit & architecture tests, browser tests</li>
+                                    <li><strong>Push to main:</strong> Build, unit & architecture tests, deployment</li>
+                                    <li><strong>Other Branches:</strong> Build, unit & architecture tests</li>
+                                    <li><strong>Manual Run:</strong> Build and tests, optional MCP server redeploy</li>
                                 </ul>
+                                <p class="mb-0 small">
+                                    The main branch accepts only pull requests that are up to date and passed the required checks,
+                                    so the browser tests are not repeated after the merge.
+                                </p>
                             </div>
-                            
+
                             <div class="bg-light p-3 rounded">
                                 <h6 class="fw-bold mb-2">🔬 Comprehensive Testing Strategy</h6>
                                 <ul class="list-unstyled mb-0">
-                                    <li class="mb-1">🔍 <strong>Unit Tests:</strong> Service layer validation with xUnit</li>
-                                    <li class="mb-1">🔍 <strong>Integration Tests:</strong> Database interactions with EF Core</li>
+                                    <li class="mb-1">🔍 <strong>Unit Tests:</strong> Services and validation with xUnit, Moq, and FluentAssertions</li>
+                                    <li class="mb-1">🔍 <strong>Integration Tests:</strong> Both applications hosted in memory with an in-memory database</li>
+                                    <li class="mb-1">🏛️ <strong>Architecture Tests:</strong> Layer, dependency, and naming rules with ArchUnitNET</li>
                                     <li class="mb-1">🎭 <strong>E2E Tests (Playwright):</strong> Full application workflows</li>
                                     <li class="mb-1">🧪 <strong>Test Environment:</strong> Isolated test mode with in-memory database</li>
                                     <li class="mb-1">🤖 <strong>Browser Automation:</strong> Real user interaction simulation</li>
-                                    <li class="mb-1">📊 <strong>Coverage Reports:</strong> Quality metrics and gate validation</li>
+                                    <li class="mb-1">📊 <strong>Coverage:</strong> Collected on every run, without a gate</li>
                                 </ul>
                             </div>
                         </div>
@@ -280,7 +337,7 @@
                     <h2 class="text-primary mb-4">
                         <i class="bi bi-cloud-fill me-2"></i>Azure Cloud Deployment
                     </h2>
-                    
+
                     <div class="row">
                         <div class="col-lg-6">
                             <div class="card bg-light border-0">
@@ -291,31 +348,27 @@
                                     <table class="table table-sm table-borderless">
                                         <tbody>
                                             <tr>
-                                                <td class="fw-bold">Service Name:</td>
-                                                <td><code>Fiszki</code></td>
+                                                <td class="fw-bold">Website:</td>
+                                                <td>Blazor Server application</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="fw-bold">MCP Server:</td>
+                                                <td>Separate web app</td>
                                             </tr>
                                             <tr>
                                                 <td class="fw-bold">Runtime:</td>
                                                 <td>.NET 10 (LTS)</td>
                                             </tr>
                                             <tr>
-                                                <td class="fw-bold">Deployment Slot:</td>
-                                                <td>Production</td>
-                                            </tr>
-                                            <tr>
-                                                <td class="fw-bold">Scaling:</td>
-                                                <td>Auto-scale enabled</td>
-                                            </tr>
-                                            <tr>
-                                                <td class="fw-bold">SSL/TLS:</td>
-                                                <td>Managed certificates</td>
+                                                <td class="fw-bold">Transport:</td>
+                                                <td>HTTPS only</td>
                                             </tr>
                                         </tbody>
                                     </table>
                                 </div>
                             </div>
                         </div>
-                        
+
                         <div class="col-lg-6">
                             <div class="card bg-light border-0">
                                 <div class="card-body">
@@ -329,16 +382,12 @@
                                                 <td>Azure Database for PostgreSQL</td>
                                             </tr>
                                             <tr>
-                                                <td class="fw-bold">Version:</td>
-                                                <td>PostgreSQL 15+</td>
-                                            </tr>
-                                            <tr>
-                                                <td class="fw-bold">Connectivity:</td>
-                                                <td>Private endpoint</td>
+                                                <td class="fw-bold">Used By:</td>
+                                                <td>Website and MCP server</td>
                                             </tr>
                                             <tr>
                                                 <td class="fw-bold">Backup:</td>
-                                                <td>Automated daily backups</td>
+                                                <td>Automated backups</td>
                                             </tr>
                                             <tr>
                                                 <td class="fw-bold">Security:</td>
@@ -350,7 +399,7 @@
                             </div>
                         </div>
                     </div>
-                    
+
                     <div class="row mt-4">
                         <div class="col-12">
                             <div class="alert alert-success">
@@ -361,15 +410,13 @@
                                     <div class="col-md-6">
                                         <ul class="mb-0">
                                             <li>Application Insights monitoring</li>
-                                            <li>Custom domain with SSL</li>
                                             <li>Environment-specific configuration</li>
                                         </ul>
                                     </div>
                                     <div class="col-md-6">
                                         <ul class="mb-0">
-                                            <li>Database connection pooling</li>
-                                            <li>Automated health checks</li>
-                                            <li>Zero-downtime deployments</li>
+                                            <li>Separate deployments for the website and the MCP server</li>
+                                            <li>Automated deployment from GitHub Actions</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -390,17 +437,19 @@
                         <i class="bi bi-code-slash me-2"></i>Development Practices
                     </h5>
                     <ul class="list-unstyled">
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Clean Code principles</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>SOLID design patterns</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Async/await best practices</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Comprehensive error handling</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Spec-driven development with OpenSpec</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Agent-maintained project wiki</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Architecture rules as automated tests</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Pull requests with required checks before main</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Async/await throughout</li>
                         <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Logging & monitoring</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Security best practices</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Hashed passwords and limited failed sign-ins</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>OAuth 2.1 with PKCE and read-only scopes for AI assistants</li>
                     </ul>
                 </div>
             </div>
         </div>
-        
+
         <div class="col-md-6">
             <div class="card shadow border-0 h-100">
                 <div class="card-body p-4">
@@ -408,12 +457,12 @@
                         <i class="bi bi-shield-check me-2"></i>Quality Assurance
                     </h5>
                     <ul class="list-unstyled">
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Unit test coverage</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Integration testing</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Functional test automation</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Code quality gates</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Performance monitoring</li>
-                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Security scanning</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Unit tests for services and validation</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Integration tests of both applications</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Architecture tests</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Browser tests on every pull request</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Required status checks before merging</li>
+                        <li class="mb-2"><i class="bi bi-check-circle text-success me-2"></i>Production monitoring with Application Insights</li>
                     </ul>
                 </div>
             </div>

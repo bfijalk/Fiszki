@@ -315,7 +315,10 @@ jobs:
     name: 🚀 Deploy to Azure (main)
     runs-on: ubuntu-latest
     needs: [required-status-check]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.required-status-check.result == 'success'
+    # !cancelled() replaces the implicit success(), which is false whenever any upstream job was skipped: the
+    # functional tests are skipped on every push, so without it the website would never deploy. The status
+    # check alone decides whether the push is good enough (change update-about-technicalities-page, design D6).
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.required-status-check.result == 'success' }}
     environment:
       name: Production
       url: ${{ steps.deploy-to-webapp.outputs.webapp-url }}

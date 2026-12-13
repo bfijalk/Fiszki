@@ -16,6 +16,7 @@
 - [ ] 3.2 Push one more commit to the pull request branch and verify that the pull request run for the new commit runs `Functional Tests (E2E)` again (spec scenario "New commit on an open pull request")
 - [ ] 3.3 Start a manual run on the pull request branch without `deploy_mcp` and verify that it builds and runs the unit test jobs, skips `Functional Tests (E2E)` and deploys nothing (spec scenario "Manual run")
 - [ ] 3.4 After the merge, verify in the run for the push to `main` that `Functional Tests (E2E)` is skipped, `Required Status Check` passes, the website deploy runs and succeeds, and `Deploy MCP server to Azure` follows its change detection (spec requirements "Required status check on a push" and "Production deployment does not repeat the functional tests")
+  - First check after the merge of PR #38: functional tests skipped and status check passed as intended, but the website deploy was skipped. Its condition had no status function, so the implicit `success()` saw the skipped functional tests. The fix is in change `update-about-technicalities-page` (its design D6). Check this task in that change's first push run on `main`.
 
 ## Workflow follow-up
 
