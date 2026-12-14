@@ -17,8 +17,16 @@
 ## 4. Check the review on GitHub
 
 - [ ] 4.1 Open the pull request for this change into `main` and verify that Copilot posts a review on it without anyone requesting it (spec scenario "Pull request opened"). Record the pull request number and the time of the review here.
+  - Not yet. PR #42 was opened at 19:27 UTC and its checks passed (`mergeStateStatus: CLEAN`), but 20 minutes later there was no Copilot review and no review request on its timeline. A request by hand (`gh pr edit 42 --add-reviewer @copilot`, and `POST .../pulls/42/requested_reviewers` with `copilot-pull-request-reviewer[bot]`) was accepted but ignored: Copilot did not appear among the requested reviewers. Copilot code review is therefore not available to the author's account. The ruleset is configured correctly (task 1.1).
+  - Spec scenario "No Copilot review" seen meanwhile: without any Copilot review, PR #42 met every merge rule and was mergeable (`CLEAN`).
 - [ ] 4.2 Push one more commit to that pull request and verify that Copilot does not review it again on its own. Then request a review by hand (Reviewers → Copilot) and verify that Copilot reviews the current code (spec scenarios "New commit on a reviewed pull request" and "Review requested by hand").
 - [ ] 4.3 Verify that the pull request can be merged while Copilot comments are still unresolved, once `🎭 Functional Tests (E2E)` and `🛡️ Required Status Check` have passed: the merge button is enabled and the merge box names no review or conversation requirement (spec scenario "Unresolved Copilot comments"). Record the result here.
+
+## 5. Remove CodeRabbit
+
+- [x] 5.1 Confirm that nothing in the repository or the pipeline refers to CodeRabbit (design D7, Context). `git grep -i coderabbit` finds nothing, there is no `.coderabbit.yaml`, `gh api repos/{owner}/{repo}/hooks` lists no webhook, and the required checks of `main-merge` and of the `main` branch protection are only `🎭 Functional Tests (E2E)` and `🛡️ Required Status Check`. Verify by recording the result here.
+  - Done on 2026-12-14: all four hold, so the repository and `ci-cd.yml` need no change.
+- [ ] 5.2 The owner uninstalls the CodeRabbit GitHub App, or removes this repository from its installation, under Settings → Applications → Installed GitHub Apps → CodeRabbit → Configure (design D7). Verify that the next commit pushed to the pull request of this change gets no `CodeRabbit` check and no new CodeRabbit comment.
 
 ## Workflow follow-up
 

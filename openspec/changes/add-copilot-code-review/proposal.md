@@ -27,6 +27,11 @@ Copilot would make review comments based on those outdated rules.
   missing opening `---`) and `excludeAgent: "code-review"`, so its outdated content no longer shapes reviews.
   Its content does not change.
 - `README.md` describes the Copilot review in its CI/CD section.
+- CodeRabbit is removed, at the owner's request. Its GitHub App was installed on the repository. On every pull
+  request it posted a comment and a `CodeRabbit` check, but it skipped the review itself. Copilot becomes the
+  only automatic reviewer. The owner uninstalls the app in the GitHub account settings. No repository file,
+  workflow, webhook or required check refers to CodeRabbit, so the repository and the pipeline need no change
+  for this.
 - Not included: re-reviewing every push, making Copilot comments block the merge, a GitHub Actions job that
   requests the review, and rewriting the old instructions file.
 
@@ -49,6 +54,8 @@ not change.
 - No application code, no tests and no change to `.github/workflows/ci-cd.yml`.
 - Repository settings: none change. The change relies on the existing ruleset
   `Copilot review for default branch` and states that reliance as a requirement.
+- GitHub account settings: the CodeRabbit GitHub App is uninstalled, or this repository is removed from its
+  installation. Only the owner can do this, in the GitHub settings.
 - Each review uses Copilot AI credits. Only one review per pull request keeps that use low.
 - Copilot reads its instructions from the pull request's head branch. The pull request that delivers this
   change is therefore the first one reviewed with the new instructions.

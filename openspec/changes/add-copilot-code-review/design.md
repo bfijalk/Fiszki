@@ -17,6 +17,14 @@ Current state, read on 2026-12-14:
   actors. `Copilot review for default branch`: `~DEFAULT_BRANCH`, `copilot_code_review` with
   `review_on_push: false` and `review_draft_pull_requests: true`. `main-merge`:
   `required_approving_review_count: 0` and `required_review_thread_resolution: false`.
+- The classic branch protection of `main` requires the same two checks, a pull request with 0 approvals and no
+  conversation resolution (`required_conversation_resolution: false`). It does not let Copilot comments block
+  a merge either.
+- CodeRabbit (read on 2026-12-14 from PR #42 and with `gh api`): its GitHub App is installed on the
+  repository. On PR #42 it posted a comment saying the repository does not receive automatic reviews because it
+  has fewer than 10 stars, and a `CodeRabbit` check in the "skipping" state. No tracked file mentions it, and
+  there is no `.coderabbit.yaml`. The repository has no webhook. Neither `main-merge` nor the branch protection
+  requires its check: both list only the two GitHub Actions checks.
 - `.github/instructions/C# blazor web instructions.instructions.md` (about 10.8k characters) starts with
   `applyTo: '**'` followed by `---`. The opening `---` is missing, so the header is not valid frontmatter. Its
   content predates the database, authentication, the MCP server and the test projects. Examples: "When EF Core
@@ -123,6 +131,17 @@ Add a short "Automatic code review (GitHub Copilot)" subsection to the CI/CD sec
 that the review is advisory, where the instructions live, and that it relies on the ruleset
 `Copilot review for default branch`. No billing figures and no settings beyond the facts above.
 
+### D7. CodeRabbit is removed by uninstalling its GitHub App
+The owner asked for CodeRabbit to be removed. It does not review this repository: it skips reviews of
+repositories with fewer than 10 stars. Yet it still adds a comment and a check to every pull request, next to
+the Copilot review. Nothing in the repository or the pipeline refers to it (see Context), so nothing there
+changes. The app is uninstalled in the GitHub settings (Settings → Applications → Installed GitHub Apps →
+CodeRabbit → Configure). There the owner either removes this repository from the app's repository access or
+uninstalls the app for the whole account. The second option also affects the account's other repositories. The
+CLI token used here cannot manage app installations, so the owner does this step.
+- *Alternative: keep the app and turn it off with a `.coderabbit.yaml`.* Rejected. The owner wants it gone,
+  and a config file would still leave the app with access to the repository.
+
 ## Risks / Trade-offs
 
 - [The ruleset is turned off or changed in the settings, and the requirement silently stops holding] → The
@@ -147,4 +166,5 @@ that the review is advisory, where the instructions live, and that it relies on 
 1. Merge the pull request. No deployment is involved, because no application code or workflow changes.
 2. Check: Copilot posts a review on that pull request, and its comments reflect the new instructions.
 3. Rollback: revert the commit. To stop the reviews altogether, disable the ruleset
-   `Copilot review for default branch` in the repository settings.
+   `Copilot review for default branch` in the repository settings. CodeRabbit comes back by installing its
+   GitHub App again.
