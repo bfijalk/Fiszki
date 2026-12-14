@@ -1,4 +1,6 @@
+---
 applyTo: '**'
+excludeAgent: "code-review"
 ---
 
 # GitHub Copilot Project Instructions – Blazor (.NET 10) Fiszki

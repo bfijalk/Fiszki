@@ -279,6 +279,20 @@ a pull request merge when it is **up to date with `main`** and its E2E tests and
 latest commit, and it blocks direct pushes to `main`. The code that lands on `main` is therefore exactly the
 code the pull request's browser tests ran on. If that ruleset is ever relaxed, the second run is needed again.
 
+#### Automatic Code Review (GitHub Copilot)
+- **Who and when**: GitHub Copilot reviews every pull request into `main`, drafts included, as soon as it is
+  opened, with nobody requesting it. It reviews each pull request once. To get a new review after fixes,
+  request it by hand (Reviewers → Copilot).
+- **Advisory only**: Copilot leaves comments and never approves or requests changes. Its comments, resolved or
+  not, do not block a merge: merging depends only on the tests and the status check above.
+- **What guides it**: [`.github/copilot-instructions.md`](.github/copilot-instructions.md), which describes the
+  project's layers and architecture rules, the tests a change needs, the OpenSpec and wiki conventions, and the
+  public-repository rules. Copilot reads the file from the pull request's own branch, so a change to it applies
+  to the pull request that makes it. The older Blazor instructions in `.github/instructions/` are excluded from
+  code review.
+- **Where it is set up**: the repository ruleset `Copilot review for default branch`. The review stops if that
+  ruleset is turned off.
+
 #### Pipeline Stages Breakdown
 
 ##### 🔨 Build Stage
@@ -333,7 +347,7 @@ code the pull request's browser tests ran on. If that ruleset is ever relaxed, t
 
 ### Current Implementation
 - **Trigger Strategy**: 
-  - **Pull Requests**: Build + unit tests + E2E tests (merge gate)
+  - **Pull Requests**: Build + unit tests + E2E tests (merge gate), plus an advisory GitHub Copilot code review
   - **Main Branch Merge**: Build + unit tests + deployment to production (E2E tests already passed on the pull request)
 - **Platform**: Azure App Services hosting with PostgreSQL managed database
 - **Testing Framework**: xUnit + Playwright + EF Core InMemory for comprehensive coverage
