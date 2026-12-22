@@ -18,6 +18,16 @@
           "ASPNETCORE_ENVIRONMENT": "Development"
         }
       },
+      "http-telemetry": {
+        "commandName": "Project",
+        "dotnetRunMessages": true,
+        "launchBrowser": true,
+        "applicationUrl": "http://localhost:5290",
+        "environmentVariables": {
+          "ASPNETCORE_ENVIRONMENT": "Development",
+          "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4317"
+        }
+      },
       "https": {
         "commandName": "Project",
         "dotnetRunMessages": true,

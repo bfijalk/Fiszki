@@ -1,0 +1,30 @@
+# Collects /metrics from the Fiszki apps running on the host (design D10). A target that is not running shows as
+# down on http://localhost:9090/targets; the others keep being collected.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+
+scrape_configs:
+  # The website in local development (the http and http-telemetry launch profiles).
+  - job_name: fiszki-website-development
+    static_configs:
+      - targets: ["host.docker.internal:5290"]
+        labels:
+          app: website
+          mode: development
+
+  # The website in test mode, where the browser tests run (test-mode.sh).
+  - job_name: fiszki-website-test
+    static_configs:
+      - targets: ["host.docker.internal:5000"]
+        labels:
+          app: website
+          mode: test
+
+  # The MCP server in local development.
+  - job_name: fiszki-mcp-server
+    static_configs:
+      - targets: ["host.docker.internal:5300"]
+        labels:
+          app: mcp-server
+          mode: development

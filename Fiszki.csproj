@@ -4,9 +4,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- Nested projects (and the local PostgreSQL data folder) are not part of the web app: without this,
+    <!-- Nested projects (and the local PostgreSQL data and monitoring stack folders) are not part of the web app: without this,
          the Web SDK picks up their json files, bin and obj included, as Content and copies them to the output. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Fiszki.Tests/**;Fiszki.FunctionalTests/**;Fiszki.Database/**;Fiszki.Services/**;Fiszki.McpServer/**;Fiszki.McpServer.Tests/**;Fiszki.ArchitectureTests/**;PostgreSQL/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Fiszki.Tests/**;Fiszki.FunctionalTests/**;Fiszki.Database/**;Fiszki.Services/**;Fiszki.McpServer/**;Fiszki.McpServer.Tests/**;Fiszki.ArchitectureTests/**;PostgreSQL/**;monitoring/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -42,6 +42,13 @@
     <PackageReference Include="MudBlazor" Version="8.13.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
     <PackageReference Include="OpenIddict.AspNetCore" Version="7.9.0" />
+    <!-- Local metrics and traces (change add-local-observability, design D9). The Prometheus exporter has only
+         prerelease versions: pinned exactly, upgraded by hand. -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.22.0-beta.1" />
   </ItemGroup>
 
 </Project>

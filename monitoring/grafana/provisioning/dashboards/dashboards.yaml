@@ -1,0 +1,11 @@
+apiVersion: 1
+
+# The Fiszki dashboard comes from monitoring/grafana/dashboards/fiszki.json; edit the file, not the UI.
+providers:
+  - name: fiszki
+    folder: Fiszki
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
