@@ -1,8 +1,8 @@
 ---
 title: CI/CD pipeline and application startup
 type: architecture
-summary: What the GitHub Actions workflow really does (jobs and their conditions, browser tests on pull requests only, the required status check decided by event, the website deploy after every push to main whose status check passed, the MCP server deploy only when its inputs changed, manual runs, and why main does not repeat the browser tests) and what the website does at startup (pipeline, OAuth server, database initialization, test-mode seeding), including what is not there: migrations, a post-deploy health check, rollback, scanning.
-tags: [ci, cd, pipeline, github-actions, workflow, deployment, deploy, azure, app-service, startup, program, database-initialization, migrations, test-mode, seeding, health-check, rollback, functional-tests, e2e, browser-tests, playwright, pull-request, required-status-check, merge-gate, ruleset, up-to-date-branch, coverage, mcp, deploy-mcp, artifacts, manual-run, workflow-dispatch, architecture-tests, archunit]
+summary: What the GitHub Actions workflow really does (jobs and their conditions, browser tests on pull requests only, the required status check decided by event, the website deploy after every push to main whose status check passed, the MCP server deploy only when its inputs changed, manual runs, and why main does not repeat the browser tests) and what the website does at startup (pipeline, OAuth server, local telemetry, database initialization, test-mode seeding, and the Development environment the browser tests actually run in), including what is not there: migrations, a post-deploy health check, rollback, scanning.
+tags: [ci, cd, pipeline, github-actions, workflow, deployment, deploy, azure, app-service, startup, program, database-initialization, migrations, test-mode, seeding, health-check, rollback, functional-tests, e2e, browser-tests, playwright, pull-request, required-status-check, merge-gate, ruleset, up-to-date-branch, coverage, mcp, deploy-mcp, artifacts, manual-run, workflow-dispatch, architecture-tests, archunit, telemetry, metrics, otlp, hosting-environment, dotnet-run, launch-profile]
 sources:
   - .github/workflows/ci-cd.yml
   - openspec/specs/ci-cd-pipeline/spec.md
@@ -13,8 +13,10 @@ sources:
   - Fiszki.csproj
   - Fiszki.sln
   - OAuth/Setup/OAuthServerSetup.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
-confidence: medium
+  - Observability/TelemetrySetup.cs
+  - Properties/launchSettings.json
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+confidence: high
 ---
 
 # CI/CD pipeline and application startup
@@ -110,9 +112,9 @@ request's browser tests passed (the ruleset is relied on instead), and a deploym
 manual run. The only "health" wait is the loop that waits for the test-mode application to start, on pull
 requests. The MCP server is not started by the browser tests; its own tests host it in memory.
 
-The website project excludes the nested projects (tests, services, database, MCP server) from its own
-files, so publishing it does not copy their files into its output (`Fiszki.csproj`,
-`DefaultItemExcludes`).
+The website project excludes the nested projects (tests, services, database, MCP server), the local
+PostgreSQL data folder and the `monitoring/` stack folder from its own files, so publishing it does not
+copy their files into its output (`Fiszki.csproj`, `DefaultItemExcludes`).
 
 ## Application startup
 
@@ -123,12 +125,15 @@ files, so publishing it does not copy their files into its output (`Fiszki.cspro
    authorization services and the per-connection authentication state ([[authentication-session]]),
    the database context (PostgreSQL, or in-memory in test mode), the application services and the
    OAuth authorization server for AI hosts (`OAuth/Setup/OAuthServerSetup.cs` `AddFiszkiOAuthServer`; see
-   [[oauth-authorization]]).
+   [[oauth-authorization]]) and, in the Development and Test environments only, OpenTelemetry metrics and,
+   when an OTLP endpoint is set, traces (`Observability/TelemetrySetup.cs` `AddFiszkiTelemetry`; see
+   [[local-observability]]).
 2. **Builds the request pipeline.** Outside the Development environment it uses the `/Error` page
    and HSTS. Always: HTTPS redirection, the OAuth pages' transport security and availability checks,
    static files, anti-forgery, the rate limiter (before authentication, for the OAuth authorization
    endpoint), authentication and authorization, the interactive components, then the OAuth endpoints
-   (`OAuth/Setup/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints`).
+   (`OAuth/Setup/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints`) and, in Development and Test only,
+   `/metrics` (`Observability/TelemetrySetup.cs` `MapFiszkiMetrics`).
 3. **Initializes the database.**
    - **Test mode:** creates the in-memory database and **seeds sample users and flashcards** on every
      start (`Fiszki.Services/Services/TestDataSeeder.cs` `SeedAsync`).
@@ -142,6 +147,10 @@ files, so publishing it does not copy their files into its output (`Fiszki.cspro
 **Test mode** is on when the environment is `Test`, the `TestMode` setting is true or the
 `--test-mode` argument is given (`Program.cs` `isTestMode`). `test-mode.sh` starts the application
 that way on port 5000, which is what the functional tests and the CI job (pull requests only) rely on.
+Both run it in the **Development** environment, not `Test`, see "Behavior worth knowing". `test-mode.sh`
+also exports `OTEL_EXPORTER_OTLP_ENDPOINT` (unless already set), so a local browser test run sends its
+traces to the local monitoring stack; the CI job sets no endpoint and records no traces, and the metrics it
+collects in memory are never scraped ([[local-observability]]).
 
 ## Interactions
 
@@ -171,6 +180,15 @@ that way on port 5000, which is what the functional tests and the CI job (pull r
 - The browser tests run on a Debug build in test mode, on pull requests as before, so not running them on
   main loses no coverage of the Release build (design of the archived change
   `run-functional-tests-only-on-pull-requests`).
+- **The browser tests' website runs in the Development environment.** The CI job and `test-mode.sh` pass
+  `--environment Test` to `dotnet run`, but the .NET 10 SDK takes `-e|--environment` as its own option for
+  setting an environment variable, and `dotnet run` applies the first launch profile, `http`
+  (`Properties/launchSettings.json`), which sets `ASPNETCORE_ENVIRONMENT=Development` and wins over the
+  job's own `ASPNETCORE_ENVIRONMENT=Test`. Test mode still comes from `TestMode=true` or `--test-mode`, so the
+  in-memory database and the seeding work, but `appsettings.Development.json` is loaded instead of
+  `appsettings.Test.json`. Observed by starting the website both ways when change
+  `add-local-observability` was implemented (design Context of the archived change); not fixed. Only the
+  in-process integration tests run in the `Test` environment.
 
 ## Discrepancies
 
@@ -193,3 +211,4 @@ that way on port 5000, which is what the functional tests and the CI job (pull r
 - [[authentication-session]]
 - [[mcp-server]]
 - [[oauth-authorization]]
+- [[local-observability]]
