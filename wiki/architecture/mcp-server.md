@@ -1,8 +1,8 @@
 ---
 title: MCP server
 type: architecture
-summary: The Fiszki MCP server (Fiszki.McpServer), a second ASP.NET Core app that gives AI hosts such as Claude and VS Code read-only Fiszki tools: an OAuth protected resource that accepts only Fiszki access tokens, resolves the caller on every request, checks a scope per tool, returns text plus schema-checked structured content, links an MCP App view to every tool, and is deployed as its own web app on Azure App Service, only when its inputs changed or on a manual run.
-tags: [mcp, model-context-protocol, mcp-server, ai, assistant, claude, vs-code, host, connector, tools, oauth, protected-resource, access-token, jwt, scope, insufficient-scope, structured-content, output-schema, mcp-apps, view, deployment, deploy-mcp, azure, app-service]
+summary: The Fiszki MCP server (Fiszki.McpServer), a second ASP.NET Core app that gives AI hosts such as Claude and VS Code read-only Fiszki tools: an OAuth protected resource that accepts only Fiszki access tokens, resolves the caller on every request, checks a scope per tool, returns text plus schema-checked structured content, links an MCP App view to every tool, serves metrics and sends traces only in development and test, and is deployed as its own web app on Azure App Service, only when its inputs changed or on a manual run.
+tags: [mcp, model-context-protocol, mcp-server, ai, assistant, claude, vs-code, host, connector, tools, oauth, protected-resource, access-token, jwt, scope, insufficient-scope, structured-content, output-schema, mcp-apps, view, deployment, deploy-mcp, azure, app-service, telemetry, metrics, traces, http-telemetry]
 sources:
   - Fiszki.McpServer/Program.cs
   - Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs
@@ -12,19 +12,22 @@ sources:
   - Fiszki.McpServer/Tools/FiszkiResources.cs
   - Fiszki.McpServer/Fiszki.McpServer.csproj
   - Fiszki.McpServer/appsettings.json
+  - Fiszki.McpServer/Observability/TelemetrySetup.cs
+  - Fiszki.McpServer/Properties/launchSettings.json
   - Fiszki.McpServer.Tests/AuthenticationTests.cs
   - Fiszki.McpServer.Tests/CallerTests.cs
   - Fiszki.McpServer.Tests/ScopeAndErrorTests.cs
   - Fiszki.McpServer.Tests/ConfigurationTests.cs
   - Fiszki.McpServer.Tests/StructuredContentTests.cs
   - Fiszki.McpServer.Tests/ViewTests.cs
+  - Fiszki.McpServer.Tests/ObservabilityTests.cs
   - Fiszki.Services/Interfaces/IUserService.cs
   - Fiszki.Services/Services/UserService.cs
   - Fiszki.ArchitectureTests/LayerTests.cs
   - openspec/specs/mcp-server/spec.md
   - .github/workflows/ci-cd.yml
   - README.md
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
 confidence: high
 ---
 
@@ -60,7 +63,11 @@ own deploy job, and it reads the same database through the same services (see "I
 
 - **Endpoint.** One MCP endpoint at `/mcp`, stateless Streamable HTTP, protected by
   `RequireAuthorization` (`Fiszki.McpServer/Program.cs`). Stateless because the tools make no requests
-  back to the host, so the server keeps no session and can restart freely.
+  back to the host, so the server keeps no session and can restart freely. In the Development and Test
+  environments only, the server also serves `/metrics` to anyone without a token; it carries no Fiszki
+  data, and `/mcp` still requires one (`Fiszki.McpServer/Observability/TelemetrySetup.cs` `MapFiszkiMetrics`;
+  `Fiszki.McpServer.Tests/ObservabilityTests.cs` `TheMcpEndpoint_StillRequiresAToken`; see
+  [[local-observability]]).
 - **Tools.** `Fiszki.McpServer/Tools/FiszkiTools.cs` `GetLeaderboard` and `GetUserFlashcards`, both
   marked read-only, idempotent and closed-world. Each catches unexpected failures and returns the tool
   error `Fiszki.McpServer/Tools/ToolResults.cs` `GenericError` ("The request could not be completed.
@@ -167,6 +174,15 @@ content against the schema from `tools/list` with a small checker (required prop
 - **Connecting a host.** `README.md` (section "MCP Server") gives the address and describes adding it as a
   custom connector in Claude, as an HTTP server in VS Code or in Claude Code; the host then opens the Fiszki
   sign-in and consent pages.
+- **Telemetry (local only).** In Development and Test the server collects OpenTelemetry metrics, the MCP
+  SDK's among them (`mcp_server_operation_duration_seconds` by JSON-RPC method), and, when
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is set, sends traces in which every MCP request has a span with
+  `mcp.method.name` and, for a tool call, `gen_ai.tool.name`, and no span holds the access token
+  (`Fiszki.McpServer/Observability/TelemetrySetup.cs` `AddFiszkiTelemetry`, `McpSdkTelemetry`;
+  `Fiszki.McpServer.Tests/ObservabilityTests.cs`
+  `AToolCall_IsTracedWithItsMethodAndToolName_AndNoSpanCarriesTheToken`). The `http-telemetry` launch
+  profile sets that endpoint (`Fiszki.McpServer/Properties/launchSettings.json`); the deployed server
+  collects nothing. See [[local-observability]].
 - **Tests.** `Fiszki.McpServer.Tests` hosts the server in memory with a test signing key and sends
   JSON-RPC requests to `/mcp`, as a host does; CI runs it in the unit-test job.
 
@@ -180,3 +196,4 @@ content against the schema from `tools/list` with a small checker (required prop
 - [[flashcard-ownership]]
 - [[oauth-authorization]]
 - [[connected-apps]]
+- [[local-observability]]

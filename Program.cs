@@ -1,6 +1,7 @@
 using Fiszki.Authentication;
 using Fiszki.Components;
 using Fiszki.Database;
+using Fiszki.Observability;
 using Fiszki.OAuth;
 using Fiszki.OAuth.Setup;
 using Fiszki.Services;
@@ -62,6 +63,9 @@ builder.Services.AddFiszkiServices(builder.Configuration);
 // OAuth 2.1 authorization server for MCP hosts (OpenIddict)
 builder.AddFiszkiOAuthServer(isTestMode);
 
+// Metrics and traces for the local monitoring stack, in the Development and Test environments only
+builder.AddFiszkiTelemetry();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
@@ -88,6 +92,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapFiszkiOAuthEndpoints();
+app.MapFiszkiMetrics();
 
 // Database initialization
 try

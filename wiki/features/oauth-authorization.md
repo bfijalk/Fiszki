@@ -56,8 +56,8 @@ sources:
   - Fiszki.Tests/OAuth/AddressRulesTests.cs
   - Fiszki.Tests/OAuth/ClientMetadataDocumentResolverTests.cs
   - Fiszki.Tests/OAuth/OAuthKeysTests.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
-confidence: medium
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+confidence: high
 ---
 
 # OAuth authorization for outside apps
@@ -72,9 +72,6 @@ The app then receives a code that it exchanges for a short-lived access token fo
 refresh token when it asked to stay connected. The user can take the access away later on the
 [[connected-apps]] page. Failed sign-ins count toward the [[login-throttling]] limit, shared with the
 Login page.
-
-This page is `confidence: medium` because it cites `openspec/specs/oauth-authorization/spec.md`, which
-is not committed yet.
 
 ## Business rules
 

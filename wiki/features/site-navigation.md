@@ -26,8 +26,8 @@ sources:
   - Components/Layout/NavMenu.razor.css
   - Fiszki.FunctionalTests/PageObjects/NavBar.cs
   - docs/TEST_SELECTORS.md
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
-confidence: medium
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+confidence: high
 ---
 
 # Site navigation and layout

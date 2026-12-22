@@ -9,6 +9,10 @@ if [ -n "$OPENROUTER_API_KEY" ]; then
     export OpenRouter__ApiKey="$OPENROUTER_API_KEY"
 fi
 
+# Send traces to the local monitoring stack (monitoring/compose.yaml). Harmless when the stack is not running:
+# the app drops what it cannot send. Set OTEL_EXPORTER_OTLP_ENDPOINT yourself to send them elsewhere.
+export OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-http://localhost:4317}"
+
 # Start the application in test mode
 dotnet run --project Fiszki.csproj --environment Test --urls "http://localhost:5000" --test-mode &
 APP_PID=$!

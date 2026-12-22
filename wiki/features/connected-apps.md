@@ -22,8 +22,8 @@ sources:
   - Fiszki.Tests/Integration/OAuth/TokenEndpointTests.cs
   - Fiszki.Tests/Integration/OAuth/AuthorizationFlowTests.cs
   - Fiszki.Tests/Integration/OAuth/OAuthAvailabilityTests.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
-confidence: medium
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+confidence: high
 ---
 
 # Connected apps
@@ -35,9 +35,6 @@ outside apps, such as MCP hosts (AI assistants), that the logged-in user allowed
 [[oauth-authorization]], and lets the user disconnect each one. Disconnecting revokes the app's consent
 and tokens, so the app cannot get new access without a new sign-in and consent; an access token it
 already holds keeps working at the [[mcp-server]] until it expires.
-
-This page is `confidence: medium` because it cites `openspec/specs/connected-apps/spec.md`, which is not
-committed yet.
 
 ## Business rules
 

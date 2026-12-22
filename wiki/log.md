@@ -346,3 +346,37 @@ Unverified: behavior with real MCP hosts; `prompt=none` answers; a `client_id` c
 blocking message on the OAuth sign-in page and failures on both sign-in pages adding up (true by construction,
 no test); the hosting claims of About Technicalities and the main-merge rule, which live outside the
 repository. Pages citing the six new specs are `confidence: medium` until the specs are committed.
+
+## [2026-12-22] ingest | Archive of add-local-observability
+
+After archiving change `add-local-observability` (spec `observability` synced, change moved to
+`openspec/changes/archive/2026-12-22-add-local-observability`). Verified against commit `da311f2`.
+
+Created: `architecture/local-observability.md` (metrics at `/metrics` and traces over OTLP in the Development
+and Test environments only; the OTLP endpoint as the tracing switch, set by the `http-telemetry` launch
+profiles and `test-mode.sh`; what the metrics and spans contain and leave out; the local Prometheus, Tempo and
+Grafana stack in `monitoring/` and the Fiszki dashboard).
+
+Updated: `architecture/application-layers.md` (`/metrics` in development and test, one telemetry setup per
+host, and the outbound calls corrected: OpenRouter, OAuth client metadata documents and the local trace
+export, not OpenRouter alone), `architecture/mcp-server.md` (`/metrics` without a token in development and
+test, MCP spans with method and tool name, the `http-telemetry` profile), `architecture/ci-cd-and-startup.md`
+(telemetry at startup and `/metrics` in the pipeline, `test-mode.sh` exporting the OTLP endpoint, the
+`monitoring/` folder excluded from the website build, and the finding that `test-mode.sh` and the CI job run
+the website in the Development environment because `dotnet run` takes `--environment` as its own option;
+confidence back to high, its spec being committed), `features/information-pages.md` (the Application Insights
+row notes that the code's OpenTelemetry is local only), `glossary.md` (local observability, metrics, trace,
+monitoring stack, OTLP endpoint, Fiszki dashboard; Test mode corrected), `index.md`. Reviewed with only the
+frontmatter refreshed: `architecture/authentication-session.md`, `features/user-login-and-logout.md`,
+`architecture/openrouter-integration.md`, `data-model/user-entity.md`, `features/ai-flashcard-generation.md`,
+`features/mcp-flashcards-tool.md`; and, with confidence back to high because the specs they cite were
+committed in pull request #41, `features/connected-apps.md`, `features/oauth-authorization.md` and
+`features/site-navigation.md`.
+
+Discrepancies: none new.
+
+Unverified: an OpenRouter call nested under the Blazor click that generated flashcards (spec requirement
+"What a trace shows"); no OpenRouter key was available, the same nesting was observed for SQL spans under a
+click and for an outgoing call under a request. Still stale and outside this change:
+`business-rules/credential-rules.md`, `business-rules/login-throttling.md`, `features/user-registration.md`
+(their specs were committed in pull request #41); an incremental ingest refreshes them.

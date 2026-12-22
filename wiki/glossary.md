@@ -2,7 +2,7 @@
 title: Glossary
 type: glossary
 summary: Domain terms of the Fiszki project with English synonyms, so that lexical search finds the right page whichever word is used.
-tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator, architecture-tests, archunit, user-session, oauth, consent, connected-apps, login-throttling, ci-cd, functional-tests, registration]
+tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator, architecture-tests, archunit, user-session, oauth, consent, connected-apps, login-throttling, ci-cd, functional-tests, registration, observability, telemetry, metrics, traces, monitoring, prometheus, grafana, tempo]
 sources:
   - Fiszki.Database/Entities/Flashcard.cs
   - Fiszki.Database/Entities/LearningProgress.cs
@@ -33,7 +33,10 @@ sources:
   - Components/Pages/OAuth/Consent.razor
   - OAuth/Setup/OAuthServerSetup.cs
   - Fiszki.Services/Services/LoginAttemptLimiter.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+  - Observability/TelemetrySetup.cs
+  - monitoring/compose.yaml
+  - test-mode.sh
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
 confidence: high
 ---
 
@@ -58,7 +61,7 @@ translated by the agent before searching.
 | Permanent deletion | hard delete, remove | The flashcard row is removed; there is no soft delete, trash or undo | [[flashcard-deletion]] |
 | Idempotent deletion | silent no-op, repeated delete | Deleting an unknown or foreign flashcard id does nothing and raises no error | [[flashcard-deletion]], [[flashcard-ownership]] |
 | Cascade delete | cascading | Deleting a parent row removes dependent rows: user to flashcards, flashcard to learning progress | [[flashcard-entity]], [[learning-progress-entity]] |
-| Test mode | in-memory database | Run with an in-memory database instead of PostgreSQL (`Test` environment, `TestMode` setting or `--test-mode`) | [[application-layers]] |
+| Test mode | in-memory database | Run with an in-memory database instead of PostgreSQL (`Test` environment, `TestMode` setting or `--test-mode`); `test-mode.sh` and the CI job start the website in the Development environment with test mode on, only the in-process tests use the `Test` environment | [[application-layers]], [[ci-cd-and-startup]] |
 | Proposal | suggestion, generated card, candidate | A flashcard suggested by the AI that is not saved until the user accepts and saves it; it has a front, a back, an example and notes | [[ai-flashcard-generation]], [[generation-job-flow]] |
 | Source text | input text, topic text | The text, 50 to 5000 characters, typed on the Generate page; the prompt uses it as a topic | [[ai-flashcard-generation]] |
 | Maximum cards | max cards, card limit | Upper limit of proposals to request, 1 to 50, default 20 | [[ai-flashcard-generation]] |
@@ -125,3 +128,9 @@ translated by the agent before searching.
 | Refresh token | offline access, offline_access, stay connected | Lets an app get new access tokens without the user; issued only with `offline_access`, replaced on every use, refused after a disconnect or for an inactive account | [[oauth-authorization]] |
 | Connected apps | authorized apps, app access, connected applications | The `/connected-apps` page that lists the apps a user allowed and lets the user disconnect them | [[connected-apps]] |
 | Disconnect | revoke, remove app, revoke access | Revoking an app's consent and refresh tokens from the Connected apps page; an access token already issued works until it expires | [[connected-apps]] |
+| Local observability | telemetry, monitoring, OpenTelemetry, OTel, observability stack | Metrics and traces the website and the MCP server produce only in the Development and Test environments, for watching local runs and browser tests; the deployed applications produce none | [[local-observability]] |
+| Metrics | /metrics, Prometheus metrics, counters, request rate, scrape | Numbers over time (requests per route, circuits, UI events, outgoing calls, runtime) served at `/metrics` and collected by Prometheus every 5 seconds; labelled by route template, never with user data | [[local-observability]] |
+| Trace | span, tracing, distributed trace, Tempo | The record of one request, Blazor event or MCP call with a span for each step (SQL command, outgoing call); sent over OTLP to Tempo; never holds passwords, tokens or query values | [[local-observability]], [[mcp-server]] |
+| Monitoring stack | Prometheus, Tempo, Grafana, monitoring/, compose, docker, podman | The three local containers in `monitoring/` that collect metrics and traces and show them; started with one compose command, reachable on 127.0.0.1 only | [[local-observability]] |
+| OTLP endpoint | OTEL_EXPORTER_OTLP_ENDPOINT, http-telemetry, telemetry launch profile | Where an application sends its traces; setting it (the `http-telemetry` launch profile, `test-mode.sh`) is also what turns tracing on, so CI and the default `http` profile send none | [[local-observability]] |
+| Fiszki dashboard | Grafana dashboard, home dashboard | The provisioned Grafana dashboard of the local stack: traffic by route, circuits, SignalR, UI events, outgoing calls, MCP operations, runtime and recent traces | [[local-observability]] |

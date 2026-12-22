@@ -37,12 +37,13 @@ Cross-cutting rules that apply to more than one feature.
 
 Layers, components, services, integration points.
 
-- [[application-layers]] - Blazor Server layers, direct UI-to-service calls with no HTTP API for the pages, the OAuth endpoints, the MCP server as a second host, user identity flow, database provider and test mode, and the layer rules the architecture tests (ArchUnitNET) enforce
+- [[application-layers]] - Blazor Server layers, direct UI-to-service calls with no HTTP API for the pages, the OAuth endpoints (plus /metrics in development and test), the outbound calls, the MCP server as a second host, user identity flow, database provider and test mode, and the layer rules the architecture tests (ArchUnitNET) enforce
 - [[openrouter-integration]] - the minimal OpenRouter chat client: configuration, request, error mapping, no retries or rate limiting
 - [[generation-job-flow]] - in-memory generation jobs, background task, polling, states, what cancel and failure really do
 - [[authentication-session]] - the in-memory login state per browser connection, which pages change it through IUserSession, the cookie setup whose login path redirects direct visits to protected pages, the separate OAuth sign-in cookie, page protection, roles the website never checks
-- [[ci-cd-and-startup]] - what the CI/CD workflow and application startup really do: browser tests on pull requests only, the status check that decides by event, the unit, MCP and architecture tests, the website deploy after a push to main (and the fix that made it run again), the conditional MCP server deploy, manual runs, and what is missing: migrations, post-deploy health check, rollback, staging
-- [[mcp-server]] - the MCP server for AI assistants: OAuth protected resource, caller and scope checks, read-only tools, schema-checked structured content, a view for every tool, configuration and deployment
+- [[ci-cd-and-startup]] - what the CI/CD workflow and application startup really do: browser tests on pull requests only (against a test-mode website that runs in the Development environment), local telemetry at startup, the status check that decides by event, the unit, MCP and architecture tests, the website deploy after a push to main (and the fix that made it run again), the conditional MCP server deploy, manual runs, and what is missing: migrations, post-deploy health check, rollback, staging
+- [[mcp-server]] - the MCP server for AI assistants: OAuth protected resource, caller and scope checks, read-only tools, schema-checked structured content, a view for every tool, local-only metrics and traces, configuration and deployment
+- [[local-observability]] - metrics and traces with OpenTelemetry for local development and test runs only: /metrics, the OTLP endpoint switch and the http-telemetry profile, what metrics and spans contain and leave out, and the local Prometheus, Tempo and Grafana stack with the Fiszki dashboard
 
 ## Data model
 

@@ -1,8 +1,8 @@
 ---
 title: Application layers and request flow
 type: architecture
-summary: How the Fiszki Blazor Server app is layered (UI, services, database), how the UI reaches services without an HTTP API, the only HTTP endpoints (OAuth), the second host that reuses the services (the MCP server), how the user identity flows, which database provider is used, and which layer rules the architecture tests enforce.
-tags: [architecture, layers, blazor, services, dependency-injection, authentication, claims, database, test-mode, no-api, endpoints, oauth, mcp, hosts, architecture-tests, archunit, archunitnet, layer-rules, dependency-rules, namespace-cycles, user-session]
+summary: How the Fiszki Blazor Server app is layered (UI, services, database), how the UI reaches services without an HTTP API, the only HTTP endpoints (OAuth, plus /metrics in development and test), the second host that reuses the services (the MCP server), how the user identity flows, which database provider is used, and which layer rules the architecture tests enforce.
+tags: [architecture, layers, blazor, services, dependency-injection, authentication, claims, database, test-mode, no-api, endpoints, oauth, mcp, hosts, architecture-tests, archunit, archunitnet, layer-rules, dependency-rules, namespace-cycles, user-session, telemetry, metrics, outbound-calls]
 sources:
   - Program.cs
   - Fiszki.Services/DependencyInjection.cs
@@ -12,10 +12,12 @@ sources:
   - OAuth/Setup/OAuthServerSetup.cs
   - OAuth/OAuthPaths.cs
   - Fiszki.McpServer/Program.cs
+  - Observability/TelemetrySetup.cs
+  - Fiszki.McpServer/Observability/TelemetrySetup.cs
   - Fiszki.ArchitectureTests/FiszkiArchitecture.cs
   - Fiszki.ArchitectureTests/LayerTests.cs
   - Fiszki.ArchitectureTests/ConventionTests.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
 confidence: high
 ---
 
@@ -34,7 +36,9 @@ endpoints itself (`OAuth/Setup/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints`; t
 `OAuth/OAuthPaths.cs` `OAuthPaths`), and OpenIddict also answers token revocation and the server
 metadata under `/.well-known/` (`OAuth/Setup/OAuthServerSetup.cs` `AddFiszkiOAuthServer`). The OAuth server comes from change
 `add-oauth-authorization-server`; how it works is described in [[oauth-authorization]], and the
-page that lets a user take that access away in [[connected-apps]].
+page that lets a user take that access away in [[connected-apps]]. Only in the Development and Test
+environments, both applications also serve `/metrics` for the local monitoring stack
+(`Observability/TelemetrySetup.cs` `MapFiszkiMetrics`; see [[local-observability]]).
 
 A **second application**, the MCP server (`Fiszki.McpServer`), uses the same services and
 database for AI assistants; see [[mcp-server]].
@@ -64,6 +68,11 @@ database for AI assistants; see [[mcp-server]].
   `Program.cs` calls it once at startup, and so does `Fiszki.McpServer/Program.cs`.
 - **Database:** `FiszkiDbContext` is registered in `Program.cs`. Entities are mapped by
   configuration classes found in the database assembly.
+- **Telemetry:** each host has its own `Observability/TelemetrySetup.cs` (website, namespace
+  `Fiszki.Observability`; the MCP server has `Fiszki.McpServer/Observability/TelemetrySetup.cs`), called
+  only from `Program`, because the hosts share nothing but the services and the database and the services
+  may not depend on ASP.NET Core. It collects metrics and traces in Development and Test only, see
+  [[local-observability]].
 - **Login state:** the per-connection login state belongs to the website, not to `Fiszki.Services`:
   `Authentication/CustomAuthStateProvider.cs` and `Authentication/IUserSession.cs`, see
   [[authentication-session]].
@@ -79,9 +88,12 @@ database for AI assistants; see [[mcp-server]].
 - **Second host.** `Fiszki.McpServer/Program.cs` registers the same `FiszkiDbContext` and calls the same
   `AddFiszkiServices`, so the MCP tools apply the same rules as the pages. It is a separate process and
   Azure Web App; it only reads. See [[mcp-server]].
-- **Outbound AI call.** The application has no HTTP API for its pages, but it makes one outbound
-  HTTP call: the generation service calls OpenRouter, see [[openrouter-integration]]. Generation
-  runs as a background job inside the service, see [[generation-job-flow]].
+- **Outbound calls.** The application has no HTTP API for its pages, but it makes outbound HTTP
+  calls: the generation service calls OpenRouter, see [[openrouter-integration]] (generation runs as a
+  background job inside the service, see [[generation-job-flow]]); the OAuth server fetches client
+  metadata documents, see [[oauth-authorization]]; and in Development or Test, when an OTLP endpoint is
+  configured, both applications send their traces to the local monitoring stack, see
+  [[local-observability]].
 - **Protected pages.** A page is protected with the `Authorize` attribute, for example
   `Components/Pages/Flashcards.razor` `Authorize`.
 
@@ -145,3 +157,4 @@ the project references already enforce it.
 - [[flashcard-ownership]]
 - [[flashcard-entity]]
 - [[mcp-server]]
+- [[local-observability]]

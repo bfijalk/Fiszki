@@ -1,5 +1,6 @@
 using Fiszki.Database;
 using Fiszki.McpServer.Authentication;
+using Fiszki.McpServer.Observability;
 using Fiszki.McpServer.Tools;
 using Fiszki.Services;
 using ModelContextProtocol.Extensions.Apps;
@@ -37,6 +38,9 @@ builder.Services
     // Writes _meta.ui.resourceUri on tools marked [McpAppUi] (MCP Apps, design D8); after WithTools.
     .WithMcpApps();
 
+// Metrics and traces for the local monitoring stack, in the Development and Test environments only
+builder.AddFiszkiTelemetry();
+
 var app = builder.Build();
 
 app.UseAuthentication();
@@ -46,6 +50,7 @@ app.UseMiddleware<ScopeCheckMiddleware>();
 // The endpoint lives at /mcp and needs a valid access token; the protected resource metadata is served by
 // the MCP authentication handler at /.well-known/oauth-protected-resource/mcp.
 app.MapMcp("/mcp").RequireAuthorization();
+app.MapFiszkiMetrics();
 
 if (!isTestEnvironment)
 {

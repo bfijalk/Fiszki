@@ -24,7 +24,7 @@ sources:
   - Fiszki.Database/FiszkiDbContext.cs
   - Fiszki.Database/Migrations/20261203142455_AddOpenIddict.cs
   - README.md
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
 confidence: high
 ---
 

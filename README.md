@@ -165,6 +165,7 @@ Fiszki/
 ├── Fiszki.Tests/              # Unit tests
 ├── Fiszki.ArchitectureTests/  # Architecture rules (ArchUnitNET)
 ├── Fiszki.FunctionalTests/    # Integration & E2E tests
+├── monitoring/                # Local Prometheus, Tempo and Grafana (see Local Monitoring)
 └── wwwroot/                   # Static assets
 ```
 
@@ -206,6 +207,57 @@ dotnet format
 # Analyze code
 dotnet analyze
 ```
+
+### Local Monitoring (metrics and traces)
+
+When the website or the MCP server runs locally, it collects metrics with OpenTelemetry and serves them at
+`/metrics` in the Prometheus format, without sign-in. When an OTLP endpoint is configured, it also sends traces.
+The stack in `monitoring/` collects and shows both: **Prometheus** for metrics, **Tempo** for traces and
+**Grafana** for looking at them. Use it to see the traffic a browser test run generates.
+
+This only happens in local development and test mode: the deployed applications serve no `/metrics` and send no
+traces, and CI does not use the stack.
+
+1. **Start the stack** (Docker or Podman):
+   ```bash
+   docker compose -f monitoring/compose.yaml up -d
+   # or
+   podman compose -f monitoring/compose.yaml up -d
+   ```
+2. **Start the applications**
+   - For browser test runs: `./test-mode.sh` starts the website in test mode on http://localhost:5000 with
+     metrics and traces.
+   - For local development: use the `http-telemetry` launch profile, in your IDE or with
+     `dotnet run --project Fiszki.csproj --launch-profile http-telemetry` and
+     `dotnet run --project Fiszki.McpServer/Fiszki.McpServer.csproj --launch-profile http-telemetry`.
+     The default `http` profile serves metrics but sends no traces. Avoid the `https` profile while watching
+     metrics: it redirects Prometheus to an HTTPS address it cannot use.
+   - Starting the website in test mode by hand instead of with `test-mode.sh`? Run
+     `export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` first to get its traces.
+3. **Run the browser tests**: `dotnet test Fiszki.FunctionalTests/Fiszki.FunctionalTests.csproj`.
+4. **Open Grafana** at http://localhost:3000 (no sign-in). Its home page is the **Fiszki** dashboard: choose the
+   application at the top (`fiszki-website-test` for browser test runs, `fiszki-website-development`,
+   `fiszki-mcp-server`). Click a trace ID under *Recent traces* to see its spans, or search every trace in
+   *Explore* → *Tempo*, for example with `{resource.service.name="fiszki-website"}`. New traces appear after about
+   half a minute.
+5. **Prometheus** is at http://localhost:9090; *Status* → *Target health* shows which applications it reaches.
+6. **Stop the stack**: `docker compose -f monitoring/compose.yaml down` (add `-v` to delete the stored metrics and
+   traces, which are otherwise kept for 7 days).
+
+Good to know:
+
+- In Blazor Server, most of what a test does (clicks, typing, navigation) travels over one SignalR connection,
+  not as HTTP requests. Watch the *UI events handled*, *Circuits* and *SignalR* panels; every handled click is
+  its own trace (`Event onclick -> ...`).
+- PostgreSQL query spans appear only in local development: test mode uses the in-memory database.
+- The applications keep working when the stack is not running; the traces they cannot send are dropped.
+- All ports are published on `127.0.0.1` only.
+- **macOS:** the AirPlay Receiver listens on port 5000. If Prometheus starts collecting before the website in
+  test mode is up, it can stay connected to AirPlay and show the target as down (HTTP 403). Turn the AirPlay
+  Receiver off (*System Settings* → *General* → *AirDrop & Handoff*), or restart Prometheus after starting test
+  mode: `docker compose -f monitoring/compose.yaml restart prometheus`.
+- After editing `monitoring/grafana/dashboards/fiszki.json`, restart Grafana to load it:
+  `docker compose -f monitoring/compose.yaml restart grafana`.
 
 ---
 

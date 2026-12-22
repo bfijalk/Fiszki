@@ -4,6 +4,7 @@ type: feature
 summary: The five open information pages (Home, How to Start, Examples, About Technicalities, About Me): what each contains, that they are static text, the rules for the About Technicalities technical overview, and a claim-by-claim verdict table against the code, the workflow and the repository.
 tags: [information, home, landing, how-to-start, guide, examples, samples, about, about-technicalities, technical-overview, about-me, claims, accuracy, verdicts, marketing, spaced-repetition, ci-cd, deployment, hosting, azure, architecture, layers, architecture-tests, oauth, mcp, integration-tests, monitoring, application-insights, non-disclosure]
 sources:
+  - Observability/TelemetrySetup.cs
   - Components/Pages/Home.razor
   - Components/Pages/HowToStart.razor
   - Components/Pages/FlashcardsExamples.razor
@@ -30,8 +31,8 @@ sources:
   - Fiszki.ArchitectureTests/LayerTests.cs
   - Fiszki.ArchitectureTests/ConventionTests.cs
   - Fiszki.Tests/Integration/FiszkiWebApplicationFactory.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
-confidence: medium
+verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+confidence: high
 ---
 
 # Information pages
@@ -212,7 +213,7 @@ this wiki does not say which were.
 | "Transport: HTTPS only" | **Partly checkable** | The website redirects to HTTPS, and sends HSTS outside Development (`Program.cs`). The hosting side is not in the repository. |
 | PostgreSQL "Used By: Website and MCP server" | **True** | Both applications read the connection string `FiszkiDatabase` (`Program.cs`, `Fiszki.McpServer/Program.cs`). |
 | Database service "Azure Database for PostgreSQL", "Automated backups", "Encrypted connections" | **Not checkable** | The connection strings are empty in the repository and the database service is not described in it. |
-| "Application Insights monitoring", "Production monitoring with Application Insights" | **Not checkable** | The code has no Application Insights package or configuration, so whether monitoring is set up cannot be checked in the repository. |
+| "Application Insights monitoring", "Production monitoring with Application Insights" | **Not checkable** | The code has no Application Insights package or configuration, so whether monitoring is set up cannot be checked in the repository. The OpenTelemetry metrics and traces the code does have are for local development and test runs only and send nothing from the deployed applications (see [[local-observability]]); the page does not mention them. |
 | "Environment-specific configuration" | **True** | `appsettings.Development.json`, `appsettings.Test.json` and the `Test` environment, see [[ci-cd-and-startup]]. |
 | Development practices: spec-driven development with OpenSpec, agent-maintained project wiki, architecture rules as automated tests, async/await, logging | **True** | `openspec/`, `wiki/`, `Fiszki.ArchitectureTests`. |
 | "Pull requests with required checks before main", "Required status checks before merging" | **Partly checkable** | The check exists (job `required-status-check`, see [[ci-cd-and-startup]]); that main requires it is a repository setting, required by the spec requirement "Main receives only up-to-date, tested pull requests". |
