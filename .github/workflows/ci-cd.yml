@@ -194,6 +194,9 @@ jobs:
         export ASPNETCORE_URLS="http://localhost:5000"
         export TestMode=true
         export OpenRouter__ApiKey=$OPENROUTER__APIKEY
+        # The browser tests in CI use the real model with the secret's key, never the fake model
+        # (spec ai-generation-availability, "CI tests use the real model").
+        export OpenRouter__UseFakeModel=false
         export CheckSecrets=$CHECKSECRET
         echo $CheckSecrets
         nohup dotnet run --project Fiszki.csproj --environment Test --urls "http://localhost:5000" > app.log 2>&1 &

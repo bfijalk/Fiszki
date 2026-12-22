@@ -116,6 +116,7 @@ public class FlashcardSteps : BaseSteps
     public async Task WhenISetMaximumCards(int maxCards)
     {
         await FlashcardGenerationPage.SetMaximumCardsAsync(maxCards);
+        _scenarioContext["RequestedMaxCards"] = maxCards;
     }
 
     [When("I click Generate Flashcards")]
@@ -654,25 +655,30 @@ public class FlashcardSteps : BaseSteps
         isVisible.Should().BeTrue("Flashcard count should be displayed on the generation page");
     }
 
+    /// <summary>
+    /// Checks the proposals themselves, not words anywhere on the page, so that it holds for the fake model of local
+    /// test runs and for the real model in CI alike (change add-account-panel-and-ai-availability, design D12): at
+    /// least one proposal, no more than requested, and every proposal with a front and a back.
+    /// </summary>
     [Then("the generated flashcards should contain expected content")]
     public async Task ThenTheGeneratedFlashcardsShouldContainExpectedContent()
     {
         var pageInstance = ((FlashcardGenerationPage)FlashcardGenerationPage).PageInstance;
-        
-        // Check for at least some expected content from the sample text
-        var expectedTerms = new[] { "Helena Markos", "Heliora", "ceramika", "Selina", "starożytnego" };
-        var foundTerms = 0;
+        var requested = _scenarioContext.TryGetValue("RequestedMaxCards", out var value) ? (int)value : 50;
 
-        foreach (var term in expectedTerms)
+        var proposals = pageInstance.GetByTestId("proposal-item");
+        var count = await proposals.CountAsync();
+
+        count.Should().BeInRange(1, requested, "the model returns at least one and at most the requested number of proposals");
+        for (var i = 0; i < count; i++)
         {
-            var termElement = pageInstance.GetByText(term, new() { Exact = false });
-            var count = await termElement.CountAsync();
-            if (count > 0)
-                foundTerms++;
+            var front = (await proposals.Nth(i).GetByTestId("proposal-front").InnerTextAsync()).Trim();
+            var back = (await proposals.Nth(i).GetByTestId("proposal-back").InnerTextAsync()).Trim();
+            front.Should().NotBeEmpty($"proposal {i + 1} needs a front");
+            back.Should().NotBeEmpty($"proposal {i + 1} needs a back");
         }
 
-        foundTerms.Should().BeGreaterThan(0, "Generated flashcards should contain some expected content from the source text");
-        Console.WriteLine($"Found {foundTerms} out of {expectedTerms.Length} expected terms in generated flashcards");
+        Console.WriteLine($"Found {count} complete proposals (at most {requested} requested)");
     }
 
     [Then("all flashcards should be selected")]

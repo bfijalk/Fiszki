@@ -109,28 +109,28 @@ public class StartGenerationCommandValidatorTests
     [Fact]
     public void ValidStart_ShouldPass()
     {
-        var cmd = new StartGenerationCommand { SourceText = new string('a', 60), Language = "pl", MaxCards = 10 };
+        var cmd = new StartGenerationCommand { UserId = Guid.NewGuid(), SourceText = new string('a', 60), Language = "pl", MaxCards = 10 };
         _validator.TestValidate(cmd).ShouldNotHaveAnyValidationErrors();
     }
 
     [Fact]
     public void TooShortSource_ShouldFail()
     {
-        var cmd = new StartGenerationCommand { SourceText = "short", Language = "en", MaxCards = 5 };
+        var cmd = new StartGenerationCommand { UserId = Guid.NewGuid(), SourceText = "short", Language = "en", MaxCards = 5 };
         _validator.TestValidate(cmd).ShouldHaveValidationErrorFor(c => c.SourceText);
     }
 
     [Fact]
     public void UnsupportedLanguage_ShouldFail()
     {
-        var cmd = new StartGenerationCommand { SourceText = new string('a', 60), Language = "xx", MaxCards = 5 };
+        var cmd = new StartGenerationCommand { UserId = Guid.NewGuid(), SourceText = new string('a', 60), Language = "xx", MaxCards = 5 };
         _validator.TestValidate(cmd).ShouldHaveValidationErrorFor(c => c.Language);
     }
 
     [Fact]
     public void MaxCardsOutOfRange_ShouldFail()
     {
-        var cmd = new StartGenerationCommand { SourceText = new string('a', 60), Language = "pl", MaxCards = 0 };
+        var cmd = new StartGenerationCommand { UserId = Guid.NewGuid(), SourceText = new string('a', 60), Language = "pl", MaxCards = 0 };
         _validator.TestValidate(cmd).ShouldHaveValidationErrorFor(c => c.MaxCards);
     }
 }

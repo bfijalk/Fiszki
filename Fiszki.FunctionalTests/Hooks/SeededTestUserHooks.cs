@@ -52,6 +52,14 @@ public class SeededTestUserHooks
             _scenarioContext[TestContextKeys.TestUserType] = "empty1";
             Console.WriteLine($"[Seeded User] WARNING: Generic @empty tag used, assigned empty1 user for scenario: {scenarioTitle}");
         }
+        else if (tags.Contains("rejectedkey"))
+        {
+            // Seeded with an own OpenRouter key that is rejected: AI generation is not available to this user
+            _scenarioContext[TestContextKeys.TestUserEmail] = "rejectedkey@example.com";
+            _scenarioContext[TestContextKeys.TestUserPassword] = "rejectedkey123";
+            _scenarioContext[TestContextKeys.TestUserType] = "rejectedkey";
+            Console.WriteLine($"[Seeded User] Assigned rejectedkey user for scenario: {scenarioTitle}");
+        }
         else if (tags.Contains("admin") || scenarioTitle.Contains("admin", StringComparison.OrdinalIgnoreCase))
         {
             // Use admin user for admin-specific scenarios

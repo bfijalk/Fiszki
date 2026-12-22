@@ -102,6 +102,49 @@ public class ConnectedAppsServiceTests : IClassFixture<OAuthWebApplicationFactor
         refresh.IsSuccessStatusCode.Should().BeTrue("the owner's connection is untouched");
     }
 
+    /// <summary>An existing user allows one more new app; returns the client and its refresh token.</summary>
+    private async Task<(string ClientId, string RefreshToken)> ConnectAsync(string email, string appName)
+    {
+        var clientId = _factory.PublishClient(appName, redirectUris: Callback);
+        var pkce = new PkceRequest();
+        using var flow = new OAuthFlow(_factory);
+        var code = await flow.GetCodeAsync(pkce.AuthorizeUrl(clientId, Callback, scope: "leaderboard:read flashcards:read offline_access"), email, Password);
+        var tokens = await OAuthFlow.JsonAsync(await flow.ExchangeCodeAsync(clientId, code, pkce.Verifier, Callback));
+        return (clientId, tokens.GetProperty("refresh_token").GetString()!);
+    }
+
+    /// <summary>Spec account-settings, "Disconnecting connected apps on password change" (task 9.2).</summary>
+    [Fact]
+    public async Task DisconnectAll_RevokesEveryAppOfTheUser_AndNoneOfAnotherUser()
+    {
+        var (userId, email) = await OAuthPages.AddUserAsync(_factory.Services, Password);
+        var first = await ConnectAsync(email, "First app");
+        var second = await ConnectAsync(email, "Second app");
+        var (otherUser, otherClientId, otherRefreshToken) = await ConnectNewUserAsync("Another user's app");
+
+        var count = await WithServiceAsync(s => s.DisconnectAllAsync(userId));
+
+        count.Should().Be(2);
+        (await WithServiceAsync(s => s.ListAsync(userId))).Should().BeEmpty();
+        using var flow = new OAuthFlow(_factory);
+        foreach (var (clientId, refreshToken) in new[] { first, second })
+        {
+            var refresh = await OAuthFlow.JsonAsync(await flow.RefreshAsync(clientId, refreshToken));
+            refresh.GetProperty("error").GetString().Should().Be("invalid_grant");
+        }
+
+        (await WithServiceAsync(s => s.ListAsync(otherUser))).Should().ContainSingle();
+        (await flow.RefreshAsync(otherClientId, otherRefreshToken)).IsSuccessStatusCode.Should().BeTrue("another user's app is untouched");
+    }
+
+    [Fact]
+    public async Task DisconnectAll_WithoutConnectedApps_ReturnsZero()
+    {
+        var (userId, _) = await OAuthPages.AddUserAsync(_factory.Services, Password);
+
+        (await WithServiceAsync(s => s.DisconnectAllAsync(userId))).Should().Be(0);
+    }
+
     private async Task<List<string?>> TokenStatusesAsync(string applicationId)
     {
         await using var scope = _factory.Services.CreateAsyncScope();

@@ -1,3 +1,4 @@
+using Fiszki.AiGeneration;
 using Fiszki.Authentication;
 using Fiszki.Components;
 using Fiszki.Database;
@@ -5,6 +6,7 @@ using Fiszki.Observability;
 using Fiszki.OAuth;
 using Fiszki.OAuth.Setup;
 using Fiszki.Services;
+using Fiszki.Services.Hosting;
 using Fiszki.Services.Services;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
@@ -58,7 +60,9 @@ else
 }
 
 // Register domain services
-builder.Services.AddFiszkiServices(builder.Configuration);
+builder.Services.AddFiszkiServices(
+    builder.Configuration,
+    new FiszkiServicesHostOptions(IsTestMode: isTestMode, IsDevelopment: builder.Environment.IsDevelopment()));
 
 // OAuth 2.1 authorization server for MCP hosts (OpenIddict)
 builder.AddFiszkiOAuthServer(isTestMode);
@@ -67,6 +71,8 @@ builder.AddFiszkiOAuthServer(isTestMode);
 builder.AddFiszkiTelemetry();
 
 var app = builder.Build();
+
+app.LogAiGenerationSetup();
 
 if (!app.Environment.IsDevelopment())
 {

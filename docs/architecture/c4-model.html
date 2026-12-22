@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model C4 Fiszki</title>
+<meta name="claude:search" content="Interaktywny model architektury C4 aplikacji do nauki z fiszek: kontekst systemu, kontenery, komponenty dwóch hostów i diagramy klas. Poziomy przełącza się na poziomej skali, element klika się, by zobaczyć opis, technologię, relacje i pliki źródłowe, a dwuklik schodzi poziom niżej; jest też wyszukiwarka elementów. Diagramy w klasycznych kolorach C4 na jasnym, aluminiowym tle, w stylu Structurizr lub C4-PlantUML.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e9eaec,#141517);--canvas:light-dark(#f7f7f8,#1b1c1f);--ink:light-dark(#101114,#ececee);--mute:light-dark(#575a61,#a4a8b0);
+--line:light-dark(#c9cbd0,#34373c);--panel:light-dark(#ffffff,#202226);--edge:light-dark(#50545b,#9198a2);--acc:#ff4f00;
+--person:#08427b;--sys:#1168bd;--cont:#2d78c2;--comp:#85bbf0;--ext:#6b6b6b;--dev:light-dark(#dde2e9,#2a313b);
+--h-int:light-dark(#d9e9fb,#1c3452);--h-cls:light-dark(#eceef1,#2b2e33);--h-rec:light-dark(#f4ead8,#3b3124);--h-ent:light-dark(#fde1cf,#46291a);--h-enum:light-dark(#e5e2f6,#2e2a46);--h-ext:light-dark(#e4e4e4,#2a2a2a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(18px,2.6vw,36px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+a{color:inherit}
+[hidden]{display:none!important}
+header{padding-bottom:0}
+#subs:empty{display:none}
+#main{padding-top:14px}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 32px;align-items:end;max-width:1600px;margin:0 auto}
+h1{font-weight:500;font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0;letter-spacing:-.02em}
+.lede{margin:10px 0 0;max-width:66ch;color:var(--mute)}
+.meta{font-size:14px;color:var(--mute);margin:0}
+#scale{max-width:1600px;margin:28px auto 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink)}
+#scale button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;padding:14px 12px 6px 12px;min-height:44px;display:grid;align-content:start;gap:1px}
+#scale button::before{content:"";position:absolute;top:-2px;left:0;width:2px;height:16px;background:var(--ink)}
+#scale button small{font-size:13px;color:var(--mute)}
+#scale button b{font-weight:500;font-size:clamp(16px,1.9vw,21px);line-height:1.2}
+#scale button[aria-current=true]::after{content:"";position:absolute;top:-2px;left:-8px;border:9px solid transparent;border-top:12px solid var(--acc)}
+#scale button[aria-current=true] b{font-weight:600}
+#scale button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+@media(max-width:640px){#scale .d{display:none}#scale button{padding-inline:8px 4px}}
+#subs{max-width:1600px;margin:10px auto 0;display:flex;flex-wrap:wrap;gap:8px;min-height:44px}
+.chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;text-decoration:none;font-size:15px;background:var(--panel)}
+.chip[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,.btn:focus-visible,#q:focus-visible,.go:focus-visible,.lk:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+main{max-width:1600px;margin:0 auto;display:grid;gap:20px;grid-template-columns:minmax(0,1fr);padding-top:10px}
+@media(min-width:1080px){main{grid-template-columns:minmax(0,1fr) 370px}}
+#stage{display:grid;gap:10px;align-content:start}
+#bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+#crumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:2px;font-size:14px}
+#crumbs li+li::before{content:"›";margin:0 7px;color:var(--mute)}
+#crumbs a{text-decoration-color:var(--line);text-underline-offset:3px}
+#tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn{min-width:44px;height:44px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;font:inherit;font-size:15px;cursor:pointer;padding:0 12px}
+.btn:hover{border-color:var(--ink)}
+#zv{min-width:52px;text-align:center;font-size:14px;color:var(--mute)}
+.search{position:relative}
+#q{height:44px;font:inherit;font-size:16px;width:min(270px,70vw);padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
+#hits{position:absolute;z-index:5;right:0;top:50px;width:min(400px,90vw);max-height:380px;overflow:auto;margin:0;padding:6px;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.2)}
+#hits button{all:unset;box-sizing:border-box;display:grid;width:100%;padding:8px 10px;border-radius:6px;cursor:pointer;min-height:44px}
+#hits button:hover,#hits button:focus-visible{background:var(--bg)}
+#hits span,#hits .none{font-size:13px;color:var(--mute)}
+#hits .none{padding:10px}
+#wrap{position:relative;height:clamp(440px,72vh,940px);overflow:auto;background:var(--canvas);border:1px solid var(--line);border-radius:12px;display:grid;cursor:grab}
+#wrap.grab{cursor:grabbing;user-select:none}
+#dia{display:block;margin:auto;max-width:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);padding:24px;text-align:center}
+#cap{margin:0;font-size:15px;color:var(--mute);max-width:95ch}
+#legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mute);align-items:center}
+#legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:18px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,.15)}
+#panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 20px 24px;align-self:start}
+@media(min-width:1080px){#panel{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+#panel h2{font-size:24px;line-height:1.15;margin:4px 0 10px;font-weight:600;overflow-wrap:anywhere}
+#panel .kind{font-size:13px;color:var(--mute);margin:0}
+#panel h3{font-size:14px;margin:20px 0 6px;font-weight:600}
+#panel p{margin:0 0 10px}
+#panel ul{margin:0;padding-left:18px}
+#panel li{margin:3px 0}
+#panel code,.mem{font:13px/1.45 "Geist Mono",ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.mem{list-style:none;padding:0!important}
+.rel{list-style:none;padding:0!important;display:grid;gap:8px}
+.rel li{display:grid;margin:0!important}
+.rel span{font-size:14px}.rel small{font-size:13px;color:var(--mute)}
+.lk{all:unset;cursor:pointer;font-weight:500;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;overflow-wrap:anywhere}
+.lk:hover{text-decoration-color:var(--acc)}
+.go{display:block;width:100%;margin:14px 0 4px;min-height:44px;background:var(--ink);color:var(--bg);border:0;border-radius:8px;font:inherit;font-weight:500;cursor:pointer;text-align:left;padding:10px 14px}
+.go.side{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.hint{font-size:14px;color:var(--mute)}
+footer{max-width:1600px;margin:0 auto;color:var(--mute);font-size:14px}
+footer p{margin:0 0 6px;max-width:100ch}
+/* diagram */
+#dia text{font-family:Geist,"Helvetica Neue",Arial,sans-serif}
+.n{cursor:pointer}
+.n:focus{outline:none}
+.n .sh{stroke:rgba(0,0,0,.2);stroke-width:1}
+.k-person .sh{fill:var(--person)}.k-system .sh{fill:var(--sys)}.k-ext .sh{fill:var(--ext)}.k-container .sh,.k-db .sh{fill:var(--cont)}.k-comp .sh{fill:var(--comp)}
+.k-dev .sh{fill:var(--dev);stroke:var(--mute);stroke-dasharray:5 4}
+.k-db .lid{fill:none;stroke:rgba(255,255,255,.6);stroke-width:1.2}
+.n text{text-anchor:middle;fill:#fff}
+.k-comp text{fill:#0b2238}.k-dev text{fill:var(--ink)}
+.t1{font-size:15px;font-weight:600}.t2{font-size:12px;opacity:.88}.t3{font-size:12.5px}
+.dn circle{fill:rgba(255,255,255,.2)}.dn path{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.k-comp .dn circle{fill:rgba(11,34,56,.14)}.k-comp .dn path{stroke:#0b2238}
+.cb{fill:var(--panel);stroke:var(--ink);stroke-width:1.1}
+.cls text{fill:var(--ink)}
+.ch{stroke:none}.st-int{fill:var(--h-int)}.st-cls{fill:var(--h-cls)}.st-rec{fill:var(--h-rec)}.st-ent{fill:var(--h-ent)}.st-enum{fill:var(--h-enum)}.st-ext{fill:var(--h-ext)}
+.cs{font-size:11.5px;font-style:italic}.cn{font-size:14px;font-weight:600}.abs .cn{font-style:italic}
+#dia .cm{font:12px "Geist Mono",ui-monospace,Menlo,monospace;text-anchor:start}
+.sep{stroke:var(--ink);stroke-width:.8;opacity:.45}
+.cls.ext .cb{stroke-dasharray:4 3}
+.e .ln{fill:none;stroke:var(--edge);stroke-width:1.4}
+.e .hit{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}
+.k-dep .ln,.k-impl .ln{stroke-dasharray:6 4}
+.k-c4 .ln{marker-end:url(#m-arr)}.k-assoc .ln,.k-dep .ln{marker-end:url(#m-open)}.k-impl .ln,.k-inh .ln{marker-start:url(#m-tri)}.k-comp .ln{marker-start:url(#m-dia)}
+.e.on .ln,.e.hv .ln{stroke:var(--acc);stroke-width:2.2}
+.e.on.k-c4 .ln,.e.hv.k-c4 .ln{marker-end:url(#m-arr-on)}
+.e.on.k-assoc .ln,.e.hv.k-assoc .ln,.e.on.k-dep .ln,.e.hv.k-dep .ln{marker-end:url(#m-open-on)}
+.e.on.k-impl .ln,.e.hv.k-impl .ln,.e.on.k-inh .ln,.e.hv.k-inh .ln{marker-start:url(#m-tri-on)}
+.e.on.k-comp .ln,.e.hv.k-comp .ln{marker-start:url(#m-dia-on)}
+.mk{fill:var(--edge)}.mk-on{fill:var(--acc)}.mko{fill:none;stroke:var(--edge);stroke-width:1.4}.mko-on{fill:none;stroke:var(--acc);stroke-width:2}
+.mkt{fill:var(--canvas);stroke:var(--edge);stroke-width:1.4}.mkt-on{fill:var(--canvas);stroke:var(--acc);stroke-width:2}
+.lb{cursor:pointer}.lb rect{fill:var(--canvas);opacity:.94}
+.lb text{font-size:11.5px;fill:var(--ink);text-anchor:middle}.lb .lt{fill:var(--mute);font-size:11px}
+.lb.on text,.lb.hv text{font-weight:600}
+.bd rect{fill:none;stroke:var(--mute);stroke-width:1.3;stroke-dasharray:8 5;pointer-events:none}
+.bd.grp rect{stroke-dasharray:2 4;stroke-width:1.2}
+.bd.loc rect{stroke:var(--mute);stroke-dasharray:3 3}
+.bl{cursor:pointer}.bl:focus{outline:none}.bl:focus-visible .bn{text-decoration:underline}
+.bn{font-size:14px;font-weight:600;fill:var(--ink)}.bt{font-size:12px;fill:var(--mute)}
+#dia.focus .dim{opacity:.2}
+.n.pick .sh,.n.pick .cb,.n:focus-visible .sh,.n:focus-visible .cb{stroke:var(--acc);stroke-width:3;stroke-dasharray:none}
+.bd.pick rect{stroke:var(--acc);stroke-width:2}
+@media(prefers-reduced-motion:no-preference){.n,.e,.lb,.bd{transition:opacity .15s}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="top">
+    <div>
+      <h1>Model C4 Fiszki</h1>
+      <p class="lede">Architektura aplikacji w czterech przybliżeniach: kto z niej korzysta, z jakich procesów się składa, jakie moduły ma każdy host i jakie klasy za nimi stoją. Kliknij element, aby zobaczyć opis, relacje i pliki źródłowe; dwuklik schodzi poziom niżej.</p>
+    </div>
+    <p class="meta">Stan kodu: commit 92dc59c (gałąź main)</p>
+  </div>
+  <nav id="scale" aria-label="Poziom modelu C4">
+    <button type="button" data-l="1"><small>poziom 1</small><b>Kontekst systemu</b><small class="d">kto korzysta i z czym się łączy</small></button>
+    <button type="button" data-l="2"><small>poziom 2</small><b>Kontenery</b><small class="d">aplikacje, procesy i baza</small></button>
+    <button type="button" data-l="3"><small>poziom 3</small><b>Komponenty</b><small class="d">moduły wewnątrz każdego hosta</small></button>
+    <button type="button" data-l="4"><small>poziom 4</small><b>Kod</b><small class="d">klasy, interfejsy i rekordy</small></button>
+  </nav>
+  <div id="subs" aria-label="Widoki tego poziomu"></div>
+</header>
+
+<main class="band" id="main">
+  <section id="stage" aria-label="Diagram">
+    <div id="bar">
+      <ol id="crumbs" aria-label="Ścieżka"></ol>
+      <div id="tools">
+        <div class="search">
+          <input id="q" type="search" placeholder="Szukaj elementu lub klasy" aria-label="Szukaj elementu lub klasy" autocomplete="off">
+          <ul id="hits" hidden></ul>
+        </div>
+        <button class="btn" id="zout" type="button" aria-label="Pomniejsz">−</button>
+        <span id="zv">100%</span>
+        <button class="btn" id="zin" type="button" aria-label="Powiększ">+</button>
+        <button class="btn" id="zfit" type="button">Całość</button>
+      </div>
+    </div>
+    <div id="wrap">
+      <div id="load">Wczytuję silnik układu diagramów…</div>
+      <svg id="dia" role="img" aria-label="Diagram C4"></svg>
+    </div>
+    <p id="cap"></p>
+    <div id="legend"></div>
+  </section>
+  <aside id="panel" aria-live="polite"></aside>
+</main>
+
+<footer class="band">
+  <p>Diagramy opisują kod z commita 92dc59c: projekty <code>Fiszki</code> (strona), <code>Fiszki.McpServer</code>, <code>Fiszki.Services</code> i <code>Fiszki.Database</code>. Projekty testów (jednostkowe, MCP, architektury, przeglądarkowe) nie są pokazane.</p>
+  <p>Celowo pominięto ustawienia wdrożenia, plany hostingu, sekrety, czasy życia tokenów i progi limitów: model pokazuje usługi i to, co robią.</p>
+  <p>Przeciągnij, aby przesunąć diagram; Ctrl lub ⌘ z kółkiem myszy zmienia powiększenie. Układ liczy biblioteka ELK.js wczytywana z cdn.jsdelivr.net.</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/elkjs@0.11.1/lib/elk.bundled.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const KIND={person:'Osoba',system:'System',ext:'System zewnętrzny',container:'Kontener',db:'Kontener: baza danych',comp:'Komponent',dev:'Kontener uruchamiany lokalnie'};
+const EDGE={c4:'relacja',impl:'realizuje',inh:'dziedziczy po',dep:'używa',assoc:'ma odwołanie do',comp:'składa się z'};
+
+/* ------------------------------------------------------------------ dane */
+const VIEWS=[
+{id:'context',lvl:1,tab:'Kontekst',title:'Kontekst systemu',dir:'DOWN',up:[],
+ cap:'Fiszki obsługują ucznia w przeglądarce i asystentów AI przez protokół MCP; na zewnątrz wołają tylko OpenRouter i dokumenty metadanych klientów OAuth.',
+ pts:['Jeden system, dwa kanały: przeglądarka dla ucznia i MCP dla asystentów AI.','Asystent AI dostaje wyłącznie odczyt: ranking i fiszki. Niczego nie tworzy, nie zmienia ani nie usuwa.','Na zewnątrz Fiszki łączą się tylko z OpenRouter (generowanie propozycji) i z adresami dokumentów metadanych klientów OAuth.','Rola administratora liczy się tylko w jednym narzędziu MCP; strony WWW jej nie sprawdzają.'],
+ nodes:[
+  {id:'user',k:'person',n:'Użytkownik',s:'Uczy się z fiszek tworzonych ręcznie lub z pomocą AI.',d:'Zakłada konto e-mailem i hasłem, tworzy fiszki ręcznie albo generuje propozycje z tekstu źródłowego, oznacza fiszki jako nauczone i porównuje się z innymi w rankingu. Może też pozwolić asystentowi AI czytać swoje dane i później go odłączyć.'},
+  {id:'admin',k:'person',n:'Administrator',s:'Użytkownik z rolą Admin.',d:'Konto z rolą Admin. Rola ma znaczenie tylko w narzędziu MCP get_user_flashcards: administrator może przeczytać (nigdy zmienić) fiszki dowolnego użytkownika. Strony WWW roli nie sprawdzają.'},
+  {id:'fiszki',k:'system',n:'Fiszki',s:'Fiszki ręczne i z AI, archiwum nauczonych, ranking oraz dostęp tylko do odczytu dla asystentów AI.',d:'System do nauki z fiszek. Strona WWW (Blazor Server) obsługuje tworzenie, generowanie z AI, archiwizację nauczonych fiszek, ranking punktowy i konto użytkownika. Jest też serwerem autoryzacji OAuth 2.1. Osobny serwer MCP udostępnia asystentom AI ranking i fiszki tylko do odczytu.',down:'containers',src:['Fiszki.sln']},
+  {id:'host',k:'ext',n:'Asystent AI (host MCP)',s:'Claude, Claude Code, VS Code i inne hosty MCP.',d:'Aplikacja AI, która łączy się z kontem użytkownika przez OAuth 2.1 (kod autoryzacji z PKCE) i wywołuje narzędzia MCP. Przedstawia się adresem własnego dokumentu metadanych klienta (client ID metadata document) albo jako klient zarejestrowany w konfiguracji. Hosty z MCP Apps pokazują wynik w widoku HTML, pozostałe jako tekst.'},
+  {id:'openrouter',k:'ext',n:'OpenRouter',s:'Bramka do modeli LLM.',d:'Zewnętrzne API zgodne z chat completions. Z tekstu źródłowego zwraca propozycje fiszek w odpowiedzi wymuszonej schematem JSON. Klient nie ponawia żądań; gdy wywołanie się nie uda, generowanie zwraca karty zastępcze.'}
+ ],
+ edges:[
+  {s:'user',t:'fiszki',l:'uczy się, tworzy fiszki, zezwala aplikacjom AI',x:'HTTPS, przeglądarka'},
+  {s:'user',t:'host',l:'pyta o swoje fiszki i miejsce w rankingu'},
+  {s:'admin',t:'host',l:'pyta o fiszki wskazanego użytkownika'},
+  {s:'host',t:'fiszki',l:'autoryzacja OAuth 2.1 i narzędzia MCP (odczyt)',x:'HTTPS, JSON-RPC'},
+  {s:'fiszki',t:'openrouter',l:'generuje propozycje fiszek',x:'HTTPS, JSON'},
+  {s:'fiszki',t:'host',l:'pobiera dokument metadanych klienta',x:'HTTPS'}
+ ]},
+
+{id:'containers',lvl:2,tab:'Kontenery',title:'Kontenery',dir:'DOWN',up:['context'],
+ cap:'Dwa niezależne hosty ASP.NET Core używają tej samej biblioteki usług i tej samej bazy; serwer MCP tylko czyta, a tokeny wydaje mu strona.',
+ pts:['Fiszki Web i serwer MCP to dwa osobne procesy i dwie aplikacje Azure App Service, każda z własnym wdrożeniem. Testy architektury zabraniają im używać nawzajem swoich typów.','Oba hosty wołają te same usługi z Fiszki.Services i tę samą bazę, więc reguły rankingu i dostępu do fiszek nie mogą się rozjechać.','Strony nie mają HTTP API: komponenty Blazor wywołują usługi w tym samym procesie, a przeglądarka rozmawia z serwerem przez SignalR.','Fiszki Web jest serwerem autoryzacji (OpenIddict); serwer MCP tylko sprawdza tokeny kluczami pobranymi ze strony.','Prometheus, Tempo i Grafana działają wyłącznie lokalnie (docker compose) dla środowisk Development i Test.'],
+ nodes:[
+  {id:'user',k:'person',n:'Użytkownik',s:'Uczy się z fiszek.',d:'Korzysta ze stron w przeglądarce. Zezwala asystentom AI na odczyt swoich danych na stronach logowania i zgody OAuth.'},
+  {id:'admin',k:'person',n:'Administrator',s:'Użytkownik z rolą Admin.',d:'Przez asystenta AI może czytać fiszki dowolnego użytkownika.'},
+  {id:'host',k:'ext',n:'Asystent AI (host MCP)',s:'Claude, Claude Code, VS Code.',d:'Klient OAuth i klient MCP. Odkrywa serwer autoryzacji z metadanych zasobu chronionego, prowadzi użytkownika przez logowanie i zgodę, a potem wywołuje /mcp z tokenem Bearer.'},
+  {id:'fiszkiB',k:'boundary',n:'Fiszki',t:'System',d:'Granica systemu Fiszki: wszystko, co powstaje z tego repozytorium i działa w produkcji.',children:[
+   {id:'web',k:'container',n:'Fiszki Web',t:'Kontener: ASP.NET Core, Blazor Server, .NET 10',s:'Strony interaktywne, logika domenowa i serwer autoryzacji OAuth 2.1.',d:'Aplikacja Blazor Server z komponentami renderowanymi interaktywnie na serwerze (MudBlazor i Bootstrap). Strony wstrzykują interfejsy usług z Fiszki.Services. Ten sam proces jest serwerem autoryzacji OAuth 2.1 zbudowanym na OpenIddict (/connect/authorize, /connect/token, /connect/revoke, metadane w /.well-known). Wdrażana jako aplikacja Azure App Service po wypchnięciu na main.',down:'web',src:['Program.cs','Components/','Authentication/','OAuth/','Observability/']},
+   {id:'mcp',k:'container',n:'Fiszki MCP Server',t:'Kontener: ASP.NET Core, MCP C# SDK',s:'Dwa narzędzia MCP tylko do odczytu pod /mcp.',d:'Serwer Model Context Protocol (bezstanowy Streamable HTTP) pod /mcp. Zasób chroniony OAuth: przyjmuje tylko tokeny wydane przez Fiszki Web z audience równym własnemu adresowi. Narzędzia get_leaderboard i get_user_flashcards. Osobna aplikacja Azure App Service, wdrażana tylko wtedy, gdy zmieniło się coś, z czego jest budowana.',down:'mcp',src:['Fiszki.McpServer/']},
+   {id:'views',k:'container',n:'Widoki MCP Apps',t:'Kontener: HTML i JavaScript w hoście',s:'Ranking i fiszki wyświetlane w czacie.',d:'Dwa samodzielne pliki HTML (ui://fiszki/leaderboard.html i ui://fiszki/flashcards.html) osadzone w assembly serwera MCP. Host wyświetla je w czacie i przekazuje im wynik narzędzia przez postMessage. Nie wczytują niczego z zewnątrz, dane wstawiają tylko jako tekst i podążają za motywem hosta.',src:['Fiszki.McpServer/ui/']},
+   {id:'db',k:'db',n:'Baza danych',t:'Kontener: PostgreSQL',s:'Użytkownicy, fiszki, postęp nauki i dane OAuth.',d:'Azure Database for PostgreSQL. Tabele users, flashcards i learning_progress oraz tabele OpenIddict (aplikacje, autoryzacje, zakresy, tokeny). Rozszerzenia citext i pgcrypto. Schemat pochodzi z migracji EF Core; aplikacje nie uruchamiają migracji przy starcie. W trybie testowym obie aplikacje używają bazy w pamięci.',down:'code-data',src:['Fiszki.Database/','docs/migrations/']}
+  ]},
+  {id:'openrouter',k:'ext',n:'OpenRouter',s:'Bramka do modeli LLM.',d:'Zwraca propozycje fiszek w schemacie JSON.'},
+  {id:'locB',k:'boundary',n:'Lokalny monitoring',t:'tylko Development i Test',loc:true,d:'Stos z monitoring/compose.yaml. Wdrożone aplikacje nie zbierają metryk ani śladów.',children:[
+   {id:'prom',k:'dev',n:'Prometheus',t:'Kontener: Docker',s:'Zbiera metryki z /metrics.',d:'Pobiera metryki z /metrics obu aplikacji: metryki ASP.NET Core, Blazor (circuits), środowiska uruchomieniowego i SDK MCP.',src:['monitoring/prometheus/prometheus.yml']},
+   {id:'tempo',k:'dev',n:'Tempo',t:'Kontener: Docker',s:'Przyjmuje ślady OTLP.',d:'Przyjmuje ślady, gdy aplikacja ma ustawiony OTEL_EXPORTER_OTLP_ENDPOINT (profil uruchomienia http-telemetry). Ślady MCP mają mcp.method.name i gen_ai.tool.name i nigdy nie zawierają tokenu.',src:['monitoring/tempo/tempo.yaml']},
+   {id:'grafana',k:'dev',n:'Grafana',t:'Kontener: Docker',s:'Dashboard Fiszki.',d:'Gotowy dashboard Fiszki z metrykami i śladami obu aplikacji.',src:['monitoring/grafana/']}
+  ]}
+ ],
+ edges:[
+  {s:'user',t:'web',l:'korzysta ze stron, zezwala aplikacjom AI',x:'HTTPS, WebSocket (SignalR)'},
+  {s:'user',t:'host',l:'pyta o fiszki i ranking'},
+  {s:'admin',t:'host',l:'pyta o fiszki innej osoby'},
+  {s:'host',t:'web',l:'autoryzacja: authorize, token, revoke',x:'HTTPS, OAuth 2.1 + PKCE'},
+  {s:'host',t:'mcp',l:'wywołuje narzędzia z tokenem Bearer',x:'POST /mcp, JSON-RPC'},
+  {s:'host',t:'views',l:'wyświetla w czacie',x:'iframe, postMessage'},
+  {s:'mcp',t:'views',l:'udostępnia jako zasoby ui://',x:'resources/read'},
+  {s:'mcp',t:'web',l:'pobiera klucze podpisu tokenów',x:'HTTPS, JWKS'},
+  {s:'web',t:'db',l:'czyta i zapisuje',x:'EF Core, Npgsql'},
+  {s:'mcp',t:'db',l:'tylko czyta',x:'EF Core, Npgsql'},
+  {s:'web',t:'openrouter',l:'generuje propozycje fiszek',x:'HTTPS, JSON'},
+  {s:'web',t:'host',l:'pobiera dokument metadanych klienta',x:'HTTPS'},
+  {s:'prom',t:'web',l:'zbiera /metrics',x:'HTTP'},
+  {s:'prom',t:'mcp',l:'zbiera /metrics',x:'HTTP'},
+  {s:'web',t:'tempo',l:'wysyła ślady',x:'OTLP'},
+  {s:'mcp',t:'tempo',l:'wysyła ślady',x:'OTLP'},
+  {s:'grafana',t:'prom',l:'zapytania o metryki'},
+  {s:'grafana',t:'tempo',l:'zapytania o ślady'}
+ ]},
+
+{id:'web',lvl:3,tab:'Fiszki Web',title:'Komponenty: Fiszki Web',dir:'DOWN',up:['context','containers'],
+ cap:'Strony Blazor wołają usługi domenowe przez interfejsy, w tym samym procesie; serwer OAuth zbudowany na OpenIddict korzysta z tej samej bazy i tej samej usługi użytkowników.',
+ pts:['Strony wstrzykują tylko interfejsy usług; testy architektury (ArchUnitNET) pilnują, by host nie używał klas usług, encji ani DbContext.','Stan zalogowania żyje w pamięci jednego połączenia (circuit). Logowanie OAuth ma własne ciasteczko i własną stronę bez menu.','Zadania generowania są trzymane w pamięci usługi o zasięgu circuitu: przeładowanie strony je gubi.','Klienci, zgody i tokeny OAuth leżą w tej samej bazie dzięki magazynom EF Core OpenIddict.','Nieudane logowania na stronie Login i na stronie logowania OAuth liczy ten sam limiter.'],
+ nodes:[
+  {id:'user',k:'person',n:'Użytkownik',s:'Przeglądarka.',d:'Łączy się przez HTTPS; po wczytaniu strony komponenty działają przez połączenie SignalR (circuit).'},
+  {id:'host',k:'ext',n:'Asystent AI (host MCP)',s:'Klient OAuth.',d:'Prowadzi przepływ kodu autoryzacji z PKCE i publikuje dokument metadanych klienta.'},
+  {id:'webB',k:'boundary',n:'Fiszki Web',t:'Kontener: ASP.NET Core, Blazor Server',d:'Proces strony WWW. Program.cs składa wszystkie części: komponenty Razor, usługi, OpenIddict i telemetrię.',src:['Program.cs'],children:[
+   {id:'uiG',k:'boundary',grp:true,n:'Strony Blazor',t:'Components/',d:'Komponenty Razor renderowane interaktywnie na serwerze. Wstrzykują interfejsy usług i czytają id zalogowanego użytkownika z AuthenticationStateProvider.',src:['Components/'],children:[
+    {id:'pFlash',k:'comp',n:'Strona Fiszki',t:'Razor: /flashcards',s:'Lista, liczniki, postęp, edycja i archiwum.',d:'Lista aktywnych fiszek (najnowsze, do 100) i widok nauczonych, liczniki, pasek postępu nauki, tworzenie ręczne w oknie dialogowym, oznaczanie jako nauczone, przywracanie i usuwanie z potwierdzeniem.',down:'code-flashcards',src:['Components/Pages/Flashcards.razor']},
+    {id:'pGen',k:'comp',n:'Generowanie AI',t:'Razor: /generate (MudBlazor)',s:'Tekst źródłowy, odpytywanie statusu, przegląd propozycji.',d:'Formularz tekstu źródłowego, nakładka ładowania, odpytywanie statusu zadania co 1,5 s, przegląd propozycji (akceptuj, odrzuć, edytuj) i zapis wybranych. Ostrzega przed utratą niezapisanych zmian.',down:'code-generation',src:['Components/Pages/GeneratePage.razor','Components/Pages/GeneratePage.razor.cs','Components/Pages/Generate/']},
+    {id:'pBoard',k:'comp',n:'Ranking',t:'Razor: /leaderboard',s:'Pozycje, punkty i baner motywacyjny.',d:'Ranking aktywnych użytkowników po punktach, zamaskowane e-maile, 30 osób na stronę, wyróżniony wiersz zalogowanego i baner z jego miejscem oraz stratą do osoby wyżej.',down:'code-flashcards',src:['Components/Pages/Leaderboard.razor']},
+    {id:'pAcc',k:'comp',n:'Logowanie i rejestracja',t:'Razor: /login, /register, /logout',s:'Konto i stan zalogowania.',d:'Rejestracja i logowanie przez IUserService, a potem ustawienie stanu zalogowania przez IUserSession. Wylogowanie czyści ten stan.',down:'code-users',src:['Components/Pages/Login.razor','Components/Pages/Register.razor','Components/Pages/Logout.razor']},
+    {id:'pOAuth',k:'comp',n:'Logowanie i zgoda OAuth',t:'Razor: /oauth/signin, /oauth/consent',s:'Osobny układ bez menu.',d:'Strona logowania OAuth z własnym ciasteczkiem (schemat FiszkiOAuth) i strona zgody z przyciskami Allow i Deny, opisem zakresów i ostrzeżeniem dla adresów zwrotnych typu loopback. Układ OAuthLayout, bez menu.',down:'code-oauth',src:['Components/Pages/OAuth/SignIn.razor','Components/Pages/OAuth/Consent.razor','Components/Layout/OAuthLayout.razor']},
+    {id:'pApps',k:'comp',n:'Połączone aplikacje',t:'Razor: /connected-apps',s:'Lista aplikacji z dostępem i rozłączanie.',d:'Pokazuje aplikacje, którym użytkownik pozwolił na dostęp (nazwa, wydawca, zakresy, data), i pozwala je rozłączyć z potwierdzeniem.',down:'code-oauth',src:['Components/Pages/ConnectedApps.razor']},
+    {id:'pInfo',k:'comp',n:'Układ, menu i strony informacyjne',t:'Razor',s:'MainLayout, NavMenu, Home, How to Start, About…',d:'Układ z bocznym menu zależnym od zalogowania (AuthorizeView) oraz strony Home, How to Start, Examples, About Technicalities i About Me.',src:['Components/Layout/','Components/Pages/Home.razor','Components/Pages/HowToStart.razor','Components/Pages/AboutTechnicalities.razor']}
+   ]},
+   {id:'auth',k:'comp',n:'CustomAuthStateProvider',t:'AuthenticationStateProvider + IUserSession',s:'Stan zalogowania w pamięci połączenia.',d:'Jedna instancja na circuit, widziana przez Blazora jako AuthenticationStateProvider, a przez strony jako IUserSession. Buduje claims NameIdentifier (id), Name (e-mail) i Role. Strony czytają z niego id użytkownika i przekazują je usługom.',down:'code-users',src:['Authentication/CustomAuthStateProvider.cs','Authentication/IUserSession.cs']},
+   {id:'svcG',k:'boundary',grp:true,n:'Usługi domenowe',t:'Fiszki.Services',d:'Biblioteka bez zależności od ASP.NET Core, rejestrowana przez AddFiszkiServices w obu hostach. Walidacja FluentValidation, wyjątki domenowe, mapowanie na DTO.',src:['Fiszki.Services/DependencyInjection.cs'],children:[
+    {id:'sFlash',k:'comp',n:'FlashcardService',t:'IFlashcardService',s:'CRUD, archiwum i podsumowanie fiszek właściciela.',d:'Tworzenie, lista, podsumowanie, edycja (z wykrywaniem konfliktu), archiwizacja, przywracanie i usuwanie fiszek. Każda operacja dotyczy tylko fiszek wskazanego użytkownika; obce id zachowują się jak nieistniejące.',down:'code-flashcards',src:['Fiszki.Services/Services/FlashcardService.cs']},
+    {id:'sGen',k:'comp',n:'GenerationService',t:'IGenerationService',s:'Zadania generowania w pamięci i zapis propozycji.',d:'Waliduje polecenie, tworzy zadanie w ConcurrentDictionary i uruchamia pracę w tle: Queued, Generating, Completed lub Failed. Zapisuje zaakceptowane propozycje jako fiszki z AI.',down:'code-generation',src:['Fiszki.Services/Services/GenerationService.cs']},
+    {id:'sOR',k:'comp',n:'OpenRouterChatService',t:'IOpenRouterChatService, HttpClient',s:'Klient chat completions ze schematem JSON.',d:'Minimalny klient OpenRouter: sesja z wiadomościami, opcje, odpowiedź wymuszona schematem JSON. Mapuje błędy HTTP na wyjątki OpenRouter*; nie ponawia żądań.',down:'code-generation',src:['Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs']},
+    {id:'sUser',k:'comp',n:'UserService',t:'IUserService',s:'Rejestracja, logowanie, aktywność konta.',d:'Rejestracja z haszem BCrypt, logowanie z limitem nieudanych prób, odczyt użytkownika i sprawdzenie, czy konto jest aktywne (zapytanie bez śledzenia, więc świeża zmiana od razu się liczy).',down:'code-users',src:['Fiszki.Services/Services/UserService.cs']},
+    {id:'limiter',k:'comp',n:'LoginAttemptLimiter',t:'ILoginAttemptLimiter, singleton',s:'Limit nieudanych logowań na e-mail.',d:'Liczy nieudane logowania na e-mail w pamięci jednej instancji i czasowo je blokuje, nawet przy poprawnym haśle. Udane logowanie zeruje licznik. Wspólny dla strony Login i logowania OAuth.',down:'code-users',src:['Fiszki.Services/Services/LoginAttemptLimiter.cs']},
+    {id:'sBoard',k:'comp',n:'LeaderboardService',t:'ILeaderboardService',s:'Punkty, kolejność, maskowanie e-maili.',d:'Punkty: 1 za fiszkę i 3 za nauczoną. Kolejność po punktach, remisy rozstrzyga ostatnie utworzenie lub archiwizacja. E-maile maskowane, 30 osób na stronę, baner z miejscem zalogowanego.',down:'code-flashcards',src:['Fiszki.Services/Services/LeaderboardService.cs']},
+    {id:'seeder',k:'comp',n:'TestDataSeeder',t:'tryb testowy',s:'Dane do testów przeglądarkowych.',d:'Przy starcie w trybie testowym wypełnia bazę w pamięci użytkownikami, fiszkami i postępem nauki.',src:['Fiszki.Services/Services/TestDataSeeder.cs']}
+   ]},
+   {id:'oaG',k:'boundary',grp:true,n:'Serwer autoryzacji OAuth 2.1',t:'OAuth/',d:'Serwer autoryzacji dla hostów MCP: kod autoryzacji z PKCE (tylko S256), refresh tokeny z rotacją, zakresy leaderboard:read, flashcards:read i offline_access, tylko klienci publiczni.',src:['OAuth/'],children:[
+    {id:'oidc',k:'comp',n:'Serwer OpenIddict',t:'OpenIddict Server + Core',s:'Metadane, klucze, odwołanie, walidacja żądań.',d:'Konfigurowany w OAuthServerSetup: ścieżki z OAuthPaths, oba adresy discovery, przepływy kodu i odświeżania, zasoby (audience serwera MCP), klucze podpisu z OAuthKeys, magazyny EF Core na FiszkiDbContext. Sam odpowiada na metadane, zestaw kluczy i /connect/revoke; gdy kluczy brakuje, adresy OAuth zwracają 503.',down:'code-oauth',src:['OAuth/Setup/OAuthServerSetup.cs','OAuth/OAuthKeys.cs','OAuth/OAuthOptions.cs']},
+    {id:'authz',k:'comp',n:'AuthorizationEndpoint',t:'Minimal API: /connect/authorize',s:'Logowanie, zgoda, wydanie kodu.',d:'Sprawdza ciasteczko logowania OAuth i aktywność konta, w razie potrzeby kieruje na /oauth/signin i /oauth/consent, pamięta zgodę i wydaje kod z zakresami oraz audience serwera MCP. Objęty limitem liczby żądań na adres IP.',down:'code-oauth',src:['OAuth/Endpoints/AuthorizationEndpoint.cs']},
+    {id:'token',k:'comp',n:'TokenEndpoint',t:'Minimal API: /connect/token',s:'Wymiana kodu i odświeżanie.',d:'Wymienia kod z weryfikatorem PKCE na token dostępu (JWT dla serwera MCP) i odświeża tokeny; odmawia, gdy konto nie istnieje albo jest nieaktywne.',down:'code-oauth',src:['OAuth/Endpoints/TokenEndpoint.cs']},
+    {id:'handlers',k:'comp',n:'Handlery OpenIddict',t:'IOpenIddictServerHandler',s:'Klienci z dokumentu metadanych, loopback.',d:'ResolveMetadataDocumentClient rejestruje klienta z dokumentu metadanych przed walidacją client_id; ValidateClientRedirectUriAllowingLoopbackPorts dopuszcza dowolny port dla adresów loopback; AttachClientIdMetadataDocumentSupport ogłasza obsługę takich dokumentów w metadanych serwera.',down:'code-oauth',src:['OAuth/Handlers/']},
+    {id:'cmd',k:'comp',n:'ClientMetadataDocumentResolver',t:'IClientMetadataDocumentResolver, HttpClient',s:'Bezpieczne pobieranie dokumentu klienta.',d:'Pobiera dokument metadanych klienta spod adresu będącego client_id: tylko HTTPS, tylko publiczne adresy IP (NetworkAddressPolicy), limit rozmiaru i długości nazwy, walidacja adresów zwrotnych, wynik w pamięci podręcznej.',down:'code-oauth',src:['OAuth/ClientMetadata/']},
+    {id:'capps',k:'comp',n:'ConnectedAppsService',t:'IConnectedAppsService',s:'Zgody użytkownika i rozłączanie.',d:'Lista ważnych zgód użytkownika z nazwą aplikacji, wydawcą, zakresami i datą. Rozłączenie odwołuje zgodę i refresh tokeny; wydane tokeny dostępu wygasają same.',down:'code-oauth',src:['OAuth/ConnectedApps/ConnectedAppsService.cs']},
+    {id:'seedC',k:'comp',n:'PreRegisteredClientsSeeder',t:'IHostedService',s:'Klienci z konfiguracji.',d:'Przy starcie zapisuje lub aktualizuje klientów zarejestrowanych w konfiguracji (OAuth:PreRegisteredClients).',down:'code-oauth',src:['OAuth/PreRegisteredClientsSeeder.cs']}
+   ]},
+   {id:'data',k:'comp',n:'FiszkiDbContext',t:'EF Core DbContext (Fiszki.Database)',s:'Encje, konfiguracje i migracje.',d:'Jedyny punkt dostępu do bazy: encje User, Flashcard, LearningProgress i encje OpenIddict. Hosty tylko go rejestrują; zapytania wykonują usługi.',down:'code-data',src:['Fiszki.Database/FiszkiDbContext.cs']},
+   {id:'tele',k:'comp',n:'TelemetrySetup',t:'OpenTelemetry',s:'Metryki i ślady, tylko lokalnie.',d:'Tylko w Development i Test: /metrics dla Prometheusa (ASP.NET Core, Blazor circuits, środowisko uruchomieniowe) i ślady OTLP, gdy ustawiono endpoint.',src:['Observability/TelemetrySetup.cs']}
+  ]},
+  {id:'mcp',k:'container',n:'Fiszki MCP Server',t:'Kontener: ASP.NET Core',s:'Zasób chroniony OAuth.',d:'Sprawdza podpis tokenów kluczami pobranymi z serwera OpenIddict.',down:'mcp'},
+  {id:'openrouter',k:'ext',n:'OpenRouter',s:'Bramka do modeli LLM.',d:'POST /chat/completions z formatem odpowiedzi json_schema.'},
+  {id:'db',k:'db',n:'Baza danych',t:'Kontener: PostgreSQL',s:'users, flashcards, learning_progress, OpenIddict.',d:'PostgreSQL przez Npgsql; w trybie testowym baza w pamięci FiszkiTestDb.',down:'code-data'}
+ ],
+ edges:[
+  {s:'user',t:'pFlash',l:'zarządza fiszkami'},
+  {s:'user',t:'pGen',l:'generuje z tekstu'},
+  {s:'user',t:'pBoard',l:'sprawdza ranking'},
+  {s:'user',t:'pAcc',l:'loguje się, rejestruje'},
+  {s:'user',t:'pOAuth',l:'zezwala aplikacji AI'},
+  {s:'user',t:'pApps',l:'rozłącza aplikacje'},
+  {s:'user',t:'pInfo',l:'czyta, nawiguje'},
+  {s:'pFlash',t:'sFlash',l:'operacje na fiszkach'},
+  {s:'pGen',t:'sGen',l:'start, status, zapis'},
+  {s:'pBoard',t:'sBoard',l:'pobiera stronę rankingu'},
+  {s:'pAcc',t:'sUser',l:'rejestracja, logowanie'},
+  {s:'pAcc',t:'auth',l:'ustawia stan zalogowania'},
+  {s:'pInfo',t:'auth',l:'menu według zalogowania'},
+  {s:'pOAuth',t:'sUser',l:'sprawdza e-mail i hasło'},
+  {s:'pOAuth',t:'oidc',l:'czyta dane aplikacji'},
+  {s:'pApps',t:'capps',l:'lista, rozłączanie'},
+  {s:'sFlash',t:'data',l:'zapytania LINQ'},
+  {s:'sGen',t:'sOR',l:'odpowiedź w schemacie'},
+  {s:'sGen',t:'data',l:'zapisuje propozycje'},
+  {s:'sUser',t:'limiter',l:'blokada po nieudanych próbach'},
+  {s:'sUser',t:'data',l:'czyta i zapisuje'},
+  {s:'sBoard',t:'data',l:'agreguje punkty'},
+  {s:'seeder',t:'data',l:'dane testowe'},
+  {s:'sOR',t:'openrouter',l:'chat completions',x:'HTTPS, JSON'},
+  {s:'host',t:'authz',l:'przekierowuje przeglądarkę',x:'HTTPS'},
+  {s:'host',t:'token',l:'wymienia kod, odświeża',x:'HTTPS'},
+  {s:'host',t:'oidc',l:'metadane, odwołanie tokenu',x:'HTTPS'},
+  {s:'authz',t:'sUser',l:'czy konto aktywne'},
+  {s:'authz',t:'oidc',l:'wydaje kod'},
+  {s:'token',t:'sUser',l:'czy konto aktywne'},
+  {s:'token',t:'oidc',l:'wydaje tokeny'},
+  {s:'oidc',t:'handlers',l:'potok żądań'},
+  {s:'handlers',t:'cmd',l:'rozwiązuje client_id'},
+  {s:'cmd',t:'host',l:'pobiera dokument metadanych',x:'HTTPS'},
+  {s:'capps',t:'oidc',l:'zgody i tokeny'},
+  {s:'seedC',t:'oidc',l:'zapisuje klientów'},
+  {s:'oidc',t:'data',l:'magazyny EF Core'},
+  {s:'data',t:'db',l:'SQL',x:'Npgsql'},
+  {s:'mcp',t:'oidc',l:'klucze podpisu',x:'HTTPS, JWKS'}
+ ]},
+
+{id:'mcp',lvl:3,tab:'Serwer MCP',title:'Komponenty: serwer MCP',dir:'DOWN',up:['context','containers'],
+ cap:'Każde żądanie przechodzi przez sprawdzenie tokenu, aktywności konta i zakresu narzędzia, zanim narzędzie zawoła te same usługi co strona.',
+ pts:['Kolejność w potoku: token JWT, aktywny użytkownik, zakres narzędzia, narzędzie.','Brak lub zły token daje 401 z adresem metadanych zasobu chronionego; brak zakresu daje 403 insufficient_scope z nazwą zakresu.','Rola administratora nie pochodzi z tokenu: narzędzie fiszek czyta ją z bazy przy każdym wywołaniu.','Każdy wynik ma tekst i structured content zgodny ze schematem wyjścia; każde narzędzie ma widok MCP Apps.','Serwer jest bezstanowy, nie przekazuje tokenu dalej i nigdy nie zmienia danych.'],
+ nodes:[
+  {id:'host',k:'ext',n:'Asystent AI (host MCP)',s:'Klient MCP.',d:'Wysyła żądania JSON-RPC na /mcp z tokenem Bearer otrzymanym od Fiszki Web.'},
+  {id:'mcpB',k:'boundary',n:'Fiszki MCP Server',t:'Kontener: ASP.NET Core, MCP C# SDK 2.4.0',d:'Osobny host. Program.cs rejestruje FiszkiDbContext i AddFiszkiServices tak samo jak strona, a do tego uwierzytelnianie, serwer MCP i telemetrię.',src:['Fiszki.McpServer/Program.cs'],children:[
+   {id:'jwt',k:'comp',n:'Uwierzytelnianie JWT Bearer',t:'McpAuthenticationSetup',s:'Wystawca, podpis, audience, ważność, aktywne konto.',d:'Sprawdza wystawcę, podpis (klucze odkryte z Fiszki Web), audience równe adresowi /mcp i ważność z niewielką tolerancją zegara. Po walidacji tokenu sprawdza, czy użytkownik z sub istnieje i jest aktywny, więc dezaktywowane konto od razu traci dostęp. Udostępnia metadane zasobu chronionego pod /.well-known/oauth-protected-resource/mcp.',down:'code-mcp',src:['Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs']},
+   {id:'scope',k:'comp',n:'ScopeCheckMiddleware',t:'middleware HTTP',s:'Zakres na narzędzie, 403 insufficient_scope.',d:'Czyta żądanie JSON-RPC tools/call i porównuje nazwę narzędzia ze stałą mapą: get_leaderboard wymaga leaderboard:read, get_user_flashcards wymaga flashcards:read. tools/list widzi każdy ważny token.',down:'code-mcp',src:['Fiszki.McpServer/Authentication/ScopeCheckMiddleware.cs']},
+   {id:'endpoint',k:'comp',n:'Punkt MCP /mcp',t:'ModelContextProtocol.AspNetCore',s:'Bezstanowy Streamable HTTP.',d:'MapMcp("/mcp").RequireAuthorization(). Bezstanowy, bo narzędzia nie wysyłają żądań do klienta; serwer może się swobodnie restartować. WithMcpApps dopisuje do narzędzi adres ich widoku (_meta.ui.resourceUri).',src:['Fiszki.McpServer/Program.cs']},
+   {id:'tools',k:'comp',n:'FiszkiTools',t:'narzędzia MCP',s:'get_leaderboard i get_user_flashcards.',d:'Oba narzędzia oznaczone jako tylko do odczytu, idempotentne i zamknięte. get_leaderboard zwraca stronę rankingu oraz miejsce i stratę wywołującego. get_user_flashcards bez e-maila zwraca fiszki wywołującego, a z e-mailem własne lub, dla administratora, dowolnej osoby.',down:'code-mcp',src:['Fiszki.McpServer/Tools/FiszkiTools.cs']},
+   {id:'results',k:'comp',n:'ToolResults',t:'kształt wyniku',s:'Tekst i structured content.',d:'Sukces to blok tekstu i structured content zgodny ze schematem wyjścia (wartości null są zachowywane). Nieoczekiwany błąd to ogólny komunikat bez szczegółów technicznych.',down:'code-mcp',src:['Fiszki.McpServer/Tools/ToolResults.cs']},
+   {id:'res',k:'comp',n:'FiszkiResources',t:'zasoby MCP Apps',s:'Widoki ui://fiszki/*.html.',d:'Serwuje dwa widoki HTML z typem text/html;profile=mcp-app, wczytane z zasobów osadzonych w assembly. Test pada, gdy nowe narzędzie nie ma widoku.',down:'code-mcp',src:['Fiszki.McpServer/Tools/FiszkiResources.cs','Fiszki.McpServer/ui/']},
+   {id:'tele',k:'comp',n:'TelemetrySetup',t:'OpenTelemetry',s:'Tylko Development i Test.',d:'Metryki (w tym czas operacji SDK MCP) pod /metrics i ślady OTLP z mcp.method.name i gen_ai.tool.name; żaden span nie zawiera tokenu. /mcp nadal wymaga tokenu.',src:['Fiszki.McpServer/Observability/TelemetrySetup.cs']},
+   {id:'svcG',k:'boundary',grp:true,n:'Usługi domenowe',t:'Fiszki.Services',d:'Te same klasy co w Fiszki Web, zarejestrowane przez AddFiszkiServices.',children:[
+    {id:'sBoard',k:'comp',n:'LeaderboardService',t:'ILeaderboardService',s:'Ta sama kolejność i maskowanie co na stronie.',d:'Ranking liczony tak samo jak na stronie /leaderboard.',down:'code-flashcards',src:['Fiszki.Services/Services/LeaderboardService.cs']},
+    {id:'sUF',k:'comp',n:'UserFlashcardsService',t:'IUserFlashcardsService',s:'Fiszki wywołującego lub, dla admina, dowolnej osoby.',d:'Bez e-maila zwraca fiszki wywołującego. Z e-mailem: własne albo, gdy wywołujący ma w bazie rolę Admin, dowolnej osoby. Obcy e-mail dla zwykłego użytkownika wygląda jak nieznany. Najwyżej 1000 fiszek, najnowsze pierwsze. Używa go tylko serwer MCP.',down:'code-mcp',src:['Fiszki.Services/Services/UserFlashcardsService.cs']},
+    {id:'sUser',k:'comp',n:'UserService',t:'IUserService',s:'IsActiveAsync przy każdym żądaniu.',d:'Sprawdzenie aktywności konta zapytaniem bez śledzenia.',down:'code-users',src:['Fiszki.Services/Services/UserService.cs']}
+   ]},
+   {id:'data',k:'comp',n:'FiszkiDbContext',t:'EF Core DbContext',s:'Tylko odczyt.',d:'Ten sam kontekst co w Fiszki Web; serwer nigdy nie dodaje migracji. W środowisku Test baza w pamięci FiszkiMcpTestDb.',down:'code-data',src:['Fiszki.Database/FiszkiDbContext.cs']}
+  ]},
+  {id:'web',k:'container',n:'Fiszki Web',t:'Kontener: serwer autoryzacji',s:'Wydaje tokeny i publikuje klucze.',d:'Wystawca tokenów (OAuth:Issuer). Serwer MCP pobiera z niego metadane i klucze podpisu.',down:'web'},
+  {id:'views',k:'container',n:'Widoki MCP Apps',t:'Kontener: HTML w hoście',s:'leaderboard.html, flashcards.html.',d:'Host pokazuje je w czacie i podaje im structured content wyniku.'},
+  {id:'db',k:'db',n:'Baza danych',t:'Kontener: PostgreSQL',s:'Te same tabele co strona.',d:'Odczyt przez EF Core i Npgsql.',down:'code-data'}
+ ],
+ edges:[
+  {s:'host',t:'jwt',l:'POST /mcp z tokenem Bearer',x:'Streamable HTTP, JSON-RPC'},
+  {s:'jwt',t:'scope',l:'uwierzytelnione żądanie'},
+  {s:'scope',t:'endpoint',l:'dozwolone wywołanie'},
+  {s:'endpoint',t:'tools',l:'tools/call'},
+  {s:'endpoint',t:'res',l:'resources/read'},
+  {s:'tools',t:'results',l:'buduje wynik'},
+  {s:'tools',t:'sBoard',l:'strona rankingu'},
+  {s:'tools',t:'sUF',l:'fiszki użytkownika'},
+  {s:'jwt',t:'sUser',l:'czy konto aktywne'},
+  {s:'jwt',t:'web',l:'metadane i klucze',x:'HTTPS, JWKS'},
+  {s:'res',t:'views',l:'dostarcza HTML'},
+  {s:'sBoard',t:'data',l:'zapytania'},
+  {s:'sUF',t:'data',l:'zapytania'},
+  {s:'sUser',t:'data',l:'zapytanie'},
+  {s:'data',t:'db',l:'SQL',x:'Npgsql'}
+ ]},
+
+{id:'code-data',lvl:4,tab:'Model danych',title:'Kod: model danych',dir:'DOWN',up:['context','containers','web'],
+ cap:'Trzy encje domenowe w jednym DbContext z encjami OpenIddict; usunięcie użytkownika lub fiszki usuwa kaskadowo to, co od nich zależy.',
+ pts:['Usunięcie użytkownika kasuje kaskadowo jego fiszki i postęp nauki; usunięcie fiszki kasuje jej postęp.','E-mail ma typ citext z unikalnym indeksem, więc porównania ignorują wielkość liter.','ArchivedAt różne od null oznacza fiszkę nauczoną.','Tabela learning_progress (stan powtórek: EaseFactor, Interval, Repetitions) jest w schemacie, ale aplikacja jej jeszcze nie zapisuje; wypełnia ją tylko TestDataSeeder.','Konfiguracje encji są w Fiszki.Database.Configurations; pilnuje tego test konwencji.'],
+ nodes:[
+  {id:'ctx',k:'class',st:'DbContext',n:'FiszkiDbContext',f:['+ Users: DbSet<User>','+ Flashcards: DbSet<Flashcard>','+ LearningProgress: DbSet<LearningProgress>','+ ClientIdMaxLength: int  «const»'],m:['# OnModelCreating(modelBuilder)'],d:'Kontekst EF Core wspólny dla obu hostów. Włącza rozszerzenia PostgreSQL citext i pgcrypto, stosuje konfiguracje z assembly i dodaje encje OpenIddict (UseOpenIddict). ClientId aplikacji OAuth jest wydłużony, bo bywa adresem URL dokumentu metadanych.',src:['Fiszki.Database/FiszkiDbContext.cs']},
+  {id:'factory',k:'class',st:'IDesignTimeDbContextFactory',n:'FiszkiDbContextFactory',m:['+ CreateDbContext(args): FiszkiDbContext'],d:'Tworzy kontekst dla narzędzi dotnet ef (migracje).',src:['Fiszki.Database/DesignTime/FiszkiDbContextFactory.cs']},
+  {id:'cfg',k:'class',st:'IEntityTypeConfiguration<T>',n:'Konfiguracje encji',f:['UserConfiguration → users','FlashcardConfiguration → flashcards','LearningProgressConfiguration → learning_progress'],d:'Mapowanie tabel, indeksów i relacji. users: e-mail citext z unikalnym indeksem. flashcards: indeks po UserId, kaskada od użytkownika. learning_progress: unikalny FlashcardId, indeks (UserId, NextReviewDate), kaskady od fiszki i użytkownika.',src:['Fiszki.Database/Configurations/']},
+  {id:'oidcEnt',k:'class',st:'OpenIddict.EntityFrameworkCore',ext:true,n:'Encje OpenIddict',f:['OpenIddictEntityFrameworkCoreApplication','OpenIddictEntityFrameworkCoreAuthorization','OpenIddictEntityFrameworkCoreScope','OpenIddictEntityFrameworkCoreToken'],d:'Klienci OAuth, zgody (autoryzacje), zakresy i tokeny serwera autoryzacji. Zgody i tokeny odwołują się do użytkownika przez subject (id jako tekst), bez klucza obcego.'},
+  {id:'User',k:'class',st:'entity',n:'User',f:['+ Id: Guid','+ Email: string  «citext, unikalny»','+ PasswordHash: string','+ Role: UserRole','+ IsActive: bool','+ TotalCardsGenerated: int','+ TotalCardsAccepted: int','+ CreatedAt: DateTime','+ UpdatedAt: DateTime','+ Flashcards: ICollection<Flashcard>','+ LearningProgressEntries: ICollection<LearningProgress>'],d:'Tabela users. Hasło jako hasz BCrypt. IsActive sprawdzają logowanie, OAuth i serwer MCP; Role sprawdza tylko narzędzie MCP fiszek.',src:['Fiszki.Database/Entities/User.cs']},
+  {id:'Flashcard',k:'class',st:'entity',n:'Flashcard',f:['+ Id: Guid','+ UserId: Guid','+ FrontContent: string','+ BackContent: string','+ CreationSource: CreationSource','+ AiModel: string?','+ OriginalTextHash: string?','+ Tags: List<string>','+ CreatedAt: DateTime','+ UpdatedAt: DateTime','+ ArchivedAt: DateTime?','+ User: User?','+ LearningProgress: LearningProgress?'],d:'Tabela flashcards. ArchivedAt ustawiane przy „I learned it”, czyszczone przy przywróceniu. UpdatedAt służy też do wykrywania konfliktu przy edycji.',src:['Fiszki.Database/Entities/Flashcard.cs']},
+  {id:'LearningProgress',k:'class',st:'entity',n:'LearningProgress',f:['+ Id: Guid','+ FlashcardId: Guid  «unikalny»','+ UserId: Guid','+ EaseFactor: double = 2.5','+ Interval: int','+ Repetitions: int','+ NextReviewDate: DateTime','+ LastReviewDate: DateTime?','+ CreatedAt: DateTime','+ UpdatedAt: DateTime','+ Flashcard: Flashcard?','+ User: User?'],d:'Tabela learning_progress: stan powtórek w odstępach (ease factor, interwał, liczba powtórzeń). Relacja jeden do jednego z fiszką. To nie jest procent postępu nauki z ekranu; ten liczy LearningProgressCalculator z liczby nauczonych fiszek.',src:['Fiszki.Database/Entities/LearningProgress.cs']},
+  {id:'UserRole',k:'class',st:'enum',n:'UserRole',f:['Basic = 0','Admin = 1'],src:['Fiszki.Database/Entities/User.cs']},
+  {id:'CreationSource',k:'class',st:'enum',n:'CreationSource',f:['Ai = 0','Manual = 1'],src:['Fiszki.Database/Entities/Flashcard.cs']}
+ ],
+ edges:[
+  {s:'factory',t:'ctx',k:'dep',l:'tworzy'},
+  {s:'ctx',t:'cfg',k:'dep',l:'ApplyConfigurationsFromAssembly'},
+  {s:'ctx',t:'oidcEnt',k:'dep',l:'UseOpenIddict()'},
+  {s:'ctx',t:'User',k:'assoc',l:'DbSet'},
+  {s:'ctx',t:'Flashcard',k:'assoc',l:'DbSet'},
+  {s:'ctx',t:'LearningProgress',k:'assoc',l:'DbSet'},
+  {s:'User',t:'Flashcard',k:'comp',l:'1 → *  kaskada'},
+  {s:'Flashcard',t:'LearningProgress',k:'comp',l:'1 → 0..1  kaskada'},
+  {s:'User',t:'LearningProgress',k:'assoc',l:'1 → *  kaskada'},
+  {s:'User',t:'UserRole',k:'assoc'},
+  {s:'Flashcard',t:'CreationSource',k:'assoc'}
+ ]},
+
+{id:'code-flashcards',lvl:4,tab:'Fiszki i ranking',title:'Kod: fiszki i ranking',dir:'DOWN',up:['context','containers','web'],
+ cap:'Strony zależą od interfejsów; implementacje walidują polecenia, filtrują po właścicielu i zwracają rekordy DTO, nigdy encje.',
+ pts:['Każda metoda IFlashcardService przyjmuje userId: obce id kończą się DomainNotFoundException, jakby fiszki nie było.','Edycja z ExpectedUpdatedAtUtc wykrywa równoległą zmianę i rzuca ConflictException.','Punkty rankingu: 1 za każdą fiszkę i 3 za każdą nauczoną; e-maile maskuje EmailMasker.','Ten sam LearningProgressCalculator liczy procent na stronie fiszek i w rankingu.','Kontrakty usług (interfejsy, DTO, polecenia, wyjątki) nie ujawniają typów bazy; pilnuje tego test architektury.'],
+ nodes:[
+  {id:'pFlash',k:'class',st:'Razor component',n:'Flashcards',f:['FlashcardService: IFlashcardService  [Inject]','AuthStateProvider  [Inject]'],d:'Strona /flashcards. Czyta id użytkownika z claimu NameIdentifier i przekazuje je do usługi.',src:['Components/Pages/Flashcards.razor']},
+  {id:'pBoard',k:'class',st:'Razor component',n:'Leaderboard',f:['LeaderboardService: ILeaderboardService  [Inject]','AuthStateProvider  [Inject]'],d:'Strona /leaderboard.',src:['Components/Pages/Leaderboard.razor']},
+  {id:'IFlashcardService',k:'class',st:'interface',n:'IFlashcardService',m:['+ CreateAsync(userId, cmd): Task<FlashcardDto>','+ GetAsync(userId, id): Task<FlashcardDto?>','+ ListAsync(userId, skip, take, state): Task<IReadOnlyCollection<FlashcardDto>>','+ GetSummaryAsync(userId): Task<FlashcardSummaryDto>','+ ArchiveAsync(userId, id): Task','+ RestoreAsync(userId, id): Task','+ UpdateAsync(userId, cmd): Task<FlashcardDto>','+ DeleteAsync(userId, id): Task'],d:'Kontrakt operacji na fiszkach jednego właściciela.',src:['Fiszki.Services/Interfaces/IFlashcardService.cs']},
+  {id:'FlashcardService',k:'class',n:'FlashcardService',f:['- _db: FiszkiDbContext','- _createValidator: IValidator<CreateFlashcardCommand>','- _updateValidator: IValidator<UpdateFlashcardCommand>'],d:'Implementacja o zasięgu scoped. Przycina treść, usuwa puste i powtórzone tagi (bez względu na wielkość liter), zapisuje CreationSource = Manual.',src:['Fiszki.Services/Services/FlashcardService.cs']},
+  {id:'CreateFlashcardCommand',k:'class',st:'record',n:'CreateFlashcardCommand',f:['+ FrontContent: string','+ BackContent: string','+ Tags: IReadOnlyCollection<string>?'],src:['Fiszki.Services/Commands/CreateFlashcardCommand.cs']},
+  {id:'UpdateFlashcardCommand',k:'class',st:'record',n:'UpdateFlashcardCommand',f:['+ FlashcardId: Guid','+ FrontContent: string','+ BackContent: string','+ Tags: IReadOnlyCollection<string>?','+ ExpectedUpdatedAtUtc: DateTime?'],src:['Fiszki.Services/Commands/UpdateFlashcardCommand.cs']},
+  {id:'fv',k:'class',st:'AbstractValidator<T>',n:'Create/UpdateFlashcardCommandValidator',f:[],d:'Reguły FluentValidation: wymagane pola, limity długości i tagów. Szczegóły w stronie wiki o limitach treści.',src:['Fiszki.Services/Validation/CreateFlashcardCommandValidator.cs','Fiszki.Services/Validation/UpdateFlashcardCommandValidator.cs']},
+  {id:'FlashcardDto',k:'class',st:'record',n:'FlashcardDto',f:['+ Id: Guid','+ FrontContent: string','+ BackContent: string','+ CreationSource: string','+ AiModel: string?','+ Tags: IReadOnlyCollection<string>','+ CreatedAt: DateTime','+ UpdatedAt: DateTime','+ ArchivedAt: DateTime?'],src:['Fiszki.Services/Models/FlashcardDto.cs']},
+  {id:'FlashcardSummaryDto',k:'class',st:'record',n:'FlashcardSummaryDto',f:['+ Total: int','+ Ai: int','+ Manual: int','+ Archived: int','+ LearningProgress: int  «procent»'],d:'Liczniki strony fiszek; liczą także fiszki nauczone.',src:['Fiszki.Services/Models/FlashcardSummaryDto.cs']},
+  {id:'FlashcardListState',k:'class',st:'enum',n:'FlashcardListState',f:['Active = 0','Archived = 1'],src:['Fiszki.Services/Models/FlashcardSummaryDto.cs']},
+  {id:'calc',k:'class',st:'static',n:'LearningProgressCalculator',m:['+ Percent(archived, total): int'],d:'Procent nauczonych fiszek, wspólny dla strony fiszek i rankingu.',src:['Fiszki.Services/Services/LearningProgressCalculator.cs']},
+  {id:'exNF',k:'class',st:'exception',n:'DomainNotFoundException',d:'Fiszka nie istnieje albo należy do kogoś innego.',src:['Fiszki.Services/Exceptions/DomainNotFoundException.cs']},
+  {id:'exC',k:'class',st:'exception',n:'ConflictException',d:'Fiszkę zmieniono w międzyczasie (UpdatedAt różne od oczekiwanego).',src:['Fiszki.Services/Exceptions/ConflictException.cs']},
+  {id:'ILeaderboardService',k:'class',st:'interface',n:'ILeaderboardService',m:['+ GetAsync(currentUserId, page = 1): Task<LeaderboardPageDto>'],src:['Fiszki.Services/Interfaces/ILeaderboardService.cs']},
+  {id:'LeaderboardService',k:'class',n:'LeaderboardService',f:['+ PageSize: int = 30  «const»','+ ArchivedBonus: int = 3  «const»','- _db: FiszkiDbContext'],m:['- Latest(a, b): DateTime?  «static»'],d:'Agreguje punkty w bazie, sortuje po punktach i dacie ostatniej aktywności, maskuje e-maile, przesuwa numer strony spoza zakresu do najbliższej poprawnej i buduje baner zalogowanego.',src:['Fiszki.Services/Services/LeaderboardService.cs']},
+  {id:'LeaderboardPageDto',k:'class',st:'record',n:'LeaderboardPageDto',f:['+ Rows: IReadOnlyList<LeaderboardRowDto>','+ Page: int','+ PageSize: int','+ TotalUsers: int','+ TotalPages: int','+ Banner: LeaderboardBannerDto'],src:['Fiszki.Services/Models/LeaderboardDtos.cs']},
+  {id:'LeaderboardRowDto',k:'class',st:'record',n:'LeaderboardRowDto',f:['+ Position: int','+ MaskedEmail: string','+ Points: int','+ IsCurrentUser: bool','+ Flashcards: int','+ Archived: int','+ LearningProgress: int'],src:['Fiszki.Services/Models/LeaderboardDtos.cs']},
+  {id:'LeaderboardBannerDto',k:'class',st:'record',n:'LeaderboardBannerDto',f:['+ Position: int','+ Points: int','+ IsLeader: bool','+ RivalMaskedEmail: string?','+ PointsGap: int?','+ SamePointsCount: int','+ Flashcards: int','+ Archived: int','+ LearningProgress: int'],src:['Fiszki.Services/Models/LeaderboardDtos.cs']},
+  {id:'mask',k:'class',st:'static, internal',n:'EmailMasker',m:['+ Mask(email): string'],d:'Zostawia kilka pierwszych znaków nazwy i domenę, resztę zastępuje gwiazdkami.',src:['Fiszki.Services/Services/EmailMasker.cs']},
+  {id:'ctx',k:'class',st:'DbContext',ext:true,n:'FiszkiDbContext',d:'Szczegóły w widoku Kod: model danych.',down:'code-data'}
+ ],
+ edges:[
+  {s:'pFlash',t:'IFlashcardService',k:'dep',l:'wstrzykuje'},
+  {s:'pBoard',t:'ILeaderboardService',k:'dep',l:'wstrzykuje'},
+  {s:'FlashcardService',t:'IFlashcardService',k:'impl'},
+  {s:'LeaderboardService',t:'ILeaderboardService',k:'impl'},
+  {s:'IFlashcardService',t:'CreateFlashcardCommand',k:'dep',l:'przyjmuje'},
+  {s:'IFlashcardService',t:'UpdateFlashcardCommand',k:'dep',l:'przyjmuje'},
+  {s:'IFlashcardService',t:'FlashcardDto',k:'dep',l:'zwraca'},
+  {s:'IFlashcardService',t:'FlashcardSummaryDto',k:'dep',l:'zwraca'},
+  {s:'IFlashcardService',t:'FlashcardListState',k:'dep',l:'filtr listy'},
+  {s:'FlashcardService',t:'fv',k:'dep',l:'waliduje'},
+  {s:'fv',t:'CreateFlashcardCommand',k:'dep'},
+  {s:'fv',t:'UpdateFlashcardCommand',k:'dep'},
+  {s:'FlashcardService',t:'calc',k:'dep',l:'procent'},
+  {s:'FlashcardService',t:'exNF',k:'dep',l:'rzuca'},
+  {s:'FlashcardService',t:'exC',k:'dep',l:'rzuca'},
+  {s:'FlashcardService',t:'ctx',k:'assoc'},
+  {s:'ILeaderboardService',t:'LeaderboardPageDto',k:'dep',l:'zwraca'},
+  {s:'LeaderboardPageDto',t:'LeaderboardRowDto',k:'comp',l:'1 → *'},
+  {s:'LeaderboardPageDto',t:'LeaderboardBannerDto',k:'comp',l:'1 → 1'},
+  {s:'LeaderboardService',t:'mask',k:'dep',l:'maskuje e-maile'},
+  {s:'LeaderboardService',t:'calc',k:'dep',l:'procent'},
+  {s:'LeaderboardService',t:'ctx',k:'assoc'}
+ ]},
+
+{id:'code-generation',lvl:4,tab:'Generowanie AI',title:'Kod: generowanie AI',dir:'DOWN',up:['context','containers','web'],
+ cap:'Strona startuje zadanie i odpytuje jego status; usługa trzyma zadania w słowniku w pamięci i woła OpenRouter z odpowiedzią wymuszoną schematem JSON.',
+ pts:['Stany zadania: Queued, Generating, Completed albo Failed; Idle używa tylko strona przed startem.','GeneratePage odpytuje GetStatusAsync co 1,5 s, aż zadanie się zakończy.','Błąd wywołania AI kończy się kartami zastępczymi (GenerateMockProposals), a nie stanem Failed.','Odpowiedź modelu musi pasować do schematu FlashcardGenerationResponse: lista par przód, tył, przykład.','Zapis zaakceptowanych propozycji mapuje je przez FlashcardMapper na encje z CreationSource = Ai.'],
+ nodes:[
+  {id:'page',k:'class',st:'Razor component',n:'GeneratePage',f:['- GenerationService: IGenerationService  [Inject]','- _state: GenerateFlashcardsViewState','- _pollCts: CancellationTokenSource?'],m:['- HandleGenerateSubmit(): Task','- PollGenerationStatus(jobId, ct): Task','- HandleSaveSelected(): Task','- HandleCancelGeneration()','+ Dispose()'],d:'Code-behind strony /generate. Startuje zadanie, odpytuje status w pętli i przepisuje propozycje do stanu widoku.',src:['Components/Pages/GeneratePage.razor.cs']},
+  {id:'vs',k:'class',n:'GenerateFlashcardsViewState',f:['+ Source: SourceInputModel','+ Status: GenerationStatusEnum','+ ErrorMessage: string?','+ Proposals: List<FlashcardProposalViewModel>','+ ActiveProposalId: Guid?','+ IsSaving: bool','+ HasUnsavedEdits: bool'],d:'Stan strony generowania.',src:['Components/Pages/Generate/GenerateFlashcardsViewState.cs']},
+  {id:'IGenerationService',k:'class',st:'interface',n:'IGenerationService',m:['+ StartAsync(cmd): Task<GenerationJobDto>','+ GetStatusAsync(jobId): Task<GenerationStatusDto>','+ CancelAsync(jobId): Task','+ SaveProposalsAsync(userId, cmd): Task<IReadOnlyList<Guid>>'],src:['Fiszki.Services/Interfaces/IGenerationService.cs']},
+  {id:'GenerationService',k:'class',n:'GenerationService',f:['- _jobs: ConcurrentDictionary<Guid, GenerationJob>','- _openRouterService: IOpenRouterChatService','- _dbContext: FiszkiDbContext','- _startValidator: IValidator<StartGenerationCommand>','- _saveValidator: IValidator<SaveProposalsCommand>'],m:['- GenerateFlashcardsWithOpenRouter(cmd, ct): Task<IReadOnlyList<FlashcardProposalDto>>','- GenerateMockProposals(cmd): IReadOnlyList<FlashcardProposalDto>  «static»'],d:'Scoped, więc w Blazor Server żyje tyle co połączenie użytkownika; zadania nigdy nie są usuwane ze słownika. Nieznane id zadania rzuca GenerationException.',src:['Fiszki.Services/Services/GenerationService.cs']},
+  {id:'job',k:'class',st:'private class',n:'GenerationJob',f:['+ Id: Guid','+ QueuedAt: DateTime','+ Status: GenerationStatusEnum','+ Command: StartGenerationCommand','+ Proposals: IReadOnlyList<FlashcardProposalDto>?','+ Error: string?'],src:['Fiszki.Services/Services/GenerationService.cs']},
+  {id:'state',k:'class',st:'enum',n:'GenerationStatusEnum',f:['Idle','Queued','Generating','Completed','Failed','Canceled'],src:['Fiszki.Services/Models/Generation/GenerationStatusEnum.cs']},
+  {id:'StartGenerationCommand',k:'class',st:'record',n:'StartGenerationCommand',f:['+ SourceText: string','+ Language: string','+ MaxCards: int'],src:['Fiszki.Services/Commands/StartGenerationCommand.cs']},
+  {id:'SaveProposalsCommand',k:'class',st:'record',n:'SaveProposalsCommand',f:['+ Proposals: IReadOnlyList<FlashcardProposalDto>'],src:['Fiszki.Services/Commands/SaveProposalsCommand.cs']},
+  {id:'GenerationJobDto',k:'class',st:'record',n:'GenerationJobDto',f:['+ JobId: Guid','+ QueuedAt: DateTime','+ Status: GenerationStatusEnum'],src:['Fiszki.Services/Models/Generation/GenerationJobDto.cs']},
+  {id:'GenerationStatusDto',k:'class',st:'record',n:'GenerationStatusDto',f:['+ JobId: Guid','+ Status: GenerationStatusEnum','+ ProposalsGenerated: int','+ Proposals: IReadOnlyCollection<FlashcardProposalDto>?','+ Error: string?'],src:['Fiszki.Services/Models/Generation/GenerationStatusDto.cs']},
+  {id:'FlashcardProposalDto',k:'class',st:'record',n:'FlashcardProposalDto',f:['+ Id: Guid','+ Front: string','+ Back: string','+ Example: string?','+ Notes: string?','+ IsAccepted: bool','+ IsRejected: bool'],src:['Fiszki.Services/Models/Generation/FlashcardProposalDto.cs']},
+  {id:'resp',k:'class',n:'FlashcardGenerationResponse',f:['+ Flashcards: IReadOnlyList<GeneratedFlashcard>'],d:'Kształt odpowiedzi modelu; z niego powstaje schemat JSON wysyłany do OpenRouter.',src:['Fiszki.Services/Services/GenerationService.cs']},
+  {id:'gen',k:'class',n:'GeneratedFlashcard',f:['+ Front: string','+ Back: string','+ Example: string'],src:['Fiszki.Services/Services/GenerationService.cs']},
+  {id:'mapper',k:'class',st:'static',n:'FlashcardMapper',m:['+ ToEntity(dto, userId): Flashcard','+ ToProposalDto(entity): FlashcardProposalDto'],src:['Fiszki.Services/Mapping/FlashcardMapper.cs']},
+  {id:'IOpenRouterChatService',k:'class',st:'interface',n:'IOpenRouterChatService',m:['+ CreateSession(model): ChatSession','+ SetSystemMessage(session, content)','+ AddUserMessage(session, content, metadata?)','+ AddAssistantMessage(session, content, metadata?)','+ CreateOptions(build): ChatCompletionOptions','+ CompleteAsync(session, options?): Task<ChatCompletionResult>','+ CompleteStructuredAsync<T>(session, schema, options?): Task<StructuredResult<T>>'],src:['Fiszki.Services/Interfaces/OpenRouter/IOpenRouterChatService.cs']},
+  {id:'OpenRouterChatService',k:'class',n:'OpenRouterChatService',f:['- _httpClient: HttpClient','- _options: OpenRouterOptions','- _logger: ILogger','- _jsonOptions: JsonSerializerOptions'],m:['- SendRequestAsync(payload, ct): Task<HttpResponseMessage>','- HandleErrorResponseAsync(response, correlationId): Task','- MapToCompletionResult(response, duration): ChatCompletionResult  «static»'],d:'Typowany HttpClient z adresem bazowym i limitem czasu z OpenRouterOptions. Każde żądanie ma identyfikator korelacji w logach.',src:['Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs']},
+  {id:'opts',k:'class',st:'options',n:'OpenRouterOptions',f:['+ ApiKey: string','+ BaseUri: Uri?','+ Referer: string?','+ Title: string?','+ RequestTimeout: TimeSpan','+ EnableStructuredValidation: bool'],d:'Sekcja konfiguracji OpenRouter; klucz API pochodzi z sekretów lub zmiennych środowiskowych.',src:['Fiszki.Services/Models/OpenRouter/OpenRouterOptions.cs']},
+  {id:'session',k:'class',n:'ChatSession',d:'Model, wiadomość systemowa i historia wiadomości jednej rozmowy.',src:['Fiszki.Services/Models/OpenRouter/ChatModels.cs']},
+  {id:'sres',k:'class',n:'StructuredResult<T>',d:'Zdeserializowana odpowiedź w zadanym schemacie.',src:['Fiszki.Services/Models/OpenRouter/ChatModels.cs']},
+  {id:'orex',k:'class',st:'abstract',abs:true,n:'OpenRouterException',src:['Fiszki.Services/Exceptions/OpenRouter/OpenRouterExceptions.cs'],d:'Baza wyjątków klienta OpenRouter.'},
+  {id:'orsub',k:'class',st:'8 klas',n:'OpenRouter…Exception',f:['Auth, InsufficientCredits, Forbidden','RateLimit, ModelNotFound','SchemaValidation, Transient, Fatal'],d:'Wyjątki odpowiadające kodom błędów HTTP i błędom walidacji schematu.',src:['Fiszki.Services/Exceptions/OpenRouter/OpenRouterExceptions.cs']}
+ ],
+ edges:[
+  {s:'page',t:'IGenerationService',k:'dep',l:'start, status co 1,5 s, zapis'},
+  {s:'page',t:'vs',k:'comp'},
+  {s:'GenerationService',t:'IGenerationService',k:'impl'},
+  {s:'IGenerationService',t:'StartGenerationCommand',k:'dep',l:'przyjmuje'},
+  {s:'IGenerationService',t:'SaveProposalsCommand',k:'dep',l:'przyjmuje'},
+  {s:'IGenerationService',t:'GenerationJobDto',k:'dep',l:'zwraca'},
+  {s:'IGenerationService',t:'GenerationStatusDto',k:'dep',l:'zwraca'},
+  {s:'GenerationService',t:'job',k:'comp',l:'1 → *  w pamięci'},
+  {s:'job',t:'state',k:'assoc'},
+  {s:'GenerationStatusDto',t:'FlashcardProposalDto',k:'assoc',l:'0..*'},
+  {s:'SaveProposalsCommand',t:'FlashcardProposalDto',k:'assoc',l:'1..*'},
+  {s:'GenerationService',t:'IOpenRouterChatService',k:'dep',l:'CompleteStructuredAsync'},
+  {s:'GenerationService',t:'resp',k:'dep',l:'schemat odpowiedzi'},
+  {s:'resp',t:'gen',k:'comp',l:'1 → *'},
+  {s:'GenerationService',t:'mapper',k:'dep',l:'zapis propozycji'},
+  {s:'OpenRouterChatService',t:'IOpenRouterChatService',k:'impl'},
+  {s:'OpenRouterChatService',t:'opts',k:'assoc'},
+  {s:'IOpenRouterChatService',t:'session',k:'dep'},
+  {s:'IOpenRouterChatService',t:'sres',k:'dep'},
+  {s:'OpenRouterChatService',t:'orex',k:'dep',l:'rzuca'},
+  {s:'orsub',t:'orex',k:'inh'}
+ ]},
+
+{id:'code-users',lvl:4,tab:'Użytkownicy i sesja',title:'Kod: użytkownicy i sesja',dir:'DOWN',up:['context','containers','web'],
+ cap:'Logowanie przechodzi przez UserService z limiterem nieudanych prób; wynik zapisuje w stanie połączenia CustomAuthStateProvider, który jest jednocześnie IUserSession.',
+ pts:['Hasła są haszowane BCrypt; logowanie najpierw pyta LoginAttemptLimiter, potem sprawdza hasło i aktywność konta.','Zablokowany e-mail dostaje TooManyAttemptsException nawet przy poprawnym haśle; nieznany e-mail jest liczony tak samo jak znany.','CustomAuthStateProvider to jedna instancja na circuit, widziana jako AuthenticationStateProvider i jako IUserSession.','Rola trafia do claimów, ale strony jej nie sprawdzają.'],
+ nodes:[
+  {id:'login',k:'class',st:'Razor component',n:'Login',f:['UserService: IUserService  [Inject]','UserSession: IUserSession  [Inject]'],d:'Strona /login. Po udanym LoginAsync woła MarkUserAsAuthenticated i przechodzi dalej. Register i Logout działają analogicznie.',src:['Components/Pages/Login.razor']},
+  {id:'IUserService',k:'class',st:'interface',n:'IUserService',m:['+ RegisterAsync(cmd): Task<UserDto>','+ LoginAsync(cmd): Task<UserDto>','+ GetByIdAsync(userId): Task<UserDto>','+ IsActiveAsync(userId): Task<bool>'],d:'Używają go strony konta, strona logowania OAuth, endpointy OAuth i serwer MCP.',src:['Fiszki.Services/Interfaces/IUserService.cs']},
+  {id:'UserService',k:'class',n:'UserService',f:['- _db: FiszkiDbContext','- _registerValidator: IValidator<RegisterUserCommand>','- _loginValidator: IValidator<LoginCommand>','- _loginAttemptLimiter: ILoginAttemptLimiter'],d:'Rejestracja: walidacja, sprawdzenie duplikatu (ConflictException), hasz BCrypt. Logowanie: walidacja, limiter, weryfikacja hasła i aktywności (UnauthorizedDomainException).',src:['Fiszki.Services/Services/UserService.cs']},
+  {id:'ILoginAttemptLimiter',k:'class',st:'interface',n:'ILoginAttemptLimiter',m:['+ IsBlocked(email): bool','+ RecordFailure(email)','+ Reset(email)'],src:['Fiszki.Services/Interfaces/ILoginAttemptLimiter.cs']},
+  {id:'LoginAttemptLimiter',k:'class',st:'sealed, singleton',n:'LoginAttemptLimiter',f:['+ MaxFailures: int  «const»','+ Window: TimeSpan  «static»','+ BlockDuration: TimeSpan  «static»','- _time: TimeProvider','- _entries: ConcurrentDictionary<string, Entry>'],m:['- Key(email): string  «static»','- DropOldFailures(entry, now)  «static»','- Prune(now)'],d:'Liczniki w pamięci jednej instancji aplikacji, klucz to e-mail po przycięciu i zamianie na małe litery. Czas z TimeProvider, więc testy mogą go przesuwać.',src:['Fiszki.Services/Services/LoginAttemptLimiter.cs']},
+  {id:'RegisterUserCommand',k:'class',st:'record',n:'RegisterUserCommand',f:['+ Email: string','+ Password: string'],src:['Fiszki.Services/Commands/RegisterUserCommand.cs']},
+  {id:'LoginCommand',k:'class',st:'record',n:'LoginCommand',f:['+ Email: string','+ Password: string'],src:['Fiszki.Services/Commands/LoginCommand.cs']},
+  {id:'uv',k:'class',st:'AbstractValidator<T>',n:'Register/LoginCommandValidator',d:'Reguły e-maila i hasła przy rejestracji i logowaniu.',src:['Fiszki.Services/Validation/RegisterUserCommandValidator.cs','Fiszki.Services/Validation/LoginCommandValidator.cs']},
+  {id:'UserDto',k:'class',st:'record',n:'UserDto',f:['+ Id: Guid','+ Email: string','+ Role: string','+ IsActive: bool','+ CreatedAt: DateTime','+ UpdatedAt: DateTime','+ TotalCardsGenerated: int','+ TotalCardsAccepted: int'],src:['Fiszki.Services/Models/UserDto.cs']},
+  {id:'exT',k:'class',st:'exception',n:'TooManyAttemptsException',src:['Fiszki.Services/Exceptions/TooManyAttemptsException.cs']},
+  {id:'exU',k:'class',st:'exception',n:'UnauthorizedDomainException',src:['Fiszki.Services/Exceptions/UnauthorizedDomainException.cs']},
+  {id:'exC',k:'class',st:'exception',n:'ConflictException',d:'Przy rejestracji: e-mail jest już zajęty.',src:['Fiszki.Services/Exceptions/ConflictException.cs']},
+  {id:'IUserSession',k:'class',st:'interface',n:'IUserSession',m:['+ MarkUserAsAuthenticated(user: UserDto)','+ MarkUserAsLoggedOut()'],src:['Authentication/IUserSession.cs']},
+  {id:'casp',k:'class',n:'CustomAuthStateProvider',f:['- _currentUser: ClaimsPrincipal'],m:['+ GetAuthenticationStateAsync(): Task<AuthenticationState>','+ MarkUserAsAuthenticated(user: UserDto)','+ MarkUserAsLoggedOut()'],d:'Buduje ClaimsIdentity z NameIdentifier, Name i Role i powiadamia Blazora o zmianie stanu.',src:['Authentication/CustomAuthStateProvider.cs']},
+  {id:'asp',k:'class',st:'abstract, ASP.NET Core',abs:true,ext:true,n:'AuthenticationStateProvider',m:['+ GetAuthenticationStateAsync()  «abstract»','# NotifyAuthenticationStateChanged(task)']}
+ ],
+ edges:[
+  {s:'login',t:'IUserService',k:'dep',l:'LoginAsync'},
+  {s:'login',t:'IUserSession',k:'dep',l:'MarkUserAsAuthenticated'},
+  {s:'UserService',t:'IUserService',k:'impl'},
+  {s:'IUserService',t:'RegisterUserCommand',k:'dep',l:'przyjmuje'},
+  {s:'IUserService',t:'LoginCommand',k:'dep',l:'przyjmuje'},
+  {s:'IUserService',t:'UserDto',k:'dep',l:'zwraca'},
+  {s:'UserService',t:'ILoginAttemptLimiter',k:'dep',l:'IsBlocked, RecordFailure, Reset'},
+  {s:'LoginAttemptLimiter',t:'ILoginAttemptLimiter',k:'impl'},
+  {s:'UserService',t:'uv',k:'dep',l:'waliduje'},
+  {s:'UserService',t:'exT',k:'dep',l:'rzuca'},
+  {s:'UserService',t:'exU',k:'dep',l:'rzuca'},
+  {s:'UserService',t:'exC',k:'dep',l:'rzuca'},
+  {s:'casp',t:'asp',k:'inh'},
+  {s:'casp',t:'IUserSession',k:'impl'},
+  {s:'IUserSession',t:'UserDto',k:'dep'}
+ ]},
+
+{id:'code-mcp',lvl:4,tab:'Serwer MCP',title:'Kod: serwer MCP',dir:'DOWN',up:['context','containers','mcp'],
+ cap:'Middleware zakresów zna nazwy narzędzi z FiszkiTools; narzędzia przyjmują usługi jako parametry metod i zamieniają ich DTO na rekordy wyniku ze schematem.',
+ pts:['ScopeCheckMiddleware mapuje stałe nazwy narzędzi na zakresy z McpScopes.','Narzędzia dostają ILeaderboardService i IUserFlashcardsService jako parametry metod, a id wywołującego z CallerId().','Rekordy wyniku są osobne od DTO usług: inne nazwy pól (Question, Answer, IsCaller) i pole Returned.','FiszkiResources wiąże każde narzędzie z jego widokiem przez atrybut McpAppUi.'],
+ nodes:[
+  {id:'auth',k:'class',st:'static',n:'McpAuthenticationSetup',m:['+ AddFiszkiMcpAuthentication(builder, allowHttpMetadata)','+ CallerId(principal): Guid  «extension»','- Validate(options, requireHttps)  «static»','- RequireActiveUserAsync(context): Task  «static»'],d:'Rejestruje JWT Bearer i handler MCP z metadanymi zasobu chronionego. Brak lub zły adres wystawcy albo zasobu zatrzymuje serwer przy starcie; poza lokalnym developmentem i testami odrzuca HTTP.',src:['Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs']},
+  {id:'opts',k:'class',st:'options',n:'McpServerOptions',f:['+ Issuer: string','+ ResourceUrl: string'],d:'OAuth:Issuer (z ukośnikiem na końcu, jak iss) i Mcp:ResourceUrl (adres /mcp, jak aud).',src:['Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs']},
+  {id:'scopes',k:'class',st:'static',n:'McpScopes',f:['+ LeaderboardRead = "leaderboard:read"','+ FlashcardsRead = "flashcards:read"'],src:['Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs']},
+  {id:'mw',k:'class',st:'sealed',n:'ScopeCheckMiddleware',f:['- RequiredScopes: IReadOnlyDictionary<string, string>  «static»','- _next: RequestDelegate','- _options: McpServerOptions'],m:['+ InvokeAsync(context): Task','- HasScope(context, scope): bool  «static»','- ReadCalledToolAsync(request): Task<string?>  «static»','- ResourceMetadataUrl(): string'],d:'Czyta ciało żądania JSON-RPC, a dla tools/call bez wymaganego zakresu odpowiada 403 z nagłówkiem WWW-Authenticate (insufficient_scope, scope, resource_metadata).',src:['Fiszki.McpServer/Authentication/ScopeCheckMiddleware.cs']},
+  {id:'tools',k:'class',st:'McpServerToolType',n:'FiszkiTools',f:['+ GetLeaderboardName = "get_leaderboard"','+ GetUserFlashcardsName = "get_user_flashcards"','- _httpContext: IHttpContextAccessor','- _logger: ILogger'],m:['+ GetLeaderboard(leaderboard, page = 1): Task<CallToolResult>','+ GetUserFlashcards(flashcards, email?): Task<CallToolResult>','+ LeaderboardText(r): string  «static»','+ FlashcardsText(r): string  «static»'],d:'Dwa narzędzia z atrybutami McpServerTool (ReadOnly, Idempotent, bez Destructive) i McpAppUi. Każde łapie nieoczekiwane błędy i zwraca ogólny komunikat.',src:['Fiszki.McpServer/Tools/FiszkiTools.cs']},
+  {id:'tr',k:'class',st:'static',n:'ToolResults',f:['+ GenericError: string  «const»','- StructuredOptions: JsonSerializerOptions'],m:['+ Success<T>(text, structured): CallToolResult','+ Error(message): CallToolResult'],d:'StructuredOptions zachowuje wartości null, bo schemat wyjścia wymaga każdej właściwości.',src:['Fiszki.McpServer/Tools/ToolResults.cs']},
+  {id:'ltr',k:'class',st:'record',n:'LeaderboardToolResult',f:['+ Page: int','+ TotalPages: int','+ TotalUsers: int','+ PageSize: int','+ Caller: LeaderboardCaller','+ Rows: IReadOnlyList<LeaderboardEntry>'],src:['Fiszki.McpServer/Tools/ToolResults.cs']},
+  {id:'lc',k:'class',st:'record',n:'LeaderboardCaller',f:['+ Position: int','+ Points: int','+ Flashcards: int','+ Archived: int','+ LearningProgress: int','+ IsLeader: bool','+ RivalMaskedEmail: string?','+ PointsGap: int?','+ SamePointsCount: int'],src:['Fiszki.McpServer/Tools/ToolResults.cs']},
+  {id:'le',k:'class',st:'record',n:'LeaderboardEntry',f:['+ Position: int','+ MaskedEmail: string','+ Points: int','+ Flashcards: int','+ Archived: int','+ LearningProgress: int','+ IsCaller: bool'],src:['Fiszki.McpServer/Tools/ToolResults.cs']},
+  {id:'uftr',k:'class',st:'record',n:'UserFlashcardsToolResult',f:['+ Email: string','+ Total: int','+ Active: int','+ Archived: int','+ Returned: int','+ Truncated: bool','+ Flashcards: IReadOnlyList<FlashcardEntry>'],src:['Fiszki.McpServer/Tools/ToolResults.cs']},
+  {id:'fe',k:'class',st:'record',n:'FlashcardEntry',f:['+ Id: Guid','+ Question: string','+ Answer: string','+ Source: string','+ Tags: IReadOnlyList<string>','+ CreatedAt: DateTime','+ ArchivedAt: DateTime?'],src:['Fiszki.McpServer/Tools/ToolResults.cs']},
+  {id:'res',k:'class',st:'McpServerResourceType',n:'FiszkiResources',f:['+ FlashcardsViewUri = "ui://fiszki/flashcards.html"','+ LeaderboardViewUri = "ui://fiszki/leaderboard.html"','+ AppHtmlMimeType = "text/html;profile=mcp-app"'],m:['+ FlashcardsView(): string','+ LeaderboardView(): string','- Load(fileName): string  «static»'],d:'Widoki wczytywane leniwie z zasobów osadzonych (Fiszki.McpServer/ui).',src:['Fiszki.McpServer/Tools/FiszkiResources.cs']},
+  {id:'IUserFlashcardsService',k:'class',st:'interface',n:'IUserFlashcardsService',m:['+ GetByEmailAsync(callerId, email?): Task<UserFlashcardsDto>'],src:['Fiszki.Services/Interfaces/IUserFlashcardsService.cs']},
+  {id:'UserFlashcardsService',k:'class',st:'sealed',n:'UserFlashcardsService',f:['+ MaxFlashcards: int = 1000  «const»','+ NotFoundMessage: string  «const»','- _db: FiszkiDbContext','- _logger: ILogger'],d:'Rolę wywołującego czyta z bazy przy każdym wywołaniu (UserRole.Admin). Obcy e-mail dla zwykłego użytkownika daje ten sam komunikat co nieistniejący.',src:['Fiszki.Services/Services/UserFlashcardsService.cs']},
+  {id:'ufd',k:'class',st:'record',n:'UserFlashcardsDto',f:['+ Email: string','+ Total: int','+ Active: int','+ Archived: int','+ Truncated: bool','+ Flashcards: IReadOnlyList<FlashcardDto>'],src:['Fiszki.Services/Models/UserFlashcardsDto.cs']},
+  {id:'ILeaderboardService',k:'class',st:'interface',ext:true,n:'ILeaderboardService',d:'Szczegóły w widoku Kod: fiszki i ranking.',down:'code-flashcards'},
+  {id:'IUserService',k:'class',st:'interface',ext:true,n:'IUserService',d:'Szczegóły w widoku Kod: użytkownicy i sesja.',down:'code-users'}
+ ],
+ edges:[
+  {s:'mw',t:'opts',k:'assoc'},
+  {s:'mw',t:'scopes',k:'dep',l:'wymagany zakres'},
+  {s:'mw',t:'tools',k:'dep',l:'nazwy narzędzi'},
+  {s:'auth',t:'opts',k:'dep',l:'waliduje'},
+  {s:'auth',t:'scopes',k:'dep',l:'metadane zasobu'},
+  {s:'auth',t:'IUserService',k:'dep',l:'IsActiveAsync'},
+  {s:'tools',t:'auth',k:'dep',l:'CallerId()'},
+  {s:'tools',t:'ILeaderboardService',k:'dep',l:'parametr metody'},
+  {s:'tools',t:'IUserFlashcardsService',k:'dep',l:'parametr metody'},
+  {s:'tools',t:'tr',k:'dep',l:'Success, Error'},
+  {s:'tools',t:'ltr',k:'dep',l:'tworzy'},
+  {s:'tools',t:'uftr',k:'dep',l:'tworzy'},
+  {s:'tools',t:'res',k:'dep',l:'[McpAppUi]'},
+  {s:'ltr',t:'lc',k:'comp',l:'1 → 1'},
+  {s:'ltr',t:'le',k:'comp',l:'1 → *'},
+  {s:'uftr',t:'fe',k:'comp',l:'1 → *'},
+  {s:'UserFlashcardsService',t:'IUserFlashcardsService',k:'impl'},
+  {s:'IUserFlashcardsService',t:'ufd',k:'dep',l:'zwraca'}
+ ]},
+
+{id:'code-oauth',lvl:4,tab:'Serwer OAuth',title:'Kod: serwer OAuth',dir:'DOWN',up:['context','containers','web'],
+ cap:'OAuthServerSetup składa OpenIddict z własnymi endpointami i trzema handlerami; klient może być dokumentem metadanych pobranym bezpiecznie z jego adresu.',
+ pts:['Endpointy autoryzacji i tokenu są własnymi minimal API; odwołanie, discovery i zestaw kluczy obsługuje sam OpenIddict.','ResolveMetadataDocumentClient działa przed walidacją client_id i rejestruje klienta z pobranego dokumentu.','ClientMetadataDocumentResolver łączy się tylko z publicznymi adresami IP i odrzuca zbyt duże dokumenty.','Adres zwrotny loopback pasuje bez względu na port; pozostałe muszą pasować dokładnie.','ConnectedAppsService odwołuje zgody i refresh tokeny przez menedżery OpenIddict.'],
+ nodes:[
+  {id:'setup',k:'class',st:'static',n:'OAuthServerSetup',f:['+ AuthorizationRateLimitPolicy: string  «const»','+ AccessTokenLifetime: TimeSpan  «static»','+ RefreshTokenLifetime: TimeSpan  «static»'],m:['+ AddFiszkiOAuthServer(builder, isTestMode)','+ MapFiszkiOAuthEndpoints(app)','+ UseOAuthAvailability(app)','+ UseOAuthPagesTransportSecurity(app, isTestMode)','+ IsOAuthAddress(path): bool','- AddKeys(server, options, useEphemeralKeys): OAuthKeyStatus'],d:'Rejestruje OpenIddict Core (magazyny EF Core), Server (ścieżki, przepływy, zakresy, zasoby, klucze, handlery), limit żądań autoryzacji, resolver dokumentów metadanych, IConnectedAppsService, seeder klientów i ciasteczko logowania OAuth. UseOAuthAvailability zwraca 503, gdy kluczy brakuje.',src:['OAuth/Setup/OAuthServerSetup.cs']},
+  {id:'paths',k:'class',st:'static',n:'OAuthPaths',f:['+ AuthorizationEndpoint = "connect/authorize"','+ TokenEndpoint = "connect/token"','+ RevocationEndpoint = "connect/revoke"'],src:['OAuth/OAuthPaths.cs']},
+  {id:'oopts',k:'class',st:'options',n:'OAuthOptions',f:['+ Issuer: string?','+ Resources: List<string>','+ SigningKey: string?','+ EncryptionKey: string?','+ PreRegisteredClients: List<PreRegisteredClient>'],d:'Sekcja OAuth. Klucze pochodzą z konfiguracji poza repozytorium; w trybie testowym używane są klucze tymczasowe.',src:['OAuth/OAuthOptions.cs']},
+  {id:'keys',k:'class',st:'static',n:'OAuthKeys',m:['+ Load(options): (RsaSecurityKey, SymmetricSecurityKey)'],d:'Wczytuje klucz RSA do podpisu i klucz symetryczny do szyfrowania, sprawdza ich poprawność.',src:['OAuth/OAuthKeys.cs']},
+  {id:'signin',k:'class',st:'static',n:'OAuthSignIn',f:['+ Scheme = "FiszkiOAuth"','+ SignInPath = "/oauth/signin"','+ Lifetime: TimeSpan  «static»'],m:['+ AddOAuthSignInCookie(authentication, allowInsecureCookie)'],d:'Osobne ciasteczko logowania dla przepływu OAuth, niezależne od logowania na stronie.',src:['OAuth/OAuthSignIn.cs']},
+  {id:'authz',k:'class',st:'static',n:'AuthorizationEndpoint',f:['+ ConsentPath = "/oauth/consent"'],m:['+ HandleAsync(…): Task<IResult>','- ActiveUserIdAsync(principal, users): Task<Guid?>','- Resources(request, options): ImmutableArray<string>','- CreatePrincipal(subject, scopes, resources): ClaimsPrincipal','+ CurrentAuthorizationRequestUrl(httpContext, request): string'],d:'GET i POST /connect/authorize. Bez ciasteczka OAuth kieruje na logowanie, bez zapamiętanej zgody na stronę zgody, po zgodzie zapisuje autoryzację i wydaje kod.',src:['OAuth/Endpoints/AuthorizationEndpoint.cs']},
+  {id:'token',k:'class',st:'static',n:'TokenEndpoint',m:['+ HandleAsync(httpContext, users): Task<IResult>','- IsActiveAsync(users, userId): Task<bool>  «static»'],d:'POST /connect/token dla authorization_code i refresh_token; nieaktywne konto dostaje invalid_grant.',src:['OAuth/Endpoints/TokenEndpoint.cs']},
+  {id:'IUserService',k:'class',st:'interface',ext:true,n:'IUserService',d:'Szczegóły w widoku Kod: użytkownicy i sesja.',down:'code-users'},
+  {id:'hIf',k:'class',st:'interface, OpenIddict',ext:true,n:'IOpenIddictServerHandler<TContext>',m:['+ HandleAsync(context): ValueTask']},
+  {id:'hResolve',k:'class',st:'handler',n:'ResolveMetadataDocumentClient',f:['- _resolver: IClientMetadataDocumentResolver','- _applications: IOpenIddictApplicationManager'],m:['+ HandleAsync(ProcessAuthenticationContext)'],d:'Gdy client_id jest adresem dokumentu metadanych, pobiera dokument i zapisuje lub aktualizuje klienta przed standardową walidacją.',src:['OAuth/Handlers/ResolveMetadataDocumentClient.cs']},
+  {id:'hLoop',k:'class',st:'handler',n:'ValidateClientRedirectUriAllowingLoopbackPorts',f:['- _applications: IOpenIddictApplicationManager'],m:['+ HandleAsync(ValidateAuthorizationRequestContext)'],d:'Zastępuje wbudowaną walidację adresu zwrotnego.',src:['OAuth/Handlers/ValidateClientRedirectUriAllowingLoopbackPorts.cs']},
+  {id:'hMeta',k:'class',st:'handler',n:'AttachClientIdMetadataDocumentSupport',m:['+ HandleAsync(HandleConfigurationRequestContext)'],d:'Dodaje client_id_metadata_document_supported do metadanych serwera.',src:['OAuth/Handlers/AttachClientIdMetadataDocumentSupport.cs']},
+  {id:'IResolver',k:'class',st:'interface',n:'IClientMetadataDocumentResolver',m:['+ ResolveAsync(clientId, ct): Task<ClientMetadataResolution>'],src:['OAuth/ClientMetadata/ClientMetadataDocumentResolver.cs']},
+  {id:'resolver',k:'class',st:'sealed',n:'ClientMetadataDocumentResolver',f:['- _httpClientFactory: IHttpClientFactory','- _cache: IMemoryCache','- _options: ClientMetadataFetchOptions'],m:['+ IsMetadataDocumentClientId(clientId): bool  «static»','- FetchAsync(clientId, ct)','- Validate(clientId, body): ClientMetadataResolution','+ CreateHandler(resolveHost?): SocketsHttpHandler  «static»'],d:'Nazwany HttpClient z własnym handlerem, który łączy się tylko z adresami publicznymi. Wynik, także błąd, trafia do pamięci podręcznej.',src:['OAuth/ClientMetadata/ClientMetadataDocumentResolver.cs']},
+  {id:'doc',k:'class',st:'record',n:'ClientMetadataDocument',f:['+ ClientId: string','+ ClientName: string','+ RedirectUris: IReadOnlyList<string>','+ Publisher: string  «host z ClientId»'],src:['OAuth/ClientMetadata/ClientMetadataDocumentResolver.cs']},
+  {id:'resol',k:'class',st:'record',n:'ClientMetadataResolution',f:['+ Document: ClientMetadataDocument?','+ Error: string?','+ Succeeded: bool'],src:['OAuth/ClientMetadata/ClientMetadataDocumentResolver.cs']},
+  {id:'net',k:'class',st:'static',n:'NetworkAddressPolicy',m:['+ IsPublic(address): bool'],d:'Odrzuca adresy prywatne, loopback, link-local i inne niepubliczne (IPv4 i IPv6).',src:['OAuth/ClientMetadata/NetworkAddressPolicy.cs']},
+  {id:'rur',k:'class',st:'static',n:'RedirectUriRules',m:['+ IsAllowed(value): bool','+ IsLoopback(uri): bool','+ Matches(requested, declared): bool'],src:['OAuth/ClientMetadata/RedirectUriRules.cs']},
+  {id:'desc',k:'class',st:'static',n:'OAuthClientDescriptors',m:['+ Create(clientId, displayName, redirectUris)','+ UpsertAsync(applications, wanted, ct): Task','+ FromDocument(document)'],d:'Buduje opis klienta publicznego (kod z PKCE, refresh, zakresy) i zapisuje go przez menedżer aplikacji.',src:['OAuth/OAuthClientDescriptors.cs']},
+  {id:'seeder',k:'class',st:'IHostedService',n:'PreRegisteredClientsSeeder',m:['+ StartAsync(ct): Task','+ StopAsync(ct): Task'],src:['OAuth/PreRegisteredClientsSeeder.cs']},
+  {id:'IConnectedAppsService',k:'class',st:'interface',n:'IConnectedAppsService',m:['+ ListAsync(userId): Task<IReadOnlyList<ConnectedApp>>','+ DisconnectAsync(userId, applicationId): Task'],src:['OAuth/ConnectedApps/ConnectedAppsService.cs']},
+  {id:'capps',k:'class',st:'sealed',n:'ConnectedAppsService',f:['- _applications: IOpenIddictApplicationManager','- _authorizations: IOpenIddictAuthorizationManager','- _tokens: IOpenIddictTokenManager'],d:'Pokazuje tylko ważne zgody danego użytkownika; rozłączenie odwołuje zgodę i refresh tokeny tej aplikacji.',src:['OAuth/ConnectedApps/ConnectedAppsService.cs']},
+  {id:'app',k:'class',st:'record',n:'ConnectedApp',f:['+ ApplicationId: string','+ Name: string','+ Publisher: string?','+ Scopes: IReadOnlyList<string>','+ AllowedAt: DateTimeOffset?'],src:['OAuth/ConnectedApps/ConnectedAppsService.cs']}
+ ],
+ edges:[
+  {s:'setup',t:'authz',k:'dep',l:'mapuje'},
+  {s:'setup',t:'token',k:'dep',l:'mapuje'},
+  {s:'setup',t:'paths',k:'dep'},
+  {s:'setup',t:'oopts',k:'dep'},
+  {s:'setup',t:'keys',k:'dep',l:'AddKeys'},
+  {s:'setup',t:'signin',k:'dep',l:'ciasteczko'},
+  {s:'setup',t:'hResolve',k:'dep',l:'rejestruje'},
+  {s:'setup',t:'hLoop',k:'dep',l:'rejestruje'},
+  {s:'setup',t:'hMeta',k:'dep',l:'rejestruje'},
+  {s:'setup',t:'seeder',k:'dep',l:'rejestruje'},
+  {s:'setup',t:'IConnectedAppsService',k:'dep',l:'rejestruje'},
+  {s:'authz',t:'signin',k:'dep',l:'Scheme'},
+  {s:'authz',t:'IUserService',k:'dep',l:'czy aktywny'},
+  {s:'token',t:'IUserService',k:'dep',l:'czy aktywny'},
+  {s:'authz',t:'oopts',k:'dep',l:'zasoby'},
+  {s:'hResolve',t:'hIf',k:'impl'},
+  {s:'hLoop',t:'hIf',k:'impl'},
+  {s:'hMeta',t:'hIf',k:'impl'},
+  {s:'hResolve',t:'IResolver',k:'dep',l:'ResolveAsync'},
+  {s:'hResolve',t:'desc',k:'dep',l:'FromDocument, UpsertAsync'},
+  {s:'hLoop',t:'rur',k:'dep',l:'Matches'},
+  {s:'resolver',t:'IResolver',k:'impl'},
+  {s:'resolver',t:'net',k:'dep',l:'IsPublic'},
+  {s:'resolver',t:'rur',k:'dep',l:'IsAllowed'},
+  {s:'IResolver',t:'resol',k:'dep',l:'zwraca'},
+  {s:'resol',t:'doc',k:'assoc',l:'0..1'},
+  {s:'seeder',t:'desc',k:'dep',l:'Create, UpsertAsync'},
+  {s:'seeder',t:'oopts',k:'dep'},
+  {s:'capps',t:'IConnectedAppsService',k:'impl'},
+  {s:'IConnectedAppsService',t:'app',k:'dep',l:'zwraca'}
+ ]}
+];
+
+/* ------------------------------------------------------------ indeksy */
+const VBY=Object.fromEntries(VIEWS.map(v=>[v.id,v]));
+const LEVELS={1:'context',2:'containers',3:'web',4:'code-data'};
+const lastSub={};
+const flat=(ns,out=[])=>{for(const n of ns){out.push(n);if(n.children)flat(n.children,out)}return out};
+VIEWS.forEach(v=>{v._all=flat(v.nodes);v._by=Object.fromEntries(v._all.map(n=>[n.id,n]));v.edges.forEach((e,i)=>{e._id='e'+i;e.k=e.k||'c4'})});
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ł/g,'l');
+const IDX=[];VIEWS.forEach(v=>v._all.forEach(n=>IDX.push({v,n,key:norm(n.n+' '+(n.t||'')+' '+(n.st||''))})));
+
+/* ------------------------------------------------------------ pomiar */
+const cv=document.createElement('canvas').getContext('2d');
+const SANS='Geist, "Helvetica Neue", Arial, sans-serif',MONO='"Geist Mono", ui-monospace, Menlo, monospace';
+const tw=(s,px,w=400,m=false,it=false)=>{cv.font=`${it?'italic ':''}${w} ${px}px ${m?MONO:SANS}`;return cv.measureText(s).width};
+const wrapT=(s,px,max,w=400)=>{const out=[];let line='';for(const word of String(s).split(/\s+/)){const t=line?line+' '+word:word;if(line&&tw(t,px,w)>max){out.push(line);line=word}else line=t}if(line)out.push(line);return out};
+const fitM=(s,max)=>{if(tw(s,12,400,true)<=max)return s;let t=s;while(t.length>4&&tw(t+'…',12,400,true)>max)t=t.slice(0,-1);return t+'…'};
+const C4W={1:250,2:236,3:214};
+function sizeC4(n,lvl){
+  const side=n.down?34:14,longest=Math.max(...String(n.n).split(/\s+/).map(w=>tw(w,15,600)));
+  const W=Math.ceil(Math.max(C4W[lvl],longest+2*side)),inner=W-28;
+  n._tl=wrapT(n.n,15,W-2*side,600);
+  n._ty=wrapT('['+(n.t||KIND[n.k])+']',12,inner);
+  n._dl=n.s?wrapT(n.s,12.5,inner):[];
+  n._top=n.k==='person'?32:n.k==='db'?16:0;
+  n._w=W;n._h=Math.ceil(n._top+14+n._tl.length*19+n._ty.length*16+(n._dl.length?6+n._dl.length*16.5:0)+14+(n.k==='db'?6:0));
+}
+function sizeClass(n){
+  const st=n.st?'«'+n.st+'»':'',f=n.f||[],m=n.m||[];
+  const ws=[tw(n.n,14,600)+30,st?tw(st,11.5,400,false,true)+30:0,...f.concat(m).map(x=>tw(x,12,400,true)+26)];
+  n._w=Math.ceil(Math.min(480,Math.max(150,...ws)));
+  n._f=f.map(x=>fitM(x,n._w-24));n._m=m.map(x=>fitM(x,n._w-24));
+  n._hh=10+(st?15:0)+18+8;
+  n._fh=f.length?8+f.length*16+6:(m.length?0:10);
+  n._mh=m.length?8+m.length*16+6:0;
+  n._h=n._hh+n._fh+n._mh;
+}
+function sizeLabel(e){
+  const lines=e.l?wrapT(e.l,11.5,150):[];const tech=e.x?wrapT('['+e.x+']',11,150):[];
+  e._ll=lines;e._lt=tech;
+  const w=Math.max(0,...lines.map(s=>tw(s,11.5)),...tech.map(s=>tw(s,11)));
+  e._lw=Math.ceil(w+10);e._lh=(lines.length+tech.length)*14+4;
+}
+
+/* ------------------------------------------------------------ układ */
+let elk=null;
+const OPTS=dir=>({'elk.algorithm':'layered','elk.direction':dir,'elk.edgeRouting':'ORTHOGONAL','elk.hierarchyHandling':'INCLUDE_CHILDREN',
+ 'elk.layered.spacing.nodeNodeBetweenLayers':'54','elk.spacing.nodeNode':'30','elk.layered.spacing.edgeNodeBetweenLayers':'20',
+ 'elk.spacing.edgeEdge':'12','elk.layered.spacing.edgeEdgeBetweenLayers':'12','elk.spacing.edgeLabel':'4','elk.edgeLabels.placement':'CENTER',
+ 'elk.layered.nodePlacement.strategy':'NETWORK_SIMPLEX','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES','elk.padding':'[top=24,left=24,bottom=24,right=24]'});
+async function layout(v){
+  if(v._L)return v._L;
+  v._all.forEach(n=>{if(!n.children)(n.k==='class'?sizeClass(n):sizeC4(n,v.lvl))});
+  v.edges.forEach(sizeLabel);
+  const mk=n=>n.children?{id:n.id,layoutOptions:{'elk.padding':'[top=46,left=20,bottom=20,right=20]'},children:n.children.map(mk)}:{id:n.id,width:n._w,height:n._h};
+  const rev=e=>e.k==='impl'||e.k==='inh';
+  const g={id:'root',layoutOptions:OPTS(v.dir),children:v.nodes.map(mk),
+    edges:v.edges.map(e=>({id:e._id,sources:[rev(e)?e.t:e.s],targets:[rev(e)?e.s:e.t],labels:(e._ll.length||e._lt.length)?[{text:e.l||e.x,width:e._lw,height:e._lh}]:[]}))};
+  const r=await elk.layout(g);
+  const abs={root:{x:0,y:0,w:r.width,h:r.height}};
+  const walk=(n,ox,oy)=>{for(const c of n.children||[]){const x=ox+c.x,y=oy+c.y;abs[c.id]={x,y,w:c.width,h:c.height};walk(c,x,y)}};
+  walk(r,0,0);
+  const E={};
+  const collect=n=>{for(const e of n.edges||[]){const o=abs[e.container]||abs.root,s=e.sections&&e.sections[0],lb=e.labels&&e.labels[0];
+    E[e.id]={pts:s?[s.startPoint,...(s.bendPoints||[]),s.endPoint].map(p=>({x:p.x+o.x,y:p.y+o.y})):[],lb:lb&&lb.x!=null?{x:lb.x+o.x,y:lb.y+o.y,w:lb.width,h:lb.height}:null}}
+    (n.children||[]).forEach(collect)};
+  collect(r);
+  return v._L={W:Math.ceil(r.width),H:Math.ceil(r.height),abs,E};
+}
+
+/* ------------------------------------------------------------ rysowanie */
+const svg=$('#dia'),wrap=$('#wrap');
+const mk=(id,vb,ref,size,body)=>`<marker id="${id}" viewBox="${vb}" refX="${ref[0]}" refY="${ref[1]}" markerWidth="${size[0]}" markerHeight="${size[1]}" markerUnits="userSpaceOnUse" orient="auto-start-reverse">${body}</marker>`;
+const DEFS='<defs>'+
+ mk('m-arr','0 0 10 10',[10,5],[10,10],'<path class="mk" d="M0,0L10,5L0,10z"/>')+mk('m-arr-on','0 0 10 10',[10,5],[12,12],'<path class="mk-on" d="M0,0L10,5L0,10z"/>')+
+ mk('m-open','0 0 10 10',[9.5,5],[11,11],'<path class="mko" d="M1,1L9.5,5L1,9"/>')+mk('m-open-on','0 0 10 10',[9.5,5],[13,13],'<path class="mko-on" d="M1,1L9.5,5L1,9"/>')+
+ mk('m-tri','0 0 14 14',[13,7],[15,15],'<path class="mkt" d="M1,1L13,7L1,13z"/>')+mk('m-tri-on','0 0 14 14',[13,7],[16,16],'<path class="mkt-on" d="M1,1L13,7L1,13z"/>')+
+ mk('m-dia','0 0 18 10',[17,5],[18,10],'<path class="mk" d="M1,5L9,1L17,5L9,9z"/>')+mk('m-dia-on','0 0 18 10',[17,5],[20,11],'<path class="mk-on" d="M1,5L9,1L17,5L9,9z"/>')+
+ '</defs>';
+const r1=n=>Math.round(n*10)/10;
+function pd(p){if(p.length<2)return'';let d=`M${r1(p[0].x)},${r1(p[0].y)}`;
+  for(let i=1;i<p.length-1;i++){const a=p[i-1],b=p[i],c=p[i+1],l1=Math.hypot(b.x-a.x,b.y-a.y),l2=Math.hypot(c.x-b.x,c.y-b.y);const r=l1<12||l2<12?0:Math.min(7,l1/2,l2/2);
+    const ux=Math.sign(b.x-a.x),uy=Math.sign(b.y-a.y),vx=Math.sign(c.x-b.x),vy=Math.sign(c.y-b.y);
+    d+=`L${r1(b.x-ux*r)},${r1(b.y-uy*r)}Q${r1(b.x)},${r1(b.y)} ${r1(b.x+vx*r)},${r1(b.y+vy*r)}`}
+  const z=p[p.length-1];return d+`L${r1(z.x)},${r1(z.y)}`}
+function c4Box(n,b){
+  const cx=r1(b.x+b.w/2),t=[];let y=b.y+n._top+14;
+  n._tl.forEach(l=>{y+=15;t.push(`<text class="t1" x="${cx}" y="${r1(y)}">${esc(l)}</text>`);y+=4});
+  n._ty.forEach(l=>{y+=12;t.push(`<text class="t2" x="${cx}" y="${r1(y)}">${esc(l)}</text>`);y+=4});
+  if(n._dl.length){y+=6;n._dl.forEach(l=>{y+=12.5;t.push(`<text class="t3" x="${cx}" y="${r1(y)}">${esc(l)}</text>`);y+=4})}
+  let sh;
+  if(n.k==='person')sh=`<circle class="sh" cx="${cx}" cy="${b.y+17}" r="17"/><rect class="sh" x="${b.x}" y="${b.y+28}" width="${b.w}" height="${b.h-28}" rx="22"/>`;
+  else if(n.k==='db'){const ry=9,x=b.x,w=b.w,y0=b.y,h=b.h;sh=`<path class="sh" d="M${x},${y0+ry}A${w/2},${ry} 0 0 1 ${x+w},${y0+ry}V${y0+h-ry}A${w/2},${ry} 0 0 1 ${x},${y0+h-ry}Z"/><ellipse class="lid" cx="${cx}" cy="${y0+ry}" rx="${w/2}" ry="${ry}"/>`}
+  else sh=`<rect class="sh" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="10"/>`;
+  const dn=n.down?`<g class="dn"><circle cx="${b.x+b.w-16}" cy="${b.y+n._top+16}" r="10"/><path d="M${b.x+b.w-20.5},${b.y+n._top+14}l4.5,4.5l4.5,-4.5"/></g>`:'';
+  return `<g class="n k-${n.k}" data-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.n+', '+(n.t||KIND[n.k]))}">${sh}${t.join('')}${dn}</g>`;
+}
+const STC=st=>!st?'cls':/^interface/.test(st)?'int':st==='record'?'rec':st==='entity'?'ent':st==='enum'?'enum':'cls';
+function classBox(n,b){
+  const x=b.x,y=b.y,w=b.w,cx=r1(x+w/2),p=[];
+  p.push(`<rect class="cb" x="${x}" y="${y}" width="${w}" height="${b.h}" rx="6"/>`);
+  p.push(`<path class="ch st-${n.ext?'ext':STC(n.st)}" d="M${x+.6},${y+6}a5.4,5.4 0 0 1 5.4,-5.4h${w-12}a5.4,5.4 0 0 1 5.4,5.4v${n._hh-6}h${-(w-1.2)}z"/>`);
+  let yy=y+10;
+  if(n.st){yy+=11.5;p.push(`<text class="cs" x="${cx}" y="${r1(yy)}">«${esc(n.st)}»</text>`);yy+=3.5}
+  yy+=14;p.push(`<text class="cn" x="${cx}" y="${r1(yy)}">${esc(n.n)}</text>`);
+  let fy=y+n._hh;p.push(`<line class="sep" x1="${x}" x2="${x+w}" y1="${fy}" y2="${fy}"/>`);
+  let ty=fy+8;n._f.forEach(s=>{ty+=12;p.push(`<text class="cm" x="${x+12}" y="${r1(ty)}">${esc(s)}</text>`);ty+=4});
+  if(n._m.length){fy+=n._fh;if(n._fh)p.push(`<line class="sep" x1="${x}" x2="${x+w}" y1="${fy}" y2="${fy}"/>`);ty=fy+8;n._m.forEach(s=>{ty+=12;p.push(`<text class="cm" x="${x+12}" y="${r1(ty)}">${esc(s)}</text>`);ty+=4})}
+  return `<g class="n cls${n.ext?' ext':''}${n.abs?' abs':''}" data-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc((n.st?n.st+' ':'')+n.n)}"><g style="text-anchor:middle">${p.join('')}</g></g>`;
+}
+function render(v,L){
+  const bd=[],ed=[],lb=[],nd=[];
+  for(const n of v._all){const b=L.abs[n.id];if(!b)continue;
+    if(n.children)bd.push(`<g class="bd${n.grp?' grp':''}${n.loc?' loc':''}" data-id="${esc(n.id)}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="14"/><g class="bl" data-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.n)}"><text x="${b.x+14}" y="${b.y+26}"><tspan class="bn">${esc(n.n)}</tspan><tspan class="bt" dx="8">[${esc(n.t||'')}]</tspan></text></g></g>`);
+    else nd.push(n.k==='class'?classBox(n,b):c4Box(n,b))}
+  for(const e of v.edges){const g=L.E[e._id];if(!g||!g.pts.length)continue;const d=pd(g.pts);
+    ed.push(`<g class="e k-${e.k}" data-e="${e._id}"><path class="hit" d="${d}"/><path class="ln" d="${d}"/></g>`);
+    if(g.lb){const cx=r1(g.lb.x+g.lb.w/2);let y=g.lb.y+2;const t=[];
+      e._ll.forEach(s=>{y+=11.5;t.push(`<text x="${cx}" y="${r1(y)}">${esc(s)}</text>`);y+=2.5});
+      e._lt.forEach(s=>{y+=11.5;t.push(`<text class="lt" x="${cx}" y="${r1(y)}">${esc(s)}</text>`);y+=2.5});
+      lb.push(`<g class="lb" data-l="${e._id}"><rect x="${r1(g.lb.x)}" y="${r1(g.lb.y)}" width="${g.lb.w}" height="${g.lb.h}" rx="3"/>${t.join('')}</g>`)}}
+  svg.setAttribute('viewBox',`0 0 ${L.W} ${L.H}`);
+  svg.setAttribute('aria-label',v.title+'. '+v.cap);
+  svg.innerHTML=DEFS+bd.join('')+ed.join('')+lb.join('')+nd.join('');
+}
+
+/* ------------------------------------------------------------ powiększenie i przesuwanie */
+let V=null,L=null,sel=null,z=1,auto=true,pending=null;
+function setZ(nz,px,py){if(!L)return;nz=Math.max(.2,Math.min(2.5,nz));
+  const ox=px??wrap.clientWidth/2,oy=py??wrap.clientHeight/2,sx=(wrap.scrollLeft+ox)/z,sy=(wrap.scrollTop+oy)/z;
+  z=nz;svg.style.width=r1(L.W*z)+'px';svg.style.height=r1(L.H*z)+'px';
+  wrap.scrollLeft=sx*z-ox;wrap.scrollTop=sy*z-oy;$('#zv').textContent=Math.round(z*100)+'%'}
+const fitAll=()=>Math.min(1,(wrap.clientWidth-10)/L.W,(wrap.clientHeight-10)/L.H);
+const fitStart=()=>Math.min(1,Math.max((wrap.clientWidth-10)/L.W,.72));
+function home(){const n=V.nodes[0],b=n&&L.abs[n.id];wrap.scrollTo(b?Math.max(0,(b.x+b.w/2)*z-wrap.clientWidth/2):0,0)}
+$('#zin').addEventListener('click',()=>{auto=false;setZ(z*1.2)});
+$('#zout').addEventListener('click',()=>{auto=false;setZ(z/1.2)});
+$('#zfit').addEventListener('click',()=>{auto=false;setZ(fitAll());wrap.scrollTo(0,0)});
+wrap.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey)||!L)return;e.preventDefault();auto=false;const r=wrap.getBoundingClientRect();setZ(z*Math.exp(-e.deltaY*.0018),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+let drag=null,moved=false;
+wrap.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0)return;drag={x:e.clientX,y:e.clientY,l:wrap.scrollLeft,t:wrap.scrollTop,id:e.pointerId};moved=false});
+wrap.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!moved&&Math.hypot(dx,dy)>5){moved=true;try{wrap.setPointerCapture(drag.id)}catch(_){}wrap.classList.add('grab')}
+  if(moved){wrap.scrollLeft=drag.l-dx;wrap.scrollTop=drag.t-dy}});
+const endDrag=()=>{drag=null;wrap.classList.remove('grab')};
+wrap.addEventListener('pointerup',endDrag);wrap.addEventListener('pointercancel',endDrag);
+const ro=new ResizeObserver(()=>{if(L&&auto)setZ(fitStart())});ro.observe(wrap);
+
+/* ------------------------------------------------------------ zaznaczanie */
+const relOf=id=>{const n=V._by[id];const ids=new Set(n.children?flat(n.children).map(c=>c.id).concat(id):[id]);return{ids,edges:V.edges.filter(e=>ids.has(e.s)||ids.has(e.t))}};
+function paint(){
+  svg.querySelectorAll('.dim,.on,.pick').forEach(x=>x.classList.remove('dim','on','pick'));
+  if(!sel){svg.classList.remove('focus');return}
+  svg.classList.add('focus');
+  const keepN=new Set(),keepE=new Set();
+  if(sel.n){const r=relOf(sel.n);r.ids.forEach(i=>keepN.add(i));r.edges.forEach(e=>{keepE.add(e._id);keepN.add(e.s);keepN.add(e.t)})}
+  else{const e=V.edges.find(x=>x._id===sel.e);keepE.add(e._id);keepN.add(e.s);keepN.add(e.t)}
+  svg.querySelectorAll('.n').forEach(g=>{g.classList.toggle('dim',!keepN.has(g.dataset.id));g.classList.toggle('pick',g.dataset.id===sel.n)});
+  svg.querySelectorAll('.bd').forEach(g=>g.classList.toggle('pick',g.dataset.id===sel.n));
+  svg.querySelectorAll('.e').forEach(g=>{const k=keepE.has(g.dataset.e);g.classList.toggle('on',k);g.classList.toggle('dim',!k)});
+  svg.querySelectorAll('.lb').forEach(g=>{const k=keepE.has(g.dataset.l);g.classList.toggle('on',k);g.classList.toggle('dim',!k)});
+}
+function select(s,scroll){
+  sel=s;paint();
+  if(!s)return panelView();
+  if(s.n){panelNode(V._by[s.n]);if(scroll)centerOn(s.n)}else panelEdge(V.edges.find(x=>x._id===s.e));
+}
+function centerOn(id){const b=L.abs[id];if(!b)return;
+  wrap.scrollTo({left:b.x*z+b.w*z/2-wrap.clientWidth/2,top:b.y*z+b.h*z/2-wrap.clientHeight/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+function hover(id){svg.querySelectorAll('.hv').forEach(x=>x.classList.remove('hv'));if(!id||sel)return;
+  relOf(id).edges.forEach(e=>{svg.querySelector(`[data-e="${e._id}"]`)?.classList.add('hv');svg.querySelector(`[data-l="${e._id}"]`)?.classList.add('hv')})}
+svg.addEventListener('click',e=>{if(moved){moved=false;return}
+  const n=e.target.closest('.n,.bl'),ed=e.target.closest('[data-e],[data-l]');
+  if(n)select({n:n.dataset.id});else if(ed)select({e:ed.dataset.e||ed.dataset.l});else select(null)});
+svg.addEventListener('dblclick',e=>{const n=e.target.closest('.n');if(!n)return;const node=V._by[n.dataset.id];if(node.down)go(node.down)});
+svg.addEventListener('keydown',e=>{const n=e.target.closest('.n,.bl');if(!n)return;
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();const node=V._by[n.dataset.id];if(sel&&sel.n===node.id&&node.down)go(node.down);else select({n:node.id})}});
+svg.addEventListener('pointerover',e=>{const n=e.target.closest('.n');hover(n?n.dataset.id:null)});
+svg.addEventListener('pointerleave',()=>hover(null));
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#hits').hidden){$('#hits').hidden=true;return}if(sel)select(null)}});
+
+/* ------------------------------------------------------------ panel */
+const kindOf=n=>n.k==='class'?(n.st?'«'+n.st+'»':'klasa'):n.k==='boundary'?'Granica: '+(n.t||''):(n.t||KIND[n.k]);
+const goLabel=(id)=>{const t=VBY[id];return(t.lvl>V.lvl?'Poziom niżej: ':'Przejdź do: ')+t.title};
+function also(n){const seen=new Set([V.id]);const out=IDX.filter(h=>h.n.n===n.n&&!seen.has(h.v.id)&&(seen.add(h.v.id),true));
+  return out.length?`<h3>Ten sam element w innych widokach</h3><ul class="rel">${out.map(h=>`<li><button class="lk" type="button" data-go="${h.v.id}" data-pick="${esc(h.n.id)}">${esc(h.v.title)}</button></li>`).join('')}</ul>`:''}
+function panelView(){
+  const v=V;$('#panel').innerHTML=`<p class="kind">Poziom ${v.lvl} · ${esc(v.tab)}</p><h2>${esc(v.title)}</h2><p>${esc(v.cap)}</p><h3>Najważniejsze</h3><ul>${v.pts.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><p class="hint" style="margin-top:16px">Kliknij element albo strzałkę, aby zobaczyć szczegóły. Elementy ze znakiem ⌄ w rogu mają widok poziom niżej: otwiera go dwuklik lub przycisk w tym panelu.</p>`}
+function panelNode(n){
+  const rel=(e,other,dir)=>{const o=V._by[other];return `<li><button class="lk" type="button" data-sel="${esc(other)}">${dir} ${esc(o.n)}</button><span>${esc(e.l||EDGE[e.k])}</span>${e.x?`<small>${esc(e.x)}</small>`:''}</li>`};
+  const outs=V.edges.filter(e=>e.s===n.id),ins=V.edges.filter(e=>e.t===n.id);
+  const members=n.k==='class'?((n.f&&n.f.length?`<h3>${n.st==='enum'?'Wartości':'Pola i stałe'}</h3><ul class="mem">${n.f.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:'')+(n.m&&n.m.length?`<h3>Metody</h3><ul class="mem">${n.m.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:'')):'';
+  const kids=n.children?`<h3>Zawiera</h3><ul class="rel">${n.children.map(c=>`<li><button class="lk" type="button" data-sel="${esc(c.id)}">${esc(c.n)}</button></li>`).join('')}</ul>`:'';
+  $('#panel').innerHTML=`<p class="kind">${esc(kindOf(n))}</p><h2>${esc(n.n)}</h2><p>${esc(n.d||n.s||'')}</p>`+
+   (n.down?`<button class="go${VBY[n.down].lvl>V.lvl?'':' side'}" type="button" data-go="${n.down}">${esc(goLabel(n.down))}</button>`:'')+
+   members+kids+
+   (n.src?`<h3>Kod źródłowy</h3><ul>${n.src.map(s=>`<li><code>${esc(s)}</code></li>`).join('')}</ul>`:'')+
+   (outs.length?`<h3>Zależy od</h3><ul class="rel">${outs.map(e=>rel(e,e.t,'→')).join('')}</ul>`:'')+
+   (ins.length?`<h3>Używany przez</h3><ul class="rel">${ins.map(e=>rel(e,e.s,'←')).join('')}</ul>`:'')+
+   also(n)+`<button class="go side" type="button" data-clear>Wyczyść zaznaczenie</button>`}
+function panelEdge(e){const a=V._by[e.s],b=V._by[e.t];
+  $('#panel').innerHTML=`<p class="kind">Relacja: ${esc(EDGE[e.k])}</p><h2>${esc(a.n)} → ${esc(b.n)}</h2>${e.l?`<p>${esc(e.l)}</p>`:''}${e.x?`<p class="hint">Technologia: ${esc(e.x)}</p>`:''}<ul class="rel"><li><button class="lk" type="button" data-sel="${esc(a.id)}">Źródło: ${esc(a.n)}</button></li><li><button class="lk" type="button" data-sel="${esc(b.id)}">Cel: ${esc(b.n)}</button></li></ul><button class="go side" type="button" data-clear>Wyczyść zaznaczenie</button>`}
+function onGo(e){const t=e.target.closest('[data-go],[data-sel],[data-clear]');if(!t)return;
+  if(t.dataset.clear!=null)return select(null);
+  if(t.dataset.sel)return select({n:t.dataset.sel},true);
+  $('#hits').hidden=true;go(t.dataset.go,t.dataset.pick||null)}
+$('#panel').addEventListener('click',onGo);$('#hits').addEventListener('click',onGo);
+
+/* ------------------------------------------------------------ wyszukiwanie */
+$('#q').addEventListener('input',()=>{const q=norm($('#q').value.trim()),box=$('#hits');if(!q){box.hidden=true;return}
+  const hits=IDX.filter(h=>h.key.includes(q)).slice(0,18);
+  box.innerHTML=hits.length?hits.map(h=>`<li><button type="button" data-go="${h.v.id}" data-pick="${esc(h.n.id)}"><b>${esc(h.n.n)}</b><span>${esc(h.v.title)} · ${esc(kindOf(h.n))}</span></button></li>`).join(''):'<li class="none">Brak wyników</li>';box.hidden=false});
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){const b=$('#hits button');if(b)b.click()}if(e.key==='ArrowDown'){const b=$('#hits button');if(b){e.preventDefault();b.focus()}}});
+$('#hits').addEventListener('keydown',e=>{const bs=[...$('#hits').querySelectorAll('button')],i=bs.indexOf(document.activeElement);
+  if(e.key==='ArrowDown'&&i<bs.length-1){e.preventDefault();bs[i+1].focus()}if(e.key==='ArrowUp'){e.preventDefault();(i>0?bs[i-1]:$('#q')).focus()}});
+document.addEventListener('click',e=>{if(!e.target.closest('.search'))$('#hits').hidden=true});
+
+/* ------------------------------------------------------------ nawigacja */
+const LEG={person:['var(--person)','Osoba'],system:['var(--sys)','System'],ext:['var(--ext)','System zewnętrzny'],container:['var(--cont)','Kontener'],db:['var(--cont)','Baza danych'],comp:['var(--comp)','Komponent'],dev:['var(--dev)','Tylko lokalnie']};
+const LEGC={int:['var(--h-int)','interfejs'],cls:['var(--h-cls)','klasa'],rec:['var(--h-rec)','rekord (DTO, polecenie)'],ent:['var(--h-ent)','encja'],enum:['var(--h-enum)','enum'],ext:['var(--h-ext)','z innego widoku lub biblioteki']};
+const LEGE={impl:'realizuje interfejs',inh:'dziedziczy',dep:'używa',assoc:'ma pole lub odwołanie',comp:'składa się z'};
+const eSw=k=>`<svg width="40" height="12" aria-hidden="true"><path class="ln" d="M4,6H34" style="fill:none;stroke:var(--edge);stroke-width:1.4;${k==='dep'||k==='impl'?'stroke-dasharray:5 3;':''}${k==='impl'||k==='inh'?'marker-end:url(#m-tri)':k==='comp'?'marker-start:url(#m-dia)':k==='c4'?'marker-end:url(#m-arr)':'marker-end:url(#m-open)'}"/></svg>`;
+function legend(v){const ks=new Set(v._all.map(n=>n.k));let h='';
+  if(v.lvl<4){h=Object.keys(LEG).filter(k=>ks.has(k)).map(k=>`<span><i class="sw" style="background:${LEG[k][0]}"></i>${LEG[k][1]}</span>`).join('')+(v._all.some(n=>n.children)?'<span><i class="sw" style="background:none;border:1.5px dashed var(--mute)"></i>Granica</span>':'')+`<span>${eSw('c4')}relacja</span>`}
+  else{const cs=new Set(v._all.map(n=>n.ext?'ext':STC(n.st)));const es=new Set(v.edges.map(e=>e.k));
+    h=Object.keys(LEGC).filter(k=>cs.has(k)).map(k=>`<span><i class="sw" style="background:${LEGC[k][0]}"></i>${LEGC[k][1]}</span>`).join('')+Object.keys(LEGE).filter(k=>es.has(k)).map(k=>`<span>${eSw(k)}${LEGE[k]}</span>`).join('')}
+  $('#legend').innerHTML=h}
+function chrome(v){
+  document.querySelectorAll('#scale button').forEach(b=>b.setAttribute('aria-current',+b.dataset.l===v.lvl?'true':'false'));
+  const subs=VIEWS.filter(x=>x.lvl===v.lvl);
+  $('#subs').innerHTML=subs.length>1?subs.map(x=>`<a class="chip" href="#${x.id}"${x===v?' aria-current="page"':''}>${esc(x.tab)}</a>`).join(''):'';
+  $('#crumbs').innerHTML=v.up.map(id=>`<li><a href="#${id}">${esc(VBY[id].title)}</a></li>`).join('')+`<li aria-current="page">${esc(v.title)}</li>`;
+  $('#cap').textContent=v.cap;legend(v)}
+document.querySelectorAll('#scale button').forEach(b=>b.addEventListener('click',()=>go(lastSub[b.dataset.l]||LEVELS[b.dataset.l])));
+function go(id,pick){if(location.hash.slice(1)===id){if(pick)select({n:pick},true);return}pending=pick||null;location.hash=id}
+async function show(id){
+  const v=VBY[id]||VBY.context;V=v;sel=null;lastSub[v.lvl]=v.id;chrome(v);panelView();
+  const ld=$('#load');ld.hidden=false;ld.textContent='Układam diagram…';svg.innerHTML='';
+  let lay;try{lay=await layout(v)}catch(err){ld.textContent='Nie udało się ułożyć diagramu: '+err.message;return}
+  if(V!==v)return;L=lay;render(v,L);ld.hidden=true;auto=true;setZ(fitStart());home();
+  const p=pending;pending=null;if(p&&v._by[p])select({n:p},true)}
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+
+async function start(){
+  if(typeof ELK==='undefined'){$('#load').textContent='Nie udało się wczytać biblioteki układu (ELK.js) z cdn.jsdelivr.net. Sprawdź połączenie z internetem i odśwież stronę.';chrome(VBY[location.hash.slice(1)]||VBY.context);V=VBY[location.hash.slice(1)]||VBY.context;panelView();return}
+  elk=new ELK();
+  await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
+  show(location.hash.slice(1));
+}
+start();
+}
+</script>
+</body>
+</html>

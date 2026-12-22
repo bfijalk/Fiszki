@@ -1,0 +1,36 @@
+@using Fiszki.Services.Models.AiGeneration
+
+@* The reason AI generation is not available, the same on the Generate and Flashcards pages (spec
+   ai-generation-availability, "Generate page when AI generation is not available"; design D10). "Account"
+   links to the Account page. Never names a configuration setting. *@
+
+<span data-testid="ai-unavailable-reason">@Before<a href="account" data-testid="ai-unavailable-account-link">Account</a>@After</span>
+
+@code {
+    [Parameter, EditorRequired] public AiAvailability Availability { get; set; } = null!;
+
+    private string Before => Parts(Availability).Before;
+    private string After => Parts(Availability).After;
+
+    /// <summary>The reason as text, split around the word "Account", which becomes the link.</summary>
+    public static (string Before, string After) Parts(AiAvailability availability) => (availability.State, availability.KeySource) switch
+    {
+        (AiKeyState.Rejected, AiKeySource.User) =>
+            ("OpenRouter rejected your API key. It may be wrong, revoked or expired. Update it in ", "."),
+        (AiKeyState.Rejected, _) =>
+            ("OpenRouter rejected the application's API key. You can add your own key in ", "."),
+        (AiKeyState.NoCredits, AiKeySource.User) =>
+            ("Your OpenRouter API key has no credits left. Add credits on OpenRouter or change the key in ", "."),
+        (AiKeyState.NoCredits, _) =>
+            ("The application's OpenRouter API key has no credits left. You can add your own key in ", "."),
+        _ =>
+            ("No OpenRouter API key is set. Add your own key in ", " to generate flashcards with AI.")
+    };
+
+    /// <summary>The whole reason as plain text.</summary>
+    public static string Text(AiAvailability availability)
+    {
+        var (before, after) = Parts(availability);
+        return before + "Account" + after;
+    }
+}

@@ -113,7 +113,8 @@
                                     <li class="mb-2"><strong>OpenRouter API</strong> - LLM gateway</li>
                                     <li class="mb-2"><strong>Structured JSON</strong> - JSON schema response format</li>
                                     <li class="mb-2"><strong>Async Processing</strong> - In-memory generation jobs with progress polling</li>
-                                    <li class="mb-2"><strong>Error Handling</strong> - Placeholder cards when the AI call fails</li>
+                                    <li class="mb-2"><strong>Error Handling</strong> - A failed AI call shows an error with Try Again, never sample cards</li>
+                                    <li class="mb-2"><strong>Own API Keys</strong> - Users can save their own OpenRouter key, stored encrypted</li>
                                     <li class="mb-2"><strong>Token Usage</strong> - Logged for every AI response</li>
                                 </ul>
                             </div>
@@ -181,8 +182,8 @@
                                 <h6 class="fw-bold">4. External Services Integration</h6>
                                 <p class="ms-3 text-muted">
                                     OpenRouter API integration for AI-powered flashcard generation with structured JSON responses.
-                                    HTTP errors are turned into typed exceptions, and when the AI call fails the generation falls back to
-                                    placeholder cards.
+                                    HTTP errors are turned into typed exceptions. When the AI call fails, the user sees an error and can
+                                    try again; when no usable key is available, the Generate page says why and offers manual creation.
                                 </p>
                             </div>
 

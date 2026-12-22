@@ -28,6 +28,13 @@ public sealed class ChatSession
     private readonly List<ChatMessage> _messages = new();
 
     public required string Model { get; init; }
+
+    /// <summary>
+    /// The OpenRouter API key sent with this session's requests. Each request carries its own key, because
+    /// a user may use their own key or the application's (spec ai-generation-availability). Never logged.
+    /// </summary>
+    public required string ApiKey { get; init; }
+
     public IReadOnlyList<ChatMessage> Messages => _messages.AsReadOnly();
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public string? SessionId { get; init; }
@@ -232,4 +239,31 @@ public sealed class ToolCallResult
     public required string ToolCallId { get; init; }
     public required string Content { get; init; }
     public bool IsError { get; init; }
+}
+
+/// <summary>
+/// What OpenRouter said about an API key when asked through its key-information endpoint
+/// </summary>
+public enum KeyCheckOutcome
+{
+    /// <summary>OpenRouter accepted the key and returned its details.</summary>
+    Accepted,
+
+    /// <summary>OpenRouter refused the key as unauthorized: wrong, disabled, revoked or expired.</summary>
+    Unauthorized,
+
+    /// <summary>OpenRouter refused the request for lack of credits.</summary>
+    PaymentRequired,
+
+    /// <summary>The check could not be completed: no answer in time, a network error or an unexpected answer.</summary>
+    Unknown
+}
+
+/// <summary>
+/// Result of checking an API key with OpenRouter. <see cref="LimitRemaining"/> and <see cref="ExpiresAt"/> are set
+/// only for <see cref="KeyCheckOutcome.Accepted"/> and only when OpenRouter reports them.
+/// </summary>
+public sealed record KeyCheckResult(KeyCheckOutcome Outcome, decimal? LimitRemaining = null, DateTimeOffset? ExpiresAt = null)
+{
+    public static KeyCheckResult Unknown { get; } = new(KeyCheckOutcome.Unknown);
 }

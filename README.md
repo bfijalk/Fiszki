@@ -127,9 +127,24 @@ createdb fiszki_dev
 ```bash
 # Set up user secrets for development
 dotnet user-secrets init
-dotnet user-secrets set "OpenRouter:ApiKey" "your-openrouter-api-key"
 dotnet user-secrets set "ConnectionStrings:FiszkiDatabase" "Host=localhost;Database=fiszki_dev;Username=your_username"
+
+# Optional: the application's OpenRouter key, used by every user who has not saved their own key
+dotnet user-secrets set "OpenRouter:ApiKey" "your-openrouter-api-key"
+
+# Optional in development: the key that encrypts the OpenRouter keys users save on the Account page
+dotnet user-secrets set "OpenRouter:UserKeyEncryptionKey" "$(openssl rand -base64 32)"
 ```
+
+   - **Without any OpenRouter key** the application still runs: the Generate page explains that AI generation
+     is not available and offers manual creation. Each user can save their own OpenRouter key on the
+     **Account** page; it takes precedence over the application's key.
+   - **`OpenRouter:UserKeyEncryptionKey`** is 32 random bytes encoded in base64 (the `openssl` command above
+     prints one). Saved user keys are stored encrypted with it. In Development and in test mode it is
+     optional: without it a temporary key is generated at startup, and keys saved during that run can no
+     longer be read after a restart (users are asked to enter them again). Anywhere else it is required for
+     saving personal keys; without it, or with a value that is not 32 bytes of base64, the application still
+     runs, saving personal keys is switched off and the startup log says why.
 
 5. **Run the application**
 ```bash
@@ -185,6 +200,15 @@ dotnet test --collect:"XPlat Code Coverage"
 dotnet test --filter "Category=Unit"
 dotnet test --filter "Category=Integration"
 ```
+
+**Browser tests and AI generation.** Start the website with `./test-mode.sh` (test mode, in-memory database,
+http://localhost:5000), then run `dotnet test Fiszki.FunctionalTests/Fiszki.FunctionalTests.csproj`; set
+`FISZKI_BASE_URL` to test an instance on another address. Without `OPENROUTER_API_KEY`, `test-mode.sh` switches
+on the fake AI model (`OpenRouter:UseFakeModel`): generation returns fixed cards ("Test card 1", ...) and never
+contacts OpenRouter, so the tests run offline and cost nothing. With `OPENROUTER_API_KEY` set, the real model is
+used with that key. The fake model is honored only in test mode, and the CI pipeline switches it off so that
+pull requests are tested against OpenRouter with the pipeline's key. The integration tests switch it on through
+`appsettings.Test.json`.
 
 ### Database Migrations
 ```bash
@@ -441,7 +465,8 @@ The application uses a fully automated CI/CD pipeline:
 ConnectionStrings__FiszkiDatabase="Host=localhost;Database=fiszki;Username=user;Password=pass"
 
 # AI Integration
-OpenRouter__ApiKey="your-openrouter-api-key"
+OpenRouter__ApiKey="your-openrouter-api-key"               # optional: the application's key, the fallback for users without their own
+OpenRouter__UserKeyEncryptionKey="<32 random bytes, base64>"  # needed to save personal keys (see Getting Started, step 4)
 OpenRouter__BaseUrl="https://openrouter.ai/api/v1"
 
 # Application

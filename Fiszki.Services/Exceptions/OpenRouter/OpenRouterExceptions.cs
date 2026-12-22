@@ -36,6 +36,25 @@ public class OpenRouterAuthException : OpenRouterException
 }
 
 /// <summary>
+/// Exception thrown when OpenRouter refuses a request because the key or its account has no credits left (HTTP 402)
+/// </summary>
+public class OpenRouterInsufficientCreditsException : OpenRouterException
+{
+    public OpenRouterInsufficientCreditsException(string message, string? requestId = null)
+        : base(message, requestId) { }
+}
+
+/// <summary>
+/// Exception thrown when OpenRouter forbids a request (HTTP 403): a guardrail or budget block, or moderation of
+/// the text. It does not mean that the key is invalid, so it is not an <see cref="OpenRouterAuthException"/>.
+/// </summary>
+public class OpenRouterForbiddenException : OpenRouterException
+{
+    public OpenRouterForbiddenException(string message, string? requestId = null)
+        : base(message, requestId) { }
+}
+
+/// <summary>
 /// Exception thrown when rate limit is exceeded
 /// </summary>
 public class OpenRouterRateLimitException : OpenRouterException
