@@ -5,5 +5,6 @@ public record GenerationStatusDto(
     GenerationStatusEnum Status,
     int ProposalsGenerated,
     IReadOnlyCollection<FlashcardProposalDto>? Proposals,
-    string? Error
+    string? Error,
+    GenerationFailureKind? FailureKind = null
 );

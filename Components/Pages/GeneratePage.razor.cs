@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing; // For LocationChangingEventArgs
 using Microsoft.AspNetCore.Components.Authorization; // added for AuthenticationStateProvider
 using Fiszki.Services.Commands;
+using Fiszki.Services.Exceptions;
 using Fiszki.Services.Interfaces;
+using Fiszki.Services.Models.AiGeneration;
 using Fiszki.Services.Models.Generation; // Generation models
 using MudBlazor;
 using Fiszki.Components.Pages;
@@ -17,14 +19,44 @@ public partial class GeneratePage : ComponentBase, IDisposable
     [Inject] private NavigationManager NavigationManager { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!; // new
+    [Inject] private IAiGenerationAvailability AiAvailability { get; set; } = default!;
     
     private GenerateFlashcardsViewState _state = new();
     private CancellationTokenSource? _pollCts;
+
+    /// <summary>Whether the user can generate with AI, and why not (spec ai-generation-availability).</summary>
+    private AiAvailability? _availability;
+    private bool _isCheckingAvailability = true;
+
+    private bool AiUnavailable => _availability is { CanGenerate: false };
     
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         //NavigationManager.LocationChanging += OnLocationChanging;
+        await RefreshAvailabilityAsync();
+        _isCheckingAvailability = false;
     }
+
+    /// <summary>
+    /// Reads the user's AI availability. When it cannot be read, the form stays usable: a failing generation then
+    /// shows its own error.
+    /// </summary>
+    private async Task RefreshAvailabilityAsync()
+    {
+        try
+        {
+            var userId = await GetUserIdAsync();
+            _availability = userId is null ? null : await AiAvailability.GetAsync(userId.Value);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"AI availability could not be read: {ex.GetType().Name}");
+            _availability = null;
+        }
+    }
+
+    /// <summary>The way to manual creation: the Flashcards page with its dialog open (spec "Way to manual creation").</summary>
+    private void HandleCreateManually() => NavigationManager.NavigateTo("/flashcards?create=manual");
     
     // private async void OnLocationChanging(object? sender,  LocationChangingEventArgs e)
     // {
@@ -53,8 +85,17 @@ public partial class GeneratePage : ComponentBase, IDisposable
             _state.Status = GenerationStatusEnum.Queued;
             _state.ErrorMessage = null;
             
+            var userId = await GetUserIdAsync();
+            if (userId is null)
+            {
+                _state.Status = GenerationStatusEnum.Failed;
+                _state.ErrorMessage = "Unable to determine current user. Please re-login.";
+                return;
+            }
+
             var command = new StartGenerationCommand
             {
+                UserId = userId.Value,
                 SourceText = _state.Source.Text,
                 Language = _state.Source.Language,
                 MaxCards = _state.Source.MaxCards
@@ -64,6 +105,14 @@ public partial class GeneratePage : ComponentBase, IDisposable
             _pollCts = new CancellationTokenSource();
             
             await PollGenerationStatus(job.JobId, _pollCts.Token);
+        }
+        catch (AiGenerationUnavailableException ex)
+        {
+            // The key became unusable since the page was opened: show why instead of starting (spec "Generation is
+            // not started without an available key").
+            _availability = ex.Availability;
+            _state.Status = GenerationStatusEnum.Idle;
+            _state.ErrorMessage = null;
         }
         catch (Exception ex)
         {
@@ -86,7 +135,13 @@ public partial class GeneratePage : ComponentBase, IDisposable
                     _state.Proposals = status.Proposals.Select(FlashcardProposalViewModel.FromDto).ToList();
                 }
                 
-                if (status.Status is GenerationStatusEnum.Completed or GenerationStatusEnum.Failed)
+                if (status.Status == GenerationStatusEnum.Failed)
+                {
+                    await ShowFailureAsync(status);
+                    break;
+                }
+
+                if (status.Status == GenerationStatusEnum.Completed)
                 {
                     break;
                 }
@@ -105,6 +160,27 @@ public partial class GeneratePage : ComponentBase, IDisposable
         }
     }
     
+    /// <summary>
+    /// A rejected key or missing credits turn the page into the unavailable notice; any other failure shows the
+    /// job's error with Try Again (spec "Failed generation shows an error"; design D5).
+    /// </summary>
+    private async Task ShowFailureAsync(GenerationStatusDto status)
+    {
+        _state.Proposals.Clear();
+        if (status.FailureKind is GenerationFailureKind.KeyRejected or GenerationFailureKind.NoCredits)
+        {
+            await RefreshAvailabilityAsync();
+            if (AiUnavailable)
+            {
+                _state.Status = GenerationStatusEnum.Idle;
+                _state.ErrorMessage = null;
+                return;
+            }
+        }
+
+        _state.ErrorMessage = status.Error ?? "AI generation failed. Please try again.";
+    }
+
     private SelectionStats GetSelectionStats() => new(
         _state.Proposals.Count,
         _state.Proposals.Count(p => p.Selected),
@@ -148,6 +224,14 @@ public partial class GeneratePage : ComponentBase, IDisposable
             proposal.Selected = false;
             proposal.Rejected = true;
         }
+    }
+
+    /// <summary>The current user's id from the NameIdentifier claim, or null when it cannot be read.</summary>
+    private async Task<Guid?> GetUserIdAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userIdClaim = authState.User.FindFirst(ClaimTypes.NameIdentifier);
+        return userIdClaim != null && Guid.TryParse(userIdClaim.Value, out var userId) ? userId : null;
     }
 
     private async Task HandleSaveSelected()

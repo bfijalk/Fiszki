@@ -3,6 +3,7 @@ using Fiszki.McpServer.Authentication;
 using Fiszki.McpServer.Observability;
 using Fiszki.McpServer.Tools;
 using Fiszki.Services;
+using Fiszki.Services.Hosting;
 using ModelContextProtocol.Extensions.Apps;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +21,8 @@ else
     builder.Services.AddDbContext<FiszkiDbContext>(options =>
         options.UseNpgsql(builder.Configuration.GetConnectionString("FiszkiDatabase")));
 }
-builder.Services.AddFiszkiServices(builder.Configuration);
+// The MCP server never generates flashcards or stores OpenRouter keys, so it passes the default host options.
+builder.Services.AddFiszkiServices(builder.Configuration, new FiszkiServicesHostOptions());
 
 // OAuth protected resource: access tokens from the Fiszki web app (design D3). Plain-HTTP metadata only
 // for local development and tests.

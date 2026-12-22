@@ -1,16 +1,26 @@
 using Fiszki.Database;
 using Fiszki.Database.Entities;
+using Fiszki.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fiszki.Services.Services;
 
 public class TestDataSeeder
 {
-    private readonly FiszkiDbContext _context;
+    /// <summary>
+    /// The own OpenRouter key of <c>rejectedkey@example.com</c>. The fake model rejects it because it contains
+    /// "rejected", and OpenRouter rejects it because it is made up, so the browser tests of the unavailable state
+    /// behave the same locally and in CI (change add-account-panel-and-ai-availability, design D12).
+    /// </summary>
+    public const string RejectedSeededKey = "sk-or-v1-rejected-seeded";
 
-    public TestDataSeeder(FiszkiDbContext context)
+    private readonly FiszkiDbContext _context;
+    private readonly IUserSecretProtector _protector;
+
+    public TestDataSeeder(FiszkiDbContext context, IUserSecretProtector protector)
     {
         _context = context;
+        _protector = protector;
     }
 
     public async Task SeedAsync()
@@ -103,7 +113,24 @@ public class TestDataSeeder
             UpdatedAt = DateTime.UtcNow
         };
 
-        _context.Users.AddRange(testUser, adminUser, demoUser, empty1User, empty2User, empty3User);
+        // A user whose own OpenRouter key is rejected: AI generation is not available to them.
+        var rejectedKeyUserId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+        var rejectedKeyUser = new User
+        {
+            Id = rejectedKeyUserId,
+            Email = "rejectedkey@example.com",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("rejectedkey123"),
+            Role = UserRole.Basic,
+            IsActive = true,
+            TotalCardsGenerated = 0,
+            TotalCardsAccepted = 0,
+            CreatedAt = DateTime.UtcNow.AddDays(-1),
+            UpdatedAt = DateTime.UtcNow,
+            OpenRouterKeyEncrypted = _protector.IsAvailable ? _protector.Protect(rejectedKeyUserId, RejectedSeededKey) : null,
+            OpenRouterKeyLastFour = _protector.IsAvailable ? RejectedSeededKey[^4..] : null
+        };
+
+        _context.Users.AddRange(testUser, adminUser, demoUser, empty1User, empty2User, empty3User, rejectedKeyUser);
         _context.Users.AddRange(CreateLeaderboardFillerUsers());
         await _context.SaveChangesAsync();
 

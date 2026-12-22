@@ -1,20 +1,34 @@
 @using MudBlazor
 
-<MudPaper Class="pa-8 d-flex flex-column align-center gap-4">
+@* Spec ai-generation-availability, "Failed generation shows an error": the job's error, Try Again, and the way to
+   manual creation. *@
+
+<MudPaper Class="pa-8 d-flex flex-column align-center gap-4" data-testid="generation-error">
     <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Large" Color="Color.Error" />
     <MudText Typo="Typo.h6" Align="Align.Center">Generation Failed</MudText>
-    <MudText Typo="Typo.body1" Align="Align.Center" Color="Color.Error">
+    <MudText Typo="Typo.body1" Align="Align.Center" Color="Color.Error" data-testid="generation-error-message">
         @Message
     </MudText>
-    <MudButton 
-        Variant="Variant.Outlined" 
-        Color="Color.Primary"
-        OnClick="@(() => OnRetry.InvokeAsync())">
-        Try Again
-    </MudButton>
+    <div class="d-flex flex-wrap gap-2 justify-content-center">
+        <MudButton 
+            Variant="Variant.Outlined" 
+            Color="Color.Primary"
+            OnClick="@(() => OnRetry.InvokeAsync())"
+            data-testid="try-again-button">
+            Try Again
+        </MudButton>
+        <MudButton
+            Variant="Variant.Outlined"
+            Color="Color.Secondary"
+            OnClick="@(() => OnCreateManually.InvokeAsync())"
+            data-testid="error-create-manually-button">
+            Create flashcard manually
+        </MudButton>
+    </div>
 </MudPaper>
 
 @code {
     [Parameter, EditorRequired] public string Message { get; set; } = null!;
     [Parameter] public EventCallback OnRetry { get; set; }
+    [Parameter] public EventCallback OnCreateManually { get; set; }
 }

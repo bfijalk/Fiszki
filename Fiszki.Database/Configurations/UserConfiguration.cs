@@ -16,5 +16,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(u => u.Role).HasConversion<string>();
         b.Property(u => u.CreatedAt).HasColumnName("created_at");
         b.Property(u => u.UpdatedAt).HasColumnName("updated_at");
+        b.Property(u => u.OpenRouterKeyEncrypted);
+        b.Property(u => u.OpenRouterKeyLastFour).HasMaxLength(4);
     }
 }

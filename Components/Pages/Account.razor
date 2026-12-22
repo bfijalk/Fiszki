@@ -1,0 +1,383 @@
+@page "/account"
+@using System.Security.Claims
+@using Fiszki.OAuth.ConnectedApps
+@using Fiszki.Services.Commands
+@using Fiszki.Services.Exceptions
+@using Fiszki.Services.Interfaces
+@using Fiszki.Services.Models.Account
+@using FluentValidation
+@using Fiszki.Services.Models.AiGeneration
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@inject IUserService UserService
+@inject IUserOpenRouterKeyService OwnKeyService
+@inject IConnectedAppsService ConnectedAppsService
+@inject AuthenticationStateProvider AuthStateProvider
+
+@* Spec account-settings: the user's email, their own OpenRouter key and their password. *@
+
+<PageTitle>Account - Fiszki</PageTitle>
+
+<div class="container mt-4" data-testid="account-page">
+    <h2 class="text-primary mb-4">Account</h2>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5" data-testid="account-loading">
+            <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div>
+        </div>
+    }
+    else if (_error is not null)
+    {
+        <div class="alert alert-danger" data-testid="account-error">@_error</div>
+    }
+    else
+    {
+        <section class="mb-5" data-testid="account-email-section">
+            <h5>Email</h5>
+            <p class="mb-0" data-testid="account-email">@_email</p>
+        </section>
+
+        <section class="mb-5" data-testid="openrouter-key-section">
+            <h5>OpenRouter API key</h5>
+            <p class="text-muted">
+                With your own key, AI generation uses your OpenRouter account instead of the application's key.
+            </p>
+
+            @if (!_ownKey!.ProtectionAvailable)
+            {
+                <div class="alert alert-warning" data-testid="own-key-unavailable">Saving a personal OpenRouter API key is currently unavailable.</div>
+            }
+            else
+            {
+                @if (_ownKey.Unreadable)
+                {
+                    <div class="alert alert-warning" data-testid="own-key-unreadable">Your saved key can no longer be read. Please enter it again.</div>
+                }
+
+                @if (_ownKey.HasKey)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-3 mb-3" data-testid="own-key-saved">
+                        <code class="fs-6" data-testid="own-key-masked">sk-or-v1-...@_ownKey.LastFour</code>
+                        <span class="badge @StateBadge(_ownKey.State)" data-testid="own-key-state">@StateText(_ownKey.State)</span>
+                        @if (!_isReplacing)
+                        {
+                            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="StartReplacing" data-testid="replace-own-key-button">Replace</button>
+                        }
+                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => _confirmRemove = true" data-testid="remove-own-key-button">Remove</button>
+                    </div>
+                }
+                else if (!_ownKey.Unreadable)
+                {
+                    <p data-testid="own-key-none">You have not saved a personal OpenRouter API key.</p>
+                }
+
+                @if (!_ownKey.HasKey || _isReplacing)
+                {
+                    <div class="d-flex flex-wrap gap-2 mb-3" style="max-width: 40rem;">
+                        <label for="own-key-input" class="visually-hidden">OpenRouter API key</label>
+                        <input id="own-key-input" type="password" class="form-control" style="flex: 1 1 20rem;"
+                               placeholder="sk-or-v1-..." autocomplete="off" spellcheck="false"
+                               value="@_keyInput" @oninput="e => _keyInput = e.Value?.ToString() ?? string.Empty"
+                               disabled="@(!RendererInfo.IsInteractive || _isSavingKey)" data-testid="own-key-input" />
+                        <button type="button" class="btn btn-primary" @onclick="SaveKey"
+                                disabled="@(!RendererInfo.IsInteractive || _isSavingKey)" data-testid="save-own-key-button">
+                            @if (_isSavingKey)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                            }
+                            Save key
+                        </button>
+                        @if (_isReplacing)
+                        {
+                            <button type="button" class="btn btn-secondary" @onclick="CancelReplacing" data-testid="cancel-replace-own-key-button">Cancel</button>
+                        }
+                    </div>
+                }
+            }
+
+            @if (_keyMessage is not null)
+            {
+                <div class="alert @(_keyMessageIsError ? "alert-danger" : "alert-success")" role="status" data-testid="own-key-message">@_keyMessage</div>
+            }
+        </section>
+
+        <section class="mb-5" style="max-width: 32rem;" data-testid="change-password-section">
+            <h5>Change password</h5>
+            <div class="mb-3">
+                <label for="current-password-input" class="form-label">Current password</label>
+                <input id="current-password-input" type="password" class="form-control" autocomplete="current-password"
+                       value="@_currentPassword" @oninput="e => _currentPassword = e.Value?.ToString() ?? string.Empty"
+                       disabled="@(!RendererInfo.IsInteractive || _isChangingPassword)" data-testid="current-password-input" />
+            </div>
+            <div class="mb-3">
+                <label for="new-password-input" class="form-label">New password</label>
+                <input id="new-password-input" type="password" class="form-control" autocomplete="new-password"
+                       value="@_newPassword" @oninput="e => _newPassword = e.Value?.ToString() ?? string.Empty"
+                       disabled="@(!RendererInfo.IsInteractive || _isChangingPassword)" data-testid="new-password-input" />
+                <div class="form-text">3 to 128 characters, at least one digit.</div>
+            </div>
+            <div class="mb-3">
+                <label for="confirm-password-input" class="form-label">Confirm new password</label>
+                <input id="confirm-password-input" type="password" class="form-control" autocomplete="new-password"
+                       value="@_confirmPassword" @oninput="e => _confirmPassword = e.Value?.ToString() ?? string.Empty"
+                       disabled="@(!RendererInfo.IsInteractive || _isChangingPassword)" data-testid="confirm-password-input" />
+                @if (ShowPasswordMismatch)
+                {
+                    <div class="form-text text-danger" data-testid="password-mismatch-message">Passwords don't match.</div>
+                }
+            </div>
+            <div class="form-check mb-3">
+                <input id="disconnect-apps-checkbox" type="checkbox" class="form-check-input" checked="@_disconnectApps"
+                       @onchange="e => _disconnectApps = e.Value is true"
+                       disabled="@(!RendererInfo.IsInteractive || _isChangingPassword)" data-testid="disconnect-apps-checkbox" />
+                <label for="disconnect-apps-checkbox" class="form-check-label">Also disconnect all connected apps</label>
+            </div>
+            <button type="button" class="btn btn-primary" @onclick="ChangePassword"
+                    disabled="@(!RendererInfo.IsInteractive || _isChangingPassword)" data-testid="change-password-button">
+                @if (_isChangingPassword)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                }
+                Change password
+            </button>
+
+            @if (_passwordMessage is not null)
+            {
+                <div class="alert @(_passwordMessageIsError ? "alert-danger" : "alert-success") mt-3" role="status" data-testid="password-message">@_passwordMessage</div>
+            }
+        </section>
+    }
+
+    @if (_confirmRemove)
+    {
+        <div class="modal d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" data-testid="remove-own-key-modal">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Remove your OpenRouter key?</h5>
+                        <button type="button" class="btn-close" @onclick="() => _confirmRemove = false" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-0">AI generation will use the application's key, if there is one.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="() => _confirmRemove = false" data-testid="cancel-remove-own-key-button">Cancel</button>
+                        <button type="button" class="btn btn-danger" @onclick="ConfirmRemove" disabled="@_isRemoving" data-testid="confirm-remove-own-key-button">Remove</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private Guid _userId;
+    private bool _isLoading = true;
+    private string? _error;
+    private string? _email;
+    private OwnOpenRouterKey? _ownKey;
+
+    private string _keyInput = string.Empty;
+    private bool _isReplacing;
+    private bool _isSavingKey;
+    private bool _confirmRemove;
+    private bool _isRemoving;
+    private string? _keyMessage;
+    private bool _keyMessageIsError;
+
+    private string _currentPassword = string.Empty;
+    private string _newPassword = string.Empty;
+    private string _confirmPassword = string.Empty;
+    private bool _disconnectApps = true;
+    private bool _isChangingPassword;
+    private string? _passwordMessage;
+    private bool _passwordMessageIsError;
+
+    private bool ShowPasswordMismatch =>
+        _confirmPassword.Length > 0 && _newPassword.Length > 0 && !string.Equals(_newPassword, _confirmPassword, StringComparison.Ordinal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var claim = authState.User.FindFirst(ClaimTypes.NameIdentifier);
+        if (claim is null || !Guid.TryParse(claim.Value, out _userId))
+        {
+            _error = "Unable to determine current user.";
+            _isLoading = false;
+            return;
+        }
+
+        try
+        {
+            _email = (await UserService.GetByIdAsync(_userId)).Email;
+            _ownKey = await OwnKeyService.GetAsync(_userId);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.GetType().Name);
+            _error = "Your account could not be loaded. Please try again later.";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void StartReplacing()
+    {
+        _isReplacing = true;
+        _keyMessage = null;
+    }
+
+    private void CancelReplacing()
+    {
+        _isReplacing = false;
+        _keyInput = string.Empty;
+    }
+
+    private async Task SaveKey()
+    {
+        if (_isSavingKey) return;
+        _isSavingKey = true;
+        var key = _keyInput;
+        // The field never keeps a key once it has been submitted (spec "The key is never shown in full again").
+        _keyInput = string.Empty;
+        try
+        {
+            var outcome = await OwnKeyService.SaveAsync(_userId, key);
+            (_keyMessage, _keyMessageIsError) = MessageFor(outcome);
+            if (!_keyMessageIsError)
+            {
+                _isReplacing = false;
+            }
+
+            _ownKey = await OwnKeyService.GetAsync(_userId);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.GetType().Name);
+            (_keyMessage, _keyMessageIsError) = ("The key could not be saved. Please try again later.", true);
+        }
+        finally
+        {
+            _isSavingKey = false;
+        }
+    }
+
+    private async Task ConfirmRemove()
+    {
+        if (_isRemoving) return;
+        _isRemoving = true;
+        try
+        {
+            await OwnKeyService.RemoveAsync(_userId);
+            _ownKey = await OwnKeyService.GetAsync(_userId);
+            _isReplacing = false;
+            (_keyMessage, _keyMessageIsError) = ("Your key was removed.", false);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.GetType().Name);
+            (_keyMessage, _keyMessageIsError) = ("The key could not be removed. Please try again later.", true);
+        }
+        finally
+        {
+            _isRemoving = false;
+            _confirmRemove = false;
+        }
+    }
+
+    /// <summary>
+    /// Spec account-settings, "Change password" and "Disconnecting connected apps on password change". The fields are
+    /// emptied whatever the outcome, and passwords are never written anywhere.
+    /// </summary>
+    private async Task ChangePassword()
+    {
+        if (_isChangingPassword) return;
+        _isChangingPassword = true;
+        var command = new ChangePasswordCommand(_userId, _currentPassword, _newPassword, _confirmPassword);
+        _currentPassword = _newPassword = _confirmPassword = string.Empty;
+        _passwordMessage = null;
+        try
+        {
+            (_passwordMessage, _passwordMessageIsError) = await ChangePasswordAndDisconnectAsync(command);
+        }
+        finally
+        {
+            _isChangingPassword = false;
+        }
+    }
+
+    private async Task<(string Message, bool IsError)> ChangePasswordAndDisconnectAsync(ChangePasswordCommand command)
+    {
+        try
+        {
+            await UserService.ChangePasswordAsync(command);
+        }
+        catch (ValidationException ex)
+        {
+            return (string.Join(" ", ex.Errors.Select(e => e.ErrorMessage).Distinct()), true);
+        }
+        catch (Exception ex) when (ex is InvalidCurrentPasswordException or TooManyAttemptsException)
+        {
+            return (ex.Message, true);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.GetType().Name);
+            return ("The password could not be changed. Please try again later.", true);
+        }
+
+        const string changed = "Your password has been changed.";
+        if (!_disconnectApps)
+        {
+            return (changed, false);
+        }
+
+        try
+        {
+            var count = await ConnectedAppsService.DisconnectAllAsync(_userId);
+            return count switch
+            {
+                0 => (changed, false),
+                1 => (changed + " 1 connected app was disconnected.", false),
+                _ => (changed + $" {count} connected apps were disconnected.", false)
+            };
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.GetType().Name);
+            return ("Your password has been changed, but the connected apps could not be disconnected. Disconnect them on the Connected apps page.", true);
+        }
+    }
+
+    /// <summary>The texts of spec account-settings, "A key is checked before it is saved".</summary>
+    private static (string Message, bool IsError) MessageFor(SaveOwnKeyOutcome outcome) => outcome switch
+    {
+        SaveOwnKeyOutcome.Empty => ("Enter a key.", true),
+        SaveOwnKeyOutcome.TooLong => ($"The key is too long: at most {OwnOpenRouterKeyRules.MaxLength} characters.", true),
+        SaveOwnKeyOutcome.ProtectionUnavailable => ("Saving a personal OpenRouter API key is currently unavailable.", true),
+        SaveOwnKeyOutcome.Rejected => ("OpenRouter rejected this key. Check that you copied it whole.", true),
+        SaveOwnKeyOutcome.SavedNoCredits => ("Saved. This key has no credits left, so AI generation will not work until you add credits.", false),
+        SaveOwnKeyOutcome.SavedUnchecked => ("Saved, but OpenRouter could not be reached to check the key.", false),
+        _ => ("Saved. AI generation now uses your key.", false)
+    };
+
+    private static string StateText(AiKeyState? state) => state switch
+    {
+        AiKeyState.Available => "Working",
+        AiKeyState.Rejected => "Rejected by OpenRouter",
+        AiKeyState.NoCredits => "No credits left",
+        _ => "Could not be checked"
+    };
+
+    private static string StateBadge(AiKeyState? state) => state switch
+    {
+        AiKeyState.Available => "bg-success",
+        AiKeyState.Rejected => "bg-danger",
+        AiKeyState.NoCredits => "bg-warning text-dark",
+        _ => "bg-secondary"
+    };
+}

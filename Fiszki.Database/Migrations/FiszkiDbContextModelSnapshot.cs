@@ -148,6 +148,13 @@ namespace Fiszki.Database.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("OpenRouterKeyEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OpenRouterKeyLastFour")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text");

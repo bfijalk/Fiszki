@@ -25,9 +25,15 @@ public interface IOpenRouterChatService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Creates a new chat session for the specified model
+    /// Asks OpenRouter about an API key through its key-information endpoint, with a short timeout of its own.
+    /// Never throws for an OpenRouter or network problem: those give <see cref="KeyCheckOutcome.Unknown"/>.
     /// </summary>
-    ChatSession CreateSession(string model);
+    Task<KeyCheckResult> CheckKeyAsync(string apiKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates a new chat session for the specified model, whose requests are sent with the given API key
+    /// </summary>
+    ChatSession CreateSession(string model, string apiKey);
 
     /// <summary>
     /// Sets the system message for a chat session

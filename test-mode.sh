@@ -3,10 +3,15 @@
 # Script to test the application in test mode locally
 echo "Starting Fiszki application in test mode..."
 
-# Check if OpenRouter API key is provided via environment variable
+# AI generation: the fake model by default, so browser tests run offline and free. With OPENROUTER_API_KEY set,
+# the real model is used with that key instead (spec ai-generation-availability, "Fake AI model in test mode").
 if [ -n "$OPENROUTER_API_KEY" ]; then
-    echo "Using OpenRouter API key from environment variable"
+    echo "Using OpenRouter API key from environment variable (real model)"
     export OpenRouter__ApiKey="$OPENROUTER_API_KEY"
+    export OpenRouter__UseFakeModel=false
+else
+    echo "No OPENROUTER_API_KEY: AI generation uses the fake model"
+    export OpenRouter__UseFakeModel=true
 fi
 
 # Send traces to the local monitoring stack (monitoring/compose.yaml). Harmless when the stack is not running:
@@ -36,9 +41,10 @@ for i in {1..30}; do
         echo "4. empty@example.com (password: empty123) - Basic User (NO flashcards)"
         echo "5. empty2@example.com (password: empty2123) - Basic User (NO flashcards)"
         echo "6. empty3@example.com (password: empty3123) - Basic User (NO flashcards - dedicated for main tests)"
+        echo "7. rejectedkey@example.com (password: rejectedkey123) - Basic User whose own OpenRouter key is rejected (AI generation not available)"
         echo ""
         echo "The database is seeded with:"
-        echo "- 6 test users with different roles and flashcard counts"
+        echo "- 7 test users with different roles, flashcard counts and keys"
         echo "- 6 sample flashcards with Polish translations"
         echo "- 5 learning progress entries with various review states"
         echo "- 3 users without flashcards for testing empty page scenarios"

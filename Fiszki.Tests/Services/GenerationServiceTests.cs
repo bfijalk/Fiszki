@@ -1,229 +1,257 @@
-using AutoFixture;
 using AutoFixture.Xunit2;
 using FluentAssertions;
 using FluentValidation;
 using FluentValidation.Results;
 using Fiszki.Services.Commands;
 using Fiszki.Services.Exceptions;
-using Fiszki.Services.Interfaces.OpenRouter;
+using Fiszki.Services.Exceptions.OpenRouter;
+using Fiszki.Services.Interfaces;
+using Fiszki.Services.Models.AiGeneration;
 using Fiszki.Services.Models.Generation;
-using Fiszki.Services.Models.OpenRouter;
 using Fiszki.Services.Services;
 using Fiszki.Tests.Helpers;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
 namespace Fiszki.Tests.Services;
 
+/// <summary>
+/// Generation jobs and saving proposals. Spec ai-generation-availability, "Generation is not started without an
+/// available key", "Failed generation shows an error", "Generation results update the key state"; design D3, D5.
+/// </summary>
 public class GenerationServiceTests : IDisposable
 {
-    private readonly Mock<ILogger<GenerationService>> _loggerMock;
-    private readonly Mock<IValidator<StartGenerationCommand>> _startValidatorMock;
-    private readonly Mock<IValidator<SaveProposalsCommand>> _saveValidatorMock;
-    private readonly Mock<IOpenRouterChatService> _openRouterServiceMock;
+    private const string Key = "sk-or-v1-resolved-key";
+
+    private readonly Mock<IValidator<StartGenerationCommand>> _startValidatorMock = new();
+    private readonly Mock<IValidator<SaveProposalsCommand>> _saveValidatorMock = new();
+    private readonly Mock<IAiGenerationAvailability> _availability = new();
+    private readonly Mock<IFlashcardProposalGenerator> _generator = new();
     private readonly GenerationService _generationService;
     private readonly Database.FiszkiDbContext _dbContext;
-    private readonly Fixture _fixture;
 
     public GenerationServiceTests()
     {
-        _loggerMock = new Mock<ILogger<GenerationService>>();
-        _startValidatorMock = new Mock<IValidator<StartGenerationCommand>>();
-        _saveValidatorMock = new Mock<IValidator<SaveProposalsCommand>>();
-        _openRouterServiceMock = new Mock<IOpenRouterChatService>();
         _dbContext = TestDbContextFactory.CreateInMemoryContext();
-        
         _generationService = new GenerationService(
-            _loggerMock.Object,
+            NullLogger<GenerationService>.Instance,
             _startValidatorMock.Object,
             _saveValidatorMock.Object,
             _dbContext,
-            _openRouterServiceMock.Object);
-        
-        _fixture = new Fixture();
-    }
-
-    public void Dispose()
-    {
-        _dbContext.Dispose();
-    }
-
-    [Theory]
-    [AutoData]
-    public async Task StartAsync_WithValidCommand_ShouldReturnGenerationJobDto(
-        string sourceText,
-        string language,
-        int maxCards)
-    {
-        // Arrange
-        var command = new StartGenerationCommand
-        {
-            SourceText = sourceText,
-            Language = language,
-            MaxCards = Math.Max(1, Math.Min(maxCards, 20)) // Clamp to valid range
-        };
+            _availability.Object,
+            _generator.Object);
 
         _startValidatorMock
             .Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ValidationResult());
+        KeyIs(AiKeyState.Available);
+        _generator
+            .Setup(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { new FlashcardProposalDto(Guid.NewGuid(), "kot", "cat", "Mam kota.", null) });
+    }
 
-        // Mock successful OpenRouter response
-        var mockSession = new ChatSession { Model = "test-model" };
-        var mockProposals = new List<FlashcardProposalDto>
+    public void Dispose() => _dbContext.Dispose();
+
+    private void KeyIs(AiKeyState state, AiKeySource source = AiKeySource.Application)
+    {
+        _availability.Setup(a => a.GetAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AiAvailability(state, source));
+        _availability.Setup(a => a.ResolveKeyAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ResolvedAiKey(state == AiKeyState.NotConfigured ? null : Key, source, false));
+    }
+
+    private void GeneratorThrows(Exception ex) =>
+        _generator
+            .Setup(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(ex);
+
+    private static StartGenerationCommand Command(Guid? userId = null) => new()
+    {
+        UserId = userId ?? Guid.NewGuid(),
+        SourceText = "test text about cats and dogs, long enough for the validator",
+        Language = "en",
+        MaxCards = 5
+    };
+
+    private async Task<GenerationStatusDto> RunToEndAsync(StartGenerationCommand command)
+    {
+        var job = await _generationService.StartAsync(command);
+        for (var i = 0; i < 200; i++)
         {
-            new(Guid.NewGuid(), "Front 1", "Back 1", "Example 1", null),
-            new(Guid.NewGuid(), "Front 2", "Back 2", "Example 2", null)
-        };
-
-        _openRouterServiceMock
-            .Setup(x => x.CreateSession(It.IsAny<string>()))
-            .Returns(mockSession);
-
-        _openRouterServiceMock
-            .Setup(x => x.CompleteStructuredAsync<FlashcardGenerationResponse>(
-                It.IsAny<ChatSession>(),
-                It.IsAny<JsonSchemaDescriptor>(),
-                It.IsAny<ChatCompletionOptions>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StructuredResult<FlashcardGenerationResponse>
+            var status = await _generationService.GetStatusAsync(job.JobId);
+            if (status.Status is GenerationStatusEnum.Completed or GenerationStatusEnum.Failed)
             {
-                Data = new FlashcardGenerationResponse
-                {
-                    Flashcards = mockProposals.Select(p => new FlashcardData
-                    {
-                        Front = p.Front,
-                        Back = p.Back,
-                        Example = p.Example ?? ""
-                    }).ToList()
-                },
-                RawJson = "{}",
-                BaseResult = new ChatCompletionResult
-                {
-                    Content = "generated json",
-                    Model = "test-model",
-                    Usage = new TokenUsage { PromptTokens = 10, CompletionTokens = 20, TotalTokens = 30 },
-                    RequestId = Guid.NewGuid().ToString(),
-                    FinishReason = "stop",
-                    Duration = TimeSpan.FromMilliseconds(5),
-                    Cost = 0m
-                }
-            });
+                return status;
+            }
 
-        // Act
-        var result = await _generationService.StartAsync(command);
+            await Task.Delay(10);
+        }
 
-        // Assert
-        result.Should().NotBeNull();
+        throw new TimeoutException("The generation job did not finish.");
+    }
+
+    [Fact]
+    public async Task StartAsync_WithValidCommand_ReturnsAQueuedJob()
+    {
+        var result = await _generationService.StartAsync(Command());
+
         result.JobId.Should().NotBeEmpty();
-        // Generation can be either queued for async processing or completed immediately
-        result.Status.Should().BeOneOf(GenerationStatusEnum.Queued, GenerationStatusEnum.Completed);
+        result.Status.Should().Be(GenerationStatusEnum.Queued);
         result.QueuedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
     }
 
-    [Theory]
-    [AutoData]
-    public async Task StartAsync_WithInvalidCommand_ShouldThrowValidationException(
-        string sourceText,
-        string language,
-        int maxCards)
+    [Fact]
+    public async Task StartAsync_WithInvalidCommand_ThrowsValidationException()
     {
-        // Arrange
-        var command = new StartGenerationCommand
-        {
-            SourceText = sourceText,
-            Language = language,
-            MaxCards = maxCards
-        };
-
         _startValidatorMock
             .Setup(v => v.ValidateAsync(It.IsAny<ValidationContext<StartGenerationCommand>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ValidationResult(new [] { new ValidationFailure("SourceText", "Validation failed") }));
-        var act = () => _generationService.StartAsync(command);
+            .ReturnsAsync(new ValidationResult(new[] { new ValidationFailure("SourceText", "Validation failed") }));
+
+        var act = () => _generationService.StartAsync(Command());
+
         await act.Should().ThrowAsync<ValidationException>().Where(e => e.Message.Contains("Validation failed"));
-
-        // Act & Assert
-        //var act = () => _generationService.StartAsync(command);
-        //await act.Should().ThrowAsync<ValidationException>()
-        //    .WithMessage("Validation failed");
     }
 
     [Fact]
-    public async Task GetStatusAsync_WithExistingJob_ShouldReturnGenerationStatusDto()
+    public async Task Generation_UsesTheKeyResolvedForTheUser()
     {
-        // Arrange
-        var command = new StartGenerationCommand
-        {
-            SourceText = "test text",
-            Language = "Polish",
-            MaxCards = 5
-        };
+        var userId = Guid.NewGuid();
 
-        _startValidatorMock
-            .Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ValidationResult());
+        var status = await RunToEndAsync(Command(userId));
 
-        // Start a job first
-        var jobResult = await _generationService.StartAsync(command);
+        status.Status.Should().Be(GenerationStatusEnum.Completed);
+        status.Proposals.Should().ContainSingle().Which.Front.Should().Be("kot");
+        _availability.Verify(a => a.ResolveKeyAsync(userId, It.IsAny<CancellationToken>()));
+        _generator.Verify(g => g.GenerateAsync(It.Is<StartGenerationCommand>(c => c.UserId == userId), Key, It.IsAny<CancellationToken>()));
+    }
 
-        // Act
-        var result = await _generationService.GetStatusAsync(jobResult.JobId);
+    [Theory]
+    [InlineData(AiKeyState.NotConfigured)]
+    [InlineData(AiKeyState.Rejected)]
+    [InlineData(AiKeyState.NoCredits)]
+    public async Task StartAsync_WithoutAnAvailableKey_IsRefused_AndNothingRuns(AiKeyState state)
+    {
+        KeyIs(state, AiKeySource.User);
 
-        // Assert
-        result.Should().NotBeNull();
-        result.JobId.Should().Be(jobResult.JobId);
-        result.Status.Should().BeOneOf(
-            GenerationStatusEnum.Queued,
-            GenerationStatusEnum.Generating,
-            GenerationStatusEnum.Completed,
-            GenerationStatusEnum.Failed);
+        var act = () => _generationService.StartAsync(Command());
+
+        (await act.Should().ThrowAsync<AiGenerationUnavailableException>())
+            .Which.Availability.Should().Be(new AiAvailability(state, AiKeySource.User));
+        _generator.Verify(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task GetStatusAsync_WithNonExistentJob_ShouldThrowGenerationException()
+    public async Task StartAsync_WhenTheKeyCouldNotBeChecked_StillRuns()
     {
-        // Arrange
+        KeyIs(AiKeyState.Unknown);
+
+        var status = await RunToEndAsync(Command());
+
+        status.Status.Should().Be(GenerationStatusEnum.Completed);
+    }
+
+    public static TheoryData<Exception, GenerationFailureKind, string> Failures => new()
+    {
+        { new OpenRouterAuthException("Authentication failed"), GenerationFailureKind.KeyRejected, GenerationService.FailedMessage },
+        { new OpenRouterInsufficientCreditsException("Insufficient credits"), GenerationFailureKind.NoCredits, GenerationService.FailedMessage },
+        { new OpenRouterRateLimitException("Rate limit exceeded"), GenerationFailureKind.RateLimited, GenerationService.RateLimitedMessage },
+        { new OpenRouterForbiddenException("Forbidden"), GenerationFailureKind.Other, GenerationService.FailedMessage },
+        { new OpenRouterTransientException("Server error"), GenerationFailureKind.Other, GenerationService.FailedMessage },
+        { new OpenRouterSchemaValidationException("Unreadable", new[] { "bad" }), GenerationFailureKind.Other, GenerationService.FailedMessage },
+        { new HttpRequestException("API unavailable"), GenerationFailureKind.Other, GenerationService.FailedMessage },
+    };
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public async Task FailedGeneration_FailsTheJobWithItsKind_AndNoProposals(Exception failure, GenerationFailureKind kind, string message)
+    {
+        GeneratorThrows(failure);
+
+        var status = await RunToEndAsync(Command());
+
+        status.Status.Should().Be(GenerationStatusEnum.Failed);
+        status.FailureKind.Should().Be(kind);
+        status.Error.Should().Be(message);
+        status.Proposals.Should().BeNull("no placeholder or sample cards are made");
+        status.ProposalsGenerated.Should().Be(0);
+    }
+
+    [Fact]
+    public void Messages_AreTheOnesOfTheSpec()
+    {
+        GenerationService.FailedMessage.Should().Be("AI generation failed. Please try again.");
+        GenerationService.RateLimitedMessage.Should().Be("Too many requests to the AI service. Please try again in a moment.");
+    }
+
+    public static TheoryData<Exception, AiCallRefusal> KeyRefusals => new()
+    {
+        { new OpenRouterAuthException("refused"), AiCallRefusal.Unauthorized },
+        { new OpenRouterInsufficientCreditsException("refused"), AiCallRefusal.PaymentRequired },
+        { new OpenRouterForbiddenException("refused"), AiCallRefusal.Forbidden },
+    };
+
+    [Theory]
+    [MemberData(nameof(KeyRefusals))]
+    public async Task RefusalsAboutTheKey_AreReportedToTheKeyStates(Exception failure, AiCallRefusal refusal)
+    {
+        GeneratorThrows(failure);
+
+        await RunToEndAsync(Command());
+
+        _availability.Verify(a => a.Report(Key, refusal), Times.Once);
+    }
+
+    [Fact]
+    public async Task OtherFailures_AreNotReportedToTheKeyStates()
+    {
+        GeneratorThrows(new OpenRouterRateLimitException("Rate limit exceeded"));
+
+        await RunToEndAsync(Command());
+
+        _availability.Verify(a => a.Report(It.IsAny<string>(), It.IsAny<AiCallRefusal>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_WithExistingJob_ReturnsItsStatus()
+    {
+        var job = await _generationService.StartAsync(Command());
+
+        var result = await _generationService.GetStatusAsync(job.JobId);
+
+        result.JobId.Should().Be(job.JobId);
+        result.Status.Should().BeOneOf(GenerationStatusEnum.Queued, GenerationStatusEnum.Generating, GenerationStatusEnum.Completed);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_WithNonExistentJob_ThrowsGenerationException()
+    {
         var nonExistentJobId = Guid.NewGuid();
 
-        // Act & Assert
         var act = () => _generationService.GetStatusAsync(nonExistentJobId);
-        await act.Should().ThrowAsync<GenerationException>()
-            .WithMessage($"Generation job {nonExistentJobId} not found");
+
+        await act.Should().ThrowAsync<GenerationException>().WithMessage($"Generation job {nonExistentJobId} not found");
     }
 
     [Fact]
-    public async Task CancelAsync_WithExistingJob_ShouldCancelJob()
+    public async Task CancelAsync_WithExistingJob_CancelsTheJob()
     {
-        // Arrange
-        var command = new StartGenerationCommand
-        {
-            SourceText = "test text",
-            Language = "Polish",
-            MaxCards = 5
-        };
+        var never = new TaskCompletionSource<IReadOnlyList<FlashcardProposalDto>>();
+        _generator
+            .Setup(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(never.Task);
+        var job = await _generationService.StartAsync(Command());
 
-        _startValidatorMock
-            .Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ValidationResult());
+        await _generationService.CancelAsync(job.JobId);
 
-        var jobResult = await _generationService.StartAsync(command);
-
-        // Act
-        await _generationService.CancelAsync(jobResult.JobId);
-
-        // Assert
-        var status = await _generationService.GetStatusAsync(jobResult.JobId);
-        status.Status.Should().Be(GenerationStatusEnum.Canceled);
+        (await _generationService.GetStatusAsync(job.JobId)).Status.Should().Be(GenerationStatusEnum.Canceled);
     }
 
     [Fact]
-    public async Task CancelAsync_WithNonExistentJob_ShouldBeIdempotent()
+    public async Task CancelAsync_WithNonExistentJob_IsIdempotent()
     {
-        // Arrange
-        var nonExistentJobId = Guid.NewGuid();
+        var act = () => _generationService.CancelAsync(Guid.NewGuid());
 
-        // Act & Assert - Should not throw
-        var act = () => _generationService.CancelAsync(nonExistentJobId);
         await act.Should().NotThrowAsync();
     }
 
@@ -231,30 +259,19 @@ public class GenerationServiceTests : IDisposable
     [AutoData]
     public async Task SaveProposalsAsync_WithValidCommand_ShouldSaveAcceptedProposals(Guid userId)
     {
-        // Arrange
         var proposals = new List<FlashcardProposalDto>
         {
             new(Guid.NewGuid(), "Front 1", "Back 1", "Example 1", null, true, false),
             new(Guid.NewGuid(), "Front 2", "Back 2", "Example 2", null, false, true),
             new(Guid.NewGuid(), "Front 3", "Back 3", "Example 3", null, true, false)
         };
-
-        var command = new SaveProposalsCommand
-        {
-            Proposals = proposals
-        };
-
         _saveValidatorMock
             .Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ValidationResult());
 
-        // Act
-        var result = await _generationService.SaveProposalsAsync(userId, command);
+        var result = await _generationService.SaveProposalsAsync(userId, new SaveProposalsCommand { Proposals = proposals });
 
-        // Assert
-        result.Should().HaveCount(2); // Only accepted and not rejected proposals
-        
-        // Verify flashcards were saved to database
+        result.Should().HaveCount(2);
         var savedFlashcards = _dbContext.Flashcards.Where(f => f.UserId == userId).ToList();
         savedFlashcards.Should().HaveCount(2);
         savedFlashcards.Should().OnlyContain(f => f.CreationSource == Database.Entities.CreationSource.Ai);
@@ -264,116 +281,31 @@ public class GenerationServiceTests : IDisposable
     [AutoData]
     public async Task SaveProposalsAsync_WithNoAcceptedProposals_ShouldReturnEmptyList(Guid userId)
     {
-        // Arrange
         var proposals = new List<FlashcardProposalDto>
         {
             new(Guid.NewGuid(), "Front 1", "Back 1", "Example 1", null, false, true),
             new(Guid.NewGuid(), "Front 2", "Back 2", "Example 2", null, false, true)
         };
-
-        var command = new SaveProposalsCommand
-        {
-            Proposals = proposals
-        };
-
         _saveValidatorMock
             .Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ValidationResult());
 
-        // Act
-        var result = await _generationService.SaveProposalsAsync(userId, command);
+        var result = await _generationService.SaveProposalsAsync(userId, new SaveProposalsCommand { Proposals = proposals });
 
-        // Assert
         result.Should().BeEmpty();
-        
-        // Verify no flashcards were saved to database
-        var savedFlashcards = _dbContext.Flashcards.Where(f => f.UserId == userId).ToList();
-        savedFlashcards.Should().BeEmpty();
+        _dbContext.Flashcards.Where(f => f.UserId == userId).Should().BeEmpty();
     }
 
     [Theory]
     [AutoData]
     public async Task SaveProposalsAsync_WithInvalidCommand_ShouldThrowValidationException(Guid userId)
     {
-        // Arrange
-        var command = new SaveProposalsCommand
-        {
-            Proposals = new List<FlashcardProposalDto>()
-        };
-
         _saveValidatorMock
             .Setup(v => v.ValidateAsync(It.IsAny<ValidationContext<SaveProposalsCommand>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ValidationResult(new [] { new ValidationFailure("Proposals", "Validation failed") }));
-        var actInvalid = () => _generationService.SaveProposalsAsync(userId, command);
-        await actInvalid.Should().ThrowAsync<ValidationException>().Where(e => e.Message.Contains("Validation failed"));
+            .ReturnsAsync(new ValidationResult(new[] { new ValidationFailure("Proposals", "Validation failed") }));
+
+        var act = () => _generationService.SaveProposalsAsync(userId, new SaveProposalsCommand { Proposals = new List<FlashcardProposalDto>() });
+
+        await act.Should().ThrowAsync<ValidationException>().Where(e => e.Message.Contains("Validation failed"));
     }
-
-    [Theory]
-    [AutoData]
-    public async Task StartAsync_WhenOpenRouterFails_ShouldFallbackToMockGeneration(
-        string sourceText,
-        string language,
-        int maxCards)
-    {
-        // Arrange
-        var command = new StartGenerationCommand
-        {
-            SourceText = sourceText,
-            Language = language,
-            MaxCards = Math.Max(1, Math.Min(maxCards, 20))
-        };
-
-        _startValidatorMock
-            .Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ValidationResult());
-
-        var mockSession = new ChatSession { Model = "test-model" };
-        _openRouterServiceMock
-            .Setup(x => x.CreateSession(It.IsAny<string>()))
-            .Returns(mockSession);
-
-        // Simulate OpenRouter API failure
-        _openRouterServiceMock
-            .Setup(x => x.CompleteStructuredAsync<FlashcardGenerationResponse>(
-                It.IsAny<ChatSession>(),
-                It.IsAny<JsonSchemaDescriptor>(),
-                It.IsAny<ChatCompletionOptions>(),
-                It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new HttpRequestException("API unavailable"));
-
-        // Act
-        var result = await _generationService.StartAsync(command);
-
-        // Assert
-        result.Should().NotBeNull();
-        result.Status.Should().Be(GenerationStatusEnum.Queued);
-
-        // Wait a bit for background processing and then check status
-        await Task.Delay(100);
-        var status = await _generationService.GetStatusAsync(result.JobId);
-        
-        // Should either be completed (with mock data) or failed, but not still generating
-        status.Status.Should().BeOneOf(GenerationStatusEnum.Completed, GenerationStatusEnum.Failed);
-        
-        if (status.Status == GenerationStatusEnum.Completed)
-        {
-            status.Proposals.Should().NotBeEmpty();
-            status.Proposals.Should().OnlyContain(p => 
-                p.Front.Contains("Polish Word") && 
-                p.Back.Contains("English Translation"));
-        }
-    }
-}
-
-// Helper classes for testing
-public class FlashcardGenerationResponse
-{
-    public List<FlashcardData> Flashcards { get; set; } = new();
-}
-
-public class FlashcardData
-{
-    public string Front { get; set; } = string.Empty;
-    public string Back { get; set; } = string.Empty;
-    public string Example { get; set; } = string.Empty;
 }

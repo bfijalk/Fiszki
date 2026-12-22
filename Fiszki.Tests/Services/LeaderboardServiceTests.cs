@@ -2,6 +2,7 @@ using FluentAssertions;
 using Fiszki.Database;
 using Fiszki.Database.Entities;
 using Fiszki.Services;
+using Fiszki.Services.Hosting;
 using Fiszki.Services.Exceptions;
 using Fiszki.Services.Interfaces;
 using Fiszki.Services.Services;
@@ -379,7 +380,7 @@ public class LeaderboardServiceTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddSingleton(_db);
-        services.AddFiszkiServices(new ConfigurationBuilder().Build());
+        services.AddFiszkiServices(new ConfigurationBuilder().Build(), new FiszkiServicesHostOptions());
 
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();

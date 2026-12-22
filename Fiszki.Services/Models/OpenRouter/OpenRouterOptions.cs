@@ -11,6 +11,18 @@ public sealed class OpenRouterOptions
     public string ApiKey { get; init; } = string.Empty;
 
     /// <summary>
+    /// The 256-bit key, in base64, that encrypts the OpenRouter keys users save on the Account page
+    /// (design D7). Without it, saving a personal key is unavailable, except in Development and test mode,
+    /// where a temporary key is used. Never logged.
+    /// </summary>
+    public string? UserKeyEncryptionKey { get; init; }
+
+    /// <summary>
+    /// Whether the fake AI model is used. Honored only in the website's test mode (design D6).
+    /// </summary>
+    public bool UseFakeModel { get; init; }
+
+    /// <summary>
     /// Base URI for OpenRouter API
     /// </summary>
     public Uri? BaseUri { get; init; } = new("https://openrouter.ai/api/v1/");

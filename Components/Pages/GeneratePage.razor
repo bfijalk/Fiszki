@@ -8,7 +8,29 @@
 
 <div class="container mt-4">
     <h4 class="mb-4">Generate Flashcards</h4>
-    
+
+    @if (_isCheckingAvailability)
+    {
+        <div class="p-4 border rounded bg-light d-flex align-items-center gap-2" data-testid="ai-availability-loading">
+            <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
+            <span>Checking AI generation...</span>
+        </div>
+    }
+    else if (AiUnavailable)
+    {
+        @* Spec ai-generation-availability, "Generate page when AI generation is not available": no form, only why
+           and the way to manual creation. *@
+        <div class="p-4 border rounded bg-light" data-testid="ai-unavailable-notice">
+            <h5 class="mb-2" data-testid="ai-unavailable-heading">AI generation is not available</h5>
+            <p class="mb-2"><AiUnavailableReason Availability="_availability!" /></p>
+            <p class="mb-3" data-testid="ai-unavailable-manual-hint">You can still create flashcards manually.</p>
+            <button type="button" class="btn btn-primary" @onclick="HandleCreateManually" data-testid="create-manually-from-generate-button">
+                <i class="bi bi-plus-circle me-2"></i>Create flashcard manually
+            </button>
+        </div>
+    }
+    else
+    {
     <div class="d-flex flex-column gap-4">
         <SourceInputForm 
             Value="@_state.Source" 
@@ -22,7 +44,7 @@
         }
         else if (_state.ErrorMessage != null)
         {
-            <ErrorState Message="@_state.ErrorMessage" OnRetry="HandleRetry" />
+            <ErrorState Message="@_state.ErrorMessage" OnRetry="HandleRetry" OnCreateManually="HandleCreateManually" />
         }
         else
         {
@@ -49,6 +71,7 @@
             }
         }
     </div>
+    }
 </div>
 
 @if (_state.Status == GenerationStatusEnum.Generating)

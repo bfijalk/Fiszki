@@ -28,7 +28,7 @@ public class UserServiceTests : IDisposable
         _loginValidatorMock = new Mock<IValidator<LoginCommand>>();
         _dbContext = TestDbContextFactory.CreateInMemoryContext();
         _userService = new UserService(_dbContext, _registerValidatorMock.Object, _loginValidatorMock.Object,
-            new LoginAttemptLimiter(TimeProvider.System));
+            new LoginAttemptLimiter(TimeProvider.System), new Fiszki.Services.Validation.ChangePasswordCommandValidator(), TimeProvider.System);
         _fixture = new Fixture();
     }
 

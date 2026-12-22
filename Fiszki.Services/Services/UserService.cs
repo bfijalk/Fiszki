@@ -17,17 +17,23 @@ public class UserService : IUserService
     private readonly IValidator<RegisterUserCommand> _registerValidator;
     private readonly IValidator<LoginCommand> _loginValidator;
     private readonly ILoginAttemptLimiter _loginAttemptLimiter;
+    private readonly IValidator<ChangePasswordCommand> _changePasswordValidator;
+    private readonly TimeProvider _time;
 
     public UserService(
         FiszkiDbContext db,
         IValidator<RegisterUserCommand> registerValidator,
         IValidator<LoginCommand> loginValidator,
-        ILoginAttemptLimiter loginAttemptLimiter)
+        ILoginAttemptLimiter loginAttemptLimiter,
+        IValidator<ChangePasswordCommand> changePasswordValidator,
+        TimeProvider time)
     {
         _db = db;
         _registerValidator = registerValidator;
         _loginValidator = loginValidator;
         _loginAttemptLimiter = loginAttemptLimiter;
+        _changePasswordValidator = changePasswordValidator;
+        _time = time;
     }
 
     public async Task<UserDto> RegisterAsync(RegisterUserCommand command, CancellationToken ct = default)
@@ -102,6 +108,38 @@ public class UserService : IUserService
             throw new DomainNotFoundException("User not found");
         }
         return user.ToDto();
+    }
+
+    public async Task ChangePasswordAsync(ChangePasswordCommand command, CancellationToken ct = default)
+    {
+        if (command is null) throw new ArgumentNullException(nameof(command));
+
+        // Rules first: a refused new password is not a guess of the current one, so it is not counted.
+        var vr = await _changePasswordValidator.ValidateAsync(new ValidationContext<ChangePasswordCommand>(command), ct);
+        if (!vr.IsValid)
+        {
+            throw new ValidationException("Validation failed", vr.Errors);
+        }
+
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == command.UserId, ct)
+                   ?? throw new DomainNotFoundException("User not found");
+
+        // The current password is checked like a sign-in (spec login-throttling, "One limit for every sign-in page").
+        if (_loginAttemptLimiter.IsBlocked(user.Email))
+        {
+            throw new TooManyAttemptsException();
+        }
+
+        if (!BCrypt.Net.BCrypt.Verify(command.CurrentPassword, user.PasswordHash))
+        {
+            _loginAttemptLimiter.RecordFailure(user.Email);
+            throw new InvalidCurrentPasswordException();
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(command.NewPassword, workFactor: 12);
+        user.UpdatedAt = _time.GetUtcNow().UtcDateTime;
+        await _db.SaveChangesAsync(ct);
+        _loginAttemptLimiter.Reset(user.Email);
     }
 
     public Task<bool> IsActiveAsync(Guid userId, CancellationToken ct = default) =>

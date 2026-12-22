@@ -59,7 +59,7 @@ public class OpenRouterChatService : IOpenRouterChatService
         {
             _logger.LogInformation("Starting OpenRouter completion for model {Model}", session.Model);
 
-            var response = await SendRequestAsync(requestPayload, cancellationToken);
+            var response = await SendRequestAsync(requestPayload, session.ApiKey, cancellationToken);
             var responseDto = await DeserializeResponseAsync<ChatCompletionResponseDto>(response, cancellationToken);
 
             var duration = DateTime.UtcNow - startTime;
@@ -118,14 +118,92 @@ public class OpenRouterChatService : IOpenRouterChatService
         }
     }
 
-    public ChatSession CreateSession(string model)
+    /// <summary>How long a key check may take before its outcome is unknown (design D1).</summary>
+    internal TimeSpan KeyCheckTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    public async Task<KeyCheckResult> CheckKeyAsync(string apiKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+            throw new ArgumentException("An API key is required", nameof(apiKey));
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(KeyCheckTimeout);
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "key");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+
+            using var response = await _httpClient.SendAsync(request, timeout.Token);
+            switch (response.StatusCode)
+            {
+                case System.Net.HttpStatusCode.OK:
+                    return ReadKeyDetails(await response.Content.ReadAsStringAsync(timeout.Token));
+                case System.Net.HttpStatusCode.Unauthorized:
+                    _logger.LogInformation("OpenRouter refused an API key as unauthorized during a key check");
+                    return new KeyCheckResult(KeyCheckOutcome.Unauthorized);
+                case System.Net.HttpStatusCode.PaymentRequired:
+                    _logger.LogInformation("OpenRouter answered a key check with payment required");
+                    return new KeyCheckResult(KeyCheckOutcome.PaymentRequired);
+                default:
+                    _logger.LogWarning("OpenRouter answered a key check with HTTP {StatusCode}", (int)response.StatusCode);
+                    return KeyCheckResult.Unknown;
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning("OpenRouter did not answer a key check within {Timeout}", KeyCheckTimeout);
+            return KeyCheckResult.Unknown;
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning("OpenRouter could not be reached for a key check: {Error}", ex.Message);
+            return KeyCheckResult.Unknown;
+        }
+    }
+
+    /// <summary>Reads <c>data.limit_remaining</c> and <c>data.expires_at</c>; an unreadable body is unknown.</summary>
+    private KeyCheckResult ReadKeyDetails(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            {
+                _logger.LogWarning("OpenRouter answered a key check without key details");
+                return KeyCheckResult.Unknown;
+            }
+
+            decimal? limitRemaining = data.TryGetProperty("limit_remaining", out var limit) && limit.ValueKind == JsonValueKind.Number
+                ? limit.GetDecimal()
+                : null;
+            DateTimeOffset? expiresAt = data.TryGetProperty("expires_at", out var expires)
+                                        && expires.ValueKind == JsonValueKind.String
+                                        && DateTimeOffset.TryParse(expires.GetString(), System.Globalization.CultureInfo.InvariantCulture,
+                                            System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed)
+                ? parsed
+                : null;
+
+            return new KeyCheckResult(KeyCheckOutcome.Accepted, limitRemaining, expiresAt);
+        }
+        catch (JsonException)
+        {
+            _logger.LogWarning("OpenRouter answered a key check with a body that could not be read");
+            return KeyCheckResult.Unknown;
+        }
+    }
+
+    public ChatSession CreateSession(string model, string apiKey)
     {
         if (string.IsNullOrWhiteSpace(model))
             throw new ArgumentException("Model cannot be null or empty", nameof(model));
+        if (string.IsNullOrWhiteSpace(apiKey))
+            throw new ArgumentException("An API key is required", nameof(apiKey));
 
         return new ChatSession
         {
             Model = model,
+            ApiKey = apiKey,
             SessionId = Guid.NewGuid().ToString()
         };
     }
@@ -185,7 +263,7 @@ public class OpenRouterChatService : IOpenRouterChatService
             _httpClient.BaseAddress = _options.BaseUri;
         }
 
-        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+        // The API key is not set here: each request carries the key of its session (design D1).
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("FiszkiOpenRouterClient/1.0");
 
         if (!string.IsNullOrWhiteSpace(_options.Referer))
@@ -203,11 +281,9 @@ public class OpenRouterChatService : IOpenRouterChatService
 
     private void ValidateOptions()
     {
-        if (string.IsNullOrWhiteSpace(_options.ApiKey))
-        {
-            throw new ArgumentException("OpenRouter API key is required", nameof(_options.ApiKey));
-        }
-
+        // No API key check here: the client must be creatable without any key, or the Generate page cannot
+        // be created and the user's connection ends (spec ai-generation-availability, "The website works
+        // without a key"). The key comes with each session.
         if (_options.RequestTimeout <= TimeSpan.Zero)
         {
             throw new ArgumentException("Request timeout must be positive", nameof(_options.RequestTimeout));
@@ -221,6 +297,9 @@ public class OpenRouterChatService : IOpenRouterChatService
 
         if (string.IsNullOrWhiteSpace(session.Model))
             throw new ArgumentException("Session model cannot be null or empty");
+
+        if (string.IsNullOrWhiteSpace(session.ApiKey))
+            throw new ArgumentException("Session has no API key");
 
         if (!session.Messages.Any())
             throw new ArgumentException("Session must contain at least one message");
@@ -257,7 +336,7 @@ public class OpenRouterChatService : IOpenRouterChatService
         );
     }
 
-    private async Task<HttpResponseMessage> SendRequestAsync(ChatCompletionRequestDto payload, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendRequestAsync(ChatCompletionRequestDto payload, string apiKey, CancellationToken cancellationToken)
     {
         var json = JsonSerializer.Serialize(payload, _jsonOptions);
         var content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -267,7 +346,10 @@ public class OpenRouterChatService : IOpenRouterChatService
 
         _logger.LogDebug("Sending OpenRouter request with correlation ID {CorrelationId}", correlationId);
 
-        var response = await _httpClient.PostAsync("chat/completions", content, cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions") { Content = content };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+
+        var response = await _httpClient.SendAsync(request, cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -308,8 +390,13 @@ public class OpenRouterChatService : IOpenRouterChatService
         switch (response.StatusCode)
         {
             case System.Net.HttpStatusCode.Unauthorized:
-            case System.Net.HttpStatusCode.Forbidden:
                 throw new OpenRouterAuthException($"Authentication failed: {errorContent}", correlationId);
+
+            case System.Net.HttpStatusCode.PaymentRequired:
+                throw new OpenRouterInsufficientCreditsException($"Insufficient credits: {errorContent}", correlationId);
+
+            case System.Net.HttpStatusCode.Forbidden:
+                throw new OpenRouterForbiddenException($"Forbidden: {errorContent}", correlationId);
 
             case System.Net.HttpStatusCode.NotFound:
                 throw new OpenRouterModelNotFoundException($"Model not found: {errorContent}", requestId: correlationId);

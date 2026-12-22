@@ -22,6 +22,12 @@ public interface IConnectedAppsService
     /// when the user never allowed that app, so another user's app cannot be touched.
     /// </summary>
     Task DisconnectAsync(Guid userId, string applicationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Disconnects every app the user allowed, as <see cref="DisconnectAsync"/> does for one, and returns how many
+    /// apps it disconnected (spec account-settings, "Disconnecting connected apps on password change").
+    /// </summary>
+    Task<int> DisconnectAllAsync(Guid userId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -105,6 +111,25 @@ public sealed class ConnectedAppsService : IConnectedAppsService
                 await _tokens.TryRevokeAsync(token, cancellationToken);
             }
         }
+    }
+
+    public async Task<int> DisconnectAllAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var applicationIds = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var authorization in ValidConsentsAsync(userId, cancellationToken))
+        {
+            if (await _authorizations.GetApplicationIdAsync(authorization, cancellationToken) is { } applicationId)
+            {
+                applicationIds.Add(applicationId);
+            }
+        }
+
+        foreach (var applicationId in applicationIds)
+        {
+            await DisconnectAsync(userId, applicationId, cancellationToken);
+        }
+
+        return applicationIds.Count;
     }
 
     /// <summary>The user's permanent consents that are still valid.</summary>

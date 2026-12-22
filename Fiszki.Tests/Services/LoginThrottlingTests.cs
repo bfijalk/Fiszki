@@ -24,7 +24,8 @@ public class LoginThrottlingTests : IDisposable
     public LoginThrottlingTests()
     {
         _limiter = new LoginAttemptLimiter(_clock);
-        _service = new UserService(_db, new RegisterUserCommandValidator(), new LoginCommandValidator(), _limiter);
+        _service = new UserService(_db, new RegisterUserCommandValidator(), new LoginCommandValidator(), _limiter,
+            new ChangePasswordCommandValidator(), _clock);
         AddUser(Email);
         AddUser("other@example.com");
         AddUser("inactive@example.com", isActive: false);
