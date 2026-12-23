@@ -131,6 +131,19 @@ jobs:
           --logger trx \
           --results-directory ./test-results
 
+    - name: 🗄️ Run database tests (SQL Server)
+      # Also when an earlier suite failed, so every suite reports; the job fails if any does. The tests start SQL
+      # Server in a container themselves, from the image of database/compose.yaml (change move-database-to-azure-sql,
+      # design D7). No coverage: what they check is the database engine, the code is covered by the unit tests.
+      if: ${{ !cancelled() }}
+      run: |
+        dotnet test Fiszki.DatabaseTests/Fiszki.DatabaseTests.csproj \
+          --configuration Release \
+          --no-build \
+          --verbosity normal \
+          --logger trx \
+          --results-directory ./test-results
+
     - name: 📊 Upload test results
       uses: actions/upload-artifact@v4
       if: always()

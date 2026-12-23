@@ -144,7 +144,8 @@ public static partial class OAuthServerSetup
 
         builder.Services.AddClientMetadataDocuments();
         builder.Services.AddScoped<ConnectedApps.IConnectedAppsService, ConnectedApps.ConnectedAppsService>();
-        builder.Services.AddHostedService<PreRegisteredClientsSeeder>();
+        // Before the start in test mode, in the background otherwise (change move-database-to-azure-sql, design D5).
+        builder.Services.AddHostedService(sp => ActivatorUtilities.CreateInstance<PreRegisteredClientsSeeder>(sp, isTestMode));
         builder.Services.AddAuthentication().AddOAuthSignInCookie(allowInsecureCookie: useEphemeralKeys);
 
         // Runs after OpenIddict and its ASP.NET Core integration have filled in their defaults,

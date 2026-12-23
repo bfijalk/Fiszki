@@ -45,7 +45,7 @@ public class ProductionLikeWebApplicationFactory : WebApplicationFactory<Program
 
         builder.ConfigureTestServices(services =>
         {
-            // Replace PostgreSQL with an in-memory database; every EF Core options registration goes.
+            // Replace SQL Server with an in-memory database; every EF Core options registration goes.
             foreach (var descriptor in services.Where(d =>
                          d.ServiceType == typeof(DbContextOptions<FiszkiDbContext>) ||
                          d.ServiceType == typeof(DbContextOptions) ||

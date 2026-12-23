@@ -10,7 +10,7 @@ namespace Fiszki.Services.Hosting;
 public static partial class StartupLog
 {
     [LoggerMessage(EventId = 1001, Level = LogLevel.Information,
-        Message = "Test mode: the in-memory test database is used instead of PostgreSQL")]
+        Message = "Test mode: the in-memory test database is used instead of SQL Server")]
     public static partial void TestDatabaseUsed(ILogger logger);
 
     [LoggerMessage(EventId = 1003, Level = LogLevel.Information, Message = "The database can be reached")]

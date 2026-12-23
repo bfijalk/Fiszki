@@ -27,36 +27,15 @@ public class FlashcardSteps : BaseSteps
 
     private string BaseUrl => (string)_scenarioContext[TestContextKeys.BaseUrl];
 
-    // Dummy data seeding step for UI-focused tests
+    // The application under test runs in test mode, whose in-memory database the test-mode seeder fills with the
+    // seeded users' flashcards at start (TestDataSeeder). The tests cannot reach that database, so this step only
+    // states the precondition (change move-database-to-azure-sql, design D9).
     [Given("I have dummy flashcards in my account")]
     [When("I have dummy flashcards in my account")]
-    public async Task GivenIHaveDummyFlashcardsInMyAccount()
+    public Task GivenIHaveDummyFlashcardsInMyAccount()
     {
-        // Use the same connection string pattern as DatabaseCleanupHooks
-        var connectionString = Environment.GetEnvironmentVariable("FISZKI_DB_CONNECTION_STRING") 
-            ?? "Host=localhost;Port=5434;Database=fiszki_dev;Username=postgres;Password=postgres";
-        
-        // Get the test user email from scenario context - this is the same user that's logging in
-        var testEmail = _scenarioContext[TestContextKeys.TestUserEmail]?.ToString()
-            ?? throw new InvalidOperationException("Test user email not found in scenario context. Ensure the test user management hooks are properly configured.");
-        
-        Console.WriteLine("[Test Setup] Seeding dummy flashcards for test user: " + testEmail);
-        
-        try
-        {
-            var seedingService = new TestFlashcardSeedingService(connectionString);
-            await seedingService.EnsureDummyFlashcardsExistAsync(testEmail);
-            
-            Console.WriteLine("[Test Setup] Dummy flashcards have been seeded for UI testing");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine("[Test Setup] Warning: Could not seed dummy flashcards - " + ex.Message);
-            Console.WriteLine("[Test Setup] This may indicate database connectivity issues. Tests may fail if they rely on existing flashcard data.");
-            
-            // Don't throw the exception - let the test continue and fail more gracefully if needed
-            // This allows tests that don't strictly require dummy data to potentially still pass
-        }
+        Console.WriteLine("[Test Setup] Using the flashcards the test-mode seeder created for the test user");
+        return Task.CompletedTask;
     }
 
     // Navigation steps
