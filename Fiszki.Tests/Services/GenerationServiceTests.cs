@@ -10,7 +10,8 @@ using Fiszki.Services.Models.AiGeneration;
 using Fiszki.Services.Models.Generation;
 using Fiszki.Services.Services;
 using Fiszki.Tests.Helpers;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Moq;
 using Xunit;
 
@@ -28,6 +29,7 @@ public class GenerationServiceTests : IDisposable
     private readonly Mock<IValidator<SaveProposalsCommand>> _saveValidatorMock = new();
     private readonly Mock<IAiGenerationAvailability> _availability = new();
     private readonly Mock<IFlashcardProposalGenerator> _generator = new();
+    private readonly FakeLogger<GenerationService> _logger = new();
     private readonly GenerationService _generationService;
     private readonly Database.FiszkiDbContext _dbContext;
 
@@ -35,7 +37,7 @@ public class GenerationServiceTests : IDisposable
     {
         _dbContext = TestDbContextFactory.CreateInMemoryContext();
         _generationService = new GenerationService(
-            NullLogger<GenerationService>.Instance,
+            _logger,
             _startValidatorMock.Object,
             _saveValidatorMock.Object,
             _dbContext,
@@ -175,6 +177,57 @@ public class GenerationServiceTests : IDisposable
         status.Error.Should().Be(message);
         status.Proposals.Should().BeNull("no placeholder or sample cards are made");
         status.ProposalsGenerated.Should().Be(0);
+    }
+
+    // Spec observability, "No credentials or user content in logs", scenario "Flashcard generation" (change
+    // add-log-export, design D7).
+
+    private const string DistinctiveSourceText = "zrodlo-7f3a91 a source text no log may ever contain, long enough";
+
+    [Fact]
+    public async Task CompletedGeneration_IsLoggedWithTheSourceLength_NeverTheSourceText()
+    {
+        var command = Command() with { SourceText = DistinctiveSourceText };
+
+        var status = await RunToEndAsync(command);
+
+        status.Status.Should().Be(GenerationStatusEnum.Completed);
+        var records = _logger.Collector.GetSnapshot();
+        var queued = records.Single(r => r.Id.Name == "GenerationQueued");
+        queued.Level.Should().Be(LogLevel.Information);
+        queued.GetStructuredStateValue("SourceLength").Should().Be(DistinctiveSourceText.Length.ToString());
+        queued.GetStructuredStateValue("UserId").Should().Be(command.UserId.ToString());
+        var completed = records.Single(r => r.Id.Name == "GenerationCompleted");
+        completed.GetStructuredStateValue("ProposalCount").Should().Be("1");
+        records.Should().NotContain(r => r.Message.Contains("zrodlo-7f3a91")
+                                         || r.StructuredState!.Any(kv => (kv.Value ?? "").Contains("zrodlo-7f3a91")),
+            "the source text is user content");
+    }
+
+    public static TheoryData<Exception, LogLevel, bool> FailureLevels => new()
+    {
+        { new OpenRouterAuthException("Authentication failed"), LogLevel.Warning, false },
+        { new OpenRouterInsufficientCreditsException("Insufficient credits"), LogLevel.Warning, false },
+        { new OpenRouterRateLimitException("Rate limit exceeded"), LogLevel.Warning, false },
+        { new OpenRouterForbiddenException("Forbidden"), LogLevel.Warning, false },
+        { new OpenRouterTransientException("Server error"), LogLevel.Error, true },
+        { new HttpRequestException("API unavailable"), LogLevel.Error, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(FailureLevels))]
+    public async Task FailedGeneration_IsAWarningWhenOpenRouterRefused_AndAnErrorWithTheExceptionOtherwise(
+        Exception failure, LogLevel level, bool withException)
+    {
+        GeneratorThrows(failure);
+
+        await RunToEndAsync(Command() with { SourceText = DistinctiveSourceText });
+
+        var failed = _logger.Collector.GetSnapshot().Single(r => r.Level >= LogLevel.Warning);
+        failed.Level.Should().Be(level);
+        failed.Id.Name.Should().Be(withException ? "GenerationFailedUnexpectedly" : "GenerationFailed");
+        (failed.Exception is not null).Should().Be(withException, "an expected refusal is logged without a stack trace");
+        failed.Message.Should().NotContain("zrodlo-7f3a91");
     }
 
     [Fact]

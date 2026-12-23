@@ -232,15 +232,17 @@ dotnet format
 dotnet analyze
 ```
 
-### Local Monitoring (metrics and traces)
+### Local Monitoring (metrics, traces and logs)
 
 When the website or the MCP server runs locally, it collects metrics with OpenTelemetry and serves them at
-`/metrics` in the Prometheus format, without sign-in. When an OTLP endpoint is configured, it also sends traces.
-The stack in `monitoring/` collects and shows both: **Prometheus** for metrics, **Tempo** for traces and
-**Grafana** for looking at them. Use it to see the traffic a browser test run generates.
+`/metrics` in the Prometheus format, without sign-in. When an OTLP endpoint is configured, it also sends traces,
+and when a logs endpoint is configured, its logs. The stack in `monitoring/` collects and shows all three:
+**Prometheus** for metrics, **Tempo** for traces, **Loki** for logs and **Grafana** for looking at them. Use it to
+see the traffic a browser test run generates and what the applications logged while doing it.
 
-This only happens in local development and test mode: the deployed applications serve no `/metrics` and send no
-traces, and CI does not use the stack.
+Metrics and traces only happen in local development and test mode: the deployed applications serve no `/metrics`
+and send no traces, and CI does not use the stack. Logs are sent wherever a logs endpoint is configured (see
+*Logs of the deployed applications* below).
 
 1. **Start the stack** (Docker or Podman):
    ```bash
@@ -250,23 +252,29 @@ traces, and CI does not use the stack.
    ```
 2. **Start the applications**
    - For browser test runs: `./test-mode.sh` starts the website in test mode on http://localhost:5000 with
-     metrics and traces.
+     metrics, traces and logs.
    - For local development: use the `http-telemetry` launch profile, in your IDE or with
      `dotnet run --project Fiszki.csproj --launch-profile http-telemetry` and
      `dotnet run --project Fiszki.McpServer/Fiszki.McpServer.csproj --launch-profile http-telemetry`.
-     The default `http` profile serves metrics but sends no traces. Avoid the `https` profile while watching
-     metrics: it redirects Prometheus to an HTTPS address it cannot use.
+     The default `http` profile serves metrics but sends no traces or logs. Avoid the `https` profile while
+     watching metrics: it redirects Prometheus to an HTTPS address it cannot use.
    - Starting the website in test mode by hand instead of with `test-mode.sh`? Run
-     `export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` first to get its traces.
+     `export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` and
+     `export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://localhost:3100/otlp/v1/logs` first to get its traces and logs.
 3. **Run the browser tests**: `dotnet test Fiszki.FunctionalTests/Fiszki.FunctionalTests.csproj`.
 4. **Open Grafana** at http://localhost:3000 (no sign-in). Its home page is the **Fiszki** dashboard: choose the
    application at the top (`fiszki-website-test` for browser test runs, `fiszki-website-development`,
    `fiszki-mcp-server`). Click a trace ID under *Recent traces* to see its spans, or search every trace in
    *Explore* → *Tempo*, for example with `{resource.service.name="fiszki-website"}`. New traces appear after about
-   half a minute.
-5. **Prometheus** is at http://localhost:9090; *Status* → *Target health* shows which applications it reaches.
-6. **Stop the stack**: `docker compose -f monitoring/compose.yaml down` (add `-v` to delete the stored metrics and
-   traces, which are otherwise kept for 7 days).
+   half a minute. The *Logs* row at the bottom shows the application's log volume by level and its latest records.
+5. **Browse the logs** in *Drilldown* → *Logs*, or in *Explore* → *Loki*, for example with
+   `{service_name="fiszki-website"} | event_name="ClientMetadataDocumentRefused"`. Every value of a log message is
+   a field you can filter on (`| UserId="..."`), and every Fiszki event has a stable `event_name`. A record written
+   while a request or a click was traced has a `trace_id`: expand the record and choose *Open trace*. From a trace,
+   *Logs for this span* shows the records written during it.
+6. **Prometheus** is at http://localhost:9090; *Status* → *Target health* shows which applications it reaches.
+7. **Stop the stack**: `docker compose -f monitoring/compose.yaml down` (add `-v` to delete the stored metrics,
+   traces and logs, which are otherwise kept for 7 days).
 
 Good to know:
 
@@ -274,7 +282,9 @@ Good to know:
   not as HTTP requests. Watch the *UI events handled*, *Circuits* and *SignalR* panels; every handled click is
   its own trace (`Event onclick -> ...`).
 - PostgreSQL query spans appear only in local development: test mode uses the in-memory database.
-- The applications keep working when the stack is not running; the traces they cannot send are dropped.
+- The applications keep working when the stack is not running; the traces and logs they cannot send are dropped.
+- Logs never contain passwords, tokens, codes, keys, flashcard text, source text or AI answers. A user appears
+  only by account id and masked email address (`ja***@example.com`).
 - All ports are published on `127.0.0.1` only.
 - **macOS:** the AirPlay Receiver listens on port 5000. If Prometheus starts collecting before the website in
   test mode is up, it can stay connected to AirPlay and show the target as down (HTTP 403). Turn the AirPlay
@@ -282,6 +292,19 @@ Good to know:
   mode: `docker compose -f monitoring/compose.yaml restart prometheus`.
 - After editing `monitoring/grafana/dashboards/fiszki.json`, restart Grafana to load it:
   `docker compose -f monitoring/compose.yaml restart grafana`.
+
+### Logs of the deployed applications
+
+The deployed website and MCP server send their logs to **Grafana Cloud**, where they can be searched the same way
+as in the local Grafana. Nothing else is sent: metrics and traces stay local. Two settings of each deployed
+application switch it on, and they are set outside the repository:
+
+- `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`: the logs address of the destination (OTLP over HTTP, the full `/v1/logs` URL).
+- `OTEL_EXPORTER_OTLP_LOGS_HEADERS`: its credentials, as `Authorization=Basic%20<credentials>` (the `%20` is
+  decoded to a space).
+
+Without them an application sends no logs, which is the case in CI and in the integration tests. When the
+destination cannot be reached, the logs are dropped and the application keeps working.
 
 ---
 
@@ -665,7 +688,7 @@ Tests: `dotnet test Fiszki.McpServer.Tests` (the server in memory with test toke
 - **Right to Delete**: Full account and data removal
 - **Data Portability**: Export functionality planned
 - **Consent Management**: Clear privacy policies
-- **Audit Trail**: User action logging
+- **Diagnostic Logs**: Logs identify a user only by account id and masked email address and never contain passwords, tokens, keys or flashcard content; they are kept for a limited time and are not an audit trail
 
 ---
 

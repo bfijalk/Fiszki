@@ -20,3 +20,29 @@ datasources:
     jsonData:
       streamingEnabled:
         search: true
+      # From a span to the logs written during its trace (change add-log-export, design D9). The trace id is
+      # structured metadata in Loki, not part of the log line, so the query filters on it.
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: "-5m"
+        spanEndTimeShift: "5m"
+        customQuery: true
+        query: '{service_name="$${__span.tags["service.name"]}"} | trace_id="$${__trace.traceId}"'
+
+  # Logs of both apps, received over OTLP (change add-log-export, design D9).
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      maxLines: 1000
+      # From a log record to its trace: the trace id is the record's trace_id structured metadata.
+      derivedFields:
+        - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          url: "$${__value.raw}"
+          urlDisplayLabel: Open trace

@@ -49,7 +49,6 @@ var isTestMode = builder.Environment.IsEnvironment("Test") ||
 
 if (isTestMode)
 {
-    Console.WriteLine("[Startup] Running in TEST MODE with in-memory database.");
     builder.Services.AddDbContext<FiszkiDbContext>(options =>
         options.UseInMemoryDatabase("FiszkiTestDb"));
 }
@@ -110,25 +109,28 @@ try
     {
         // For in-memory database, ensure the database is created
         await db.Database.EnsureCreatedAsync();
-        Console.WriteLine("[Startup] In-memory database initialized successfully.");
-        
-        // Seed test data
+        StartupLog.TestDatabaseUsed(app.Logger);
+
+        // Seed test data (the seeder logs what it created)
         var testDataSeeder = scope.ServiceProvider.GetRequiredService<TestDataSeeder>();
         await testDataSeeder.SeedAsync();
-        Console.WriteLine("[Startup] Test data seeding completed.");
     }
     else
     {
         // For PostgreSQL, just check connectivity
-        var canConnect = db.Database.CanConnect();
-        Console.WriteLine(canConnect
-            ? "[Startup] Database connection successful."
-            : "[Startup] Database connection FAILED.");
+        if (db.Database.CanConnect())
+        {
+            StartupLog.DatabaseReachable(app.Logger);
+        }
+        else
+        {
+            StartupLog.DatabaseUnreachable(app.Logger);
+        }
     }
 }
 catch (Exception ex)
 {
-    Console.WriteLine($"[Startup] Database initialization FAILED with exception: {ex.Message}");
+    StartupLog.DatabaseInitializationFailed(app.Logger, ex);
     if (!isTestMode)
     {
         throw; // Re-throw for production/development environments

@@ -69,25 +69,21 @@
     private void OnEmailInput(ChangeEventArgs e)
     {
         email = e.Value?.ToString() ?? string.Empty;
-        Console.WriteLine($"Email changed -> '{email}'");
     }
 
     private void OnPasswordInput(ChangeEventArgs e)
     {
         password = e.Value?.ToString() ?? string.Empty;
-        Console.WriteLine($"Password changed len={password.Length}");
     }
 
     private void OnPasswordConfirmInput(ChangeEventArgs e)
     {
         passwordConfirm = e.Value?.ToString() ?? string.Empty;
-        Console.WriteLine($"PasswordConfirm changed len={passwordConfirm.Length}");
     }
 
     // --- Actions ---
     private async Task HandleRegister()
     {
-        Console.WriteLine("HandleRegister clicked");
         _error = string.Empty;
         _success = string.Empty;
 
@@ -122,11 +118,4 @@
     }
 
     private void NavigateLogin() => NavigationManager.NavigateTo("/login");
-
-    protected override Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-            Console.WriteLine("Register.razor firstRender complete (plain HTML version)");
-        return Task.CompletedTask;
-    }
 }

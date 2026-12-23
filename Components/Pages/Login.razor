@@ -5,6 +5,7 @@
 @inject NavigationManager NavigationManager
 @inject IUserService UserService
 @inject IUserSession UserSession
+@inject ILogger<Login> Logger
 
 <PageTitle>Login - Fiszki</PageTitle>
 
@@ -104,7 +105,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex);
+            PageLog.PageActionFailed(Logger, ex, "Login", "SignIn", null);
             _error = "Unexpected error. Please try again.";
         }
         finally

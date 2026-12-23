@@ -7,6 +7,7 @@
 
 @inject IConnectedAppsService ConnectedAppsService
 @inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<ConnectedApps> Logger
 
 @* Spec connected-apps: the apps that can read this user's Fiszki data, and Disconnect. *@
 
@@ -113,7 +114,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex);
+            PageLog.PageActionFailed(Logger, ex, "ConnectedApps", "LoadConnectedApps", _userId);
             _error = "The connected apps could not be loaded. Please try again later.";
         }
         finally
@@ -138,7 +139,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex);
+            PageLog.PageActionFailed(Logger, ex, "ConnectedApps", "DisconnectApp", _userId);
             _error = "The app could not be disconnected. Please try again later.";
         }
         finally

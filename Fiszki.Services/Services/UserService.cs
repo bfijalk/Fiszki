@@ -13,6 +13,9 @@ namespace Fiszki.Services.Services;
 
 public class UserService : IUserService
 {
+    /// <summary>Shown when the address of a registration already has an account.</summary>
+    public const string EmailTakenMessage = "An account with this email address already exists.";
+
     private readonly FiszkiDbContext _db;
     private readonly IValidator<RegisterUserCommand> _registerValidator;
     private readonly IValidator<LoginCommand> _loginValidator;
@@ -48,7 +51,9 @@ public class UserService : IUserService
         var existing = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, ct);
         if (existing != null)
         {
-            throw new ConflictException($"User with email {command.Email} already exists");
+            // No address in the message: exception messages reach the logs (change add-log-export, design D7). The
+            // registration page shows this text, and the user knows which address they typed.
+            throw new ConflictException(EmailTakenMessage);
         }
         var hash = BCrypt.Net.BCrypt.HashPassword(command.Password, workFactor: 12);
         var entity = new UserEntity

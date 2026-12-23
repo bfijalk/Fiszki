@@ -11,6 +11,7 @@
 @inject IAiGenerationAvailability AiAvailability
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager Navigation
+@inject ILogger<Flashcards> Logger
 
 <PageTitle>Your Flashcards - Fiszki</PageTitle>
 <link href="~/css/flashcards.css" rel="stylesheet" />
@@ -482,17 +483,17 @@
     /// <summary>When the availability cannot be read, the generate buttons stay enabled; Generate then says more.</summary>
     private async Task LoadAiAvailability()
     {
+        Guid? currentUserId = null;
         try
         {
             var authState = await AuthStateProvider.GetAuthenticationStateAsync();
             var userIdClaim = authState.User.FindFirst(ClaimTypes.NameIdentifier);
-            _aiAvailability = userIdClaim != null && Guid.TryParse(userIdClaim.Value, out var userId)
-                ? await AiAvailability.GetAsync(userId)
-                : null;
+            currentUserId = userIdClaim != null && Guid.TryParse(userIdClaim.Value, out var userId) ? userId : null;
+            _aiAvailability = currentUserId is { } id ? await AiAvailability.GetAsync(id) : null;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"AI availability could not be read: {ex.GetType().Name}");
+            PageLog.PageActionFailed(Logger, ex, "Flashcards", "LoadAiAvailability", currentUserId);
             _aiAvailability = null;
         }
     }

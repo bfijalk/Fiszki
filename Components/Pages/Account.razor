@@ -14,6 +14,7 @@
 @inject IUserOpenRouterKeyService OwnKeyService
 @inject IConnectedAppsService ConnectedAppsService
 @inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<Account> Logger
 
 @* Spec account-settings: the user's email, their own OpenRouter key and their password. *@
 
@@ -216,7 +217,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex.GetType().Name);
+            PageLog.PageActionFailed(Logger, ex, "Account", "LoadAccount", _userId);
             _error = "Your account could not be loaded. Please try again later.";
         }
         finally
@@ -257,7 +258,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex.GetType().Name);
+            PageLog.PageActionFailed(Logger, ex, "Account", "SaveOwnKey", _userId);
             (_keyMessage, _keyMessageIsError) = ("The key could not be saved. Please try again later.", true);
         }
         finally
@@ -279,7 +280,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex.GetType().Name);
+            PageLog.PageActionFailed(Logger, ex, "Account", "RemoveOwnKey", _userId);
             (_keyMessage, _keyMessageIsError) = ("The key could not be removed. Please try again later.", true);
         }
         finally
@@ -326,7 +327,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex.GetType().Name);
+            PageLog.PageActionFailed(Logger, ex, "Account", "ChangePassword", _userId);
             return ("The password could not be changed. Please try again later.", true);
         }
 
@@ -348,7 +349,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex.GetType().Name);
+            PageLog.PageActionFailed(Logger, ex, "Account", "DisconnectAppsAfterPasswordChange", _userId);
             return ("Your password has been changed, but the connected apps could not be disconnected. Disconnect them on the Connected apps page.", true);
         }
     }

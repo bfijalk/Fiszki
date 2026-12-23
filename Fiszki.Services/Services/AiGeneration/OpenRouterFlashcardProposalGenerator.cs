@@ -11,7 +11,7 @@ namespace Fiszki.Services.Services.AiGeneration;
 /// Generates flashcard proposals with OpenRouter: the prompt, schema, model and options that generation has always
 /// used, now with the key resolved for the user (design D6). OpenRouter's exceptions are not caught here.
 /// </summary>
-public sealed class OpenRouterFlashcardProposalGenerator : IFlashcardProposalGenerator
+public sealed partial class OpenRouterFlashcardProposalGenerator : IFlashcardProposalGenerator
 {
     public const string Model = "openai/gpt-4o-mini";
 
@@ -102,10 +102,19 @@ public sealed class OpenRouterFlashcardProposalGenerator : IFlashcardProposalGen
             null
         )).ToList();
 
-        _logger.LogInformation("Generated {Count} flashcards using OpenRouter for topic: {Topic}",
-            proposals.Count, command.SourceText);
+        // The length of the source text, never the text: it is user content (change add-log-export, design D7).
+        Log.ProposalsGenerated(_logger, proposals.Count, command.SourceText.Length);
 
         return proposals;
+    }
+
+    /// <summary>Log events of AI generation (4000 range; change add-log-export, design D5 and D7).</summary>
+    private static partial class Log
+    {
+        /// <summary>Debug: <c>GenerationCompleted</c> of the generation service carries the same at Information.</summary>
+        [LoggerMessage(EventId = 4009, Level = LogLevel.Debug,
+            Message = "OpenRouter generated {Count} proposals from {SourceLength} characters of source text")]
+        public static partial void ProposalsGenerated(ILogger logger, int count, int sourceLength);
     }
 }
 

@@ -9,10 +9,11 @@ using Fiszki.Database;
 using FluentValidation;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 
 namespace Fiszki.Services.Services;
 
-public class GenerationService : IGenerationService
+public partial class GenerationService : IGenerationService
 {
     /// <summary>The error shown when OpenRouter limited the requests (spec "Failed generation shows an error").</summary>
     public const string RateLimitedMessage = "Too many requests to the AI service. Please try again in a moment.";
@@ -60,7 +61,8 @@ public class GenerationService : IGenerationService
             throw new AiGenerationUnavailableException(availability);
         }
 
-        var apiKey = (await _availability.ResolveKeyAsync(command.UserId, ct)).Key;
+        var resolvedKey = await _availability.ResolveKeyAsync(command.UserId, ct);
+        var apiKey = resolvedKey.Key;
 
         var job = new GenerationJob
         {
@@ -72,53 +74,70 @@ public class GenerationService : IGenerationService
 
         _jobs.TryAdd(job.Id, job);
 
+        // The length of the source text, never the text: it is user content (change add-log-export, design D7).
+        Log.GenerationQueued(_logger, job.Id, command.UserId, command.SourceText.Length, command.MaxCards,
+            resolvedKey.Source);
+
         _ = Task.Run(async () =>
         {
+            var elapsed = Stopwatch.StartNew();
             try
             {
                 job.Status = GenerationStatusEnum.Generating;
-                _logger.LogInformation("Starting flashcard generation for job {JobId} with topic: {Topic}",
-                    job.Id, command.SourceText);
+                var proposals = await _generator.GenerateAsync(command, apiKey, ct);
 
-                job.Proposals = await _generator.GenerateAsync(command, apiKey, ct);
+                // Logged before the status changes, so whoever sees the job completed also finds its log.
+                Log.GenerationCompleted(_logger, job.Id, command.UserId, proposals.Count, elapsed.ElapsedMilliseconds);
+                job.Proposals = proposals;
                 job.Status = GenerationStatusEnum.Completed;
-
-                _logger.LogInformation("Completed flashcard generation for job {JobId}. Generated {Count} proposals",
-                    job.Id, job.Proposals.Count);
             }
-            catch (OpenRouterAuthException ex)
+            // Refusals OpenRouter answers on purpose are expected: a Warning without a stack trace (design D7).
+            catch (OpenRouterAuthException)
             {
-                Fail(job, GenerationFailureKind.KeyRejected, FailedMessage, ex, apiKey, AiCallRefusal.Unauthorized);
+                Refused(job, GenerationFailureKind.KeyRejected, FailedMessage, apiKey, AiCallRefusal.Unauthorized);
             }
-            catch (OpenRouterInsufficientCreditsException ex)
+            catch (OpenRouterInsufficientCreditsException)
             {
-                Fail(job, GenerationFailureKind.NoCredits, FailedMessage, ex, apiKey, AiCallRefusal.PaymentRequired);
+                Refused(job, GenerationFailureKind.NoCredits, FailedMessage, apiKey, AiCallRefusal.PaymentRequired);
             }
-            catch (OpenRouterForbiddenException ex)
+            catch (OpenRouterForbiddenException)
             {
-                Fail(job, GenerationFailureKind.Other, FailedMessage, ex, apiKey, AiCallRefusal.Forbidden);
+                Refused(job, GenerationFailureKind.Other, FailedMessage, apiKey, AiCallRefusal.Forbidden);
             }
-            catch (OpenRouterRateLimitException ex)
+            catch (OpenRouterRateLimitException)
             {
-                Fail(job, GenerationFailureKind.RateLimited, RateLimitedMessage, ex);
+                Refused(job, GenerationFailureKind.RateLimited, RateLimitedMessage);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                Log.GenerationCancelled(_logger, job.Id, command.UserId);
+                Fail(job, GenerationFailureKind.Other, FailedMessage);
             }
             catch (Exception ex)
             {
-                Fail(job, GenerationFailureKind.Other, FailedMessage, ex);
+                Log.GenerationFailedUnexpectedly(_logger, ex, job.Id, command.UserId, GenerationFailureKind.Other);
+                Fail(job, GenerationFailureKind.Other, FailedMessage);
             }
         });
 
         return new GenerationJobDto(job.Id, job.QueuedAt, job.Status);
     }
 
-    /// <summary>
-    /// Marks the job failed without any proposals (no sample cards, design D5) and, for a refusal that says something
-    /// about the key, tells the key states (design D4).
-    /// </summary>
-    private void Fail(GenerationJob job, GenerationFailureKind kind, string message, Exception ex,
+    /// <summary>An expected refusal from OpenRouter: logged as a Warning, then the job fails as any other.</summary>
+    private void Refused(GenerationJob job, GenerationFailureKind kind, string message,
         string? apiKey = null, AiCallRefusal? refusal = null)
     {
-        _logger.LogError(ex, "Flashcard generation failed for job {JobId} ({FailureKind})", job.Id, kind);
+        Log.GenerationFailed(_logger, job.Id, job.Command.UserId, kind);
+        Fail(job, kind, message, apiKey, refusal);
+    }
+
+    /// <summary>
+    /// Marks the job failed without any proposals (no sample cards, design D5) and, for a refusal that says something
+    /// about the key, tells the key states (design D4). The caller has logged the failure.
+    /// </summary>
+    private void Fail(GenerationJob job, GenerationFailureKind kind, string message,
+        string? apiKey = null, AiCallRefusal? refusal = null)
+    {
         if (apiKey is not null && refusal is { } r)
         {
             _availability.Report(apiKey, r);
@@ -190,5 +209,36 @@ public class GenerationService : IGenerationService
         public IReadOnlyList<FlashcardProposalDto>? Proposals { get; set; }
         public string? Error { get; set; }
         public GenerationFailureKind? FailureKind { get; set; }
+    }
+
+    /// <summary>
+    /// Log events of AI generation (4000 range; change add-log-export, design D5 and D7; the catalog of change
+    /// add-application-logging, design D7). Never the source text or the proposals: they are user content.
+    /// </summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 4002, Level = LogLevel.Information,
+            Message = "Generation {JobId} queued for user {UserId}: {SourceLength} characters of source text, up to {MaxCards} cards, {KeySource} key")]
+        public static partial void GenerationQueued(ILogger logger, Guid jobId, Guid userId, int sourceLength,
+            int maxCards, AiKeySource keySource);
+
+        [LoggerMessage(EventId = 4003, Level = LogLevel.Information,
+            Message = "Generation {JobId} for user {UserId} completed with {ProposalCount} proposals in {ElapsedMs} ms")]
+        public static partial void GenerationCompleted(ILogger logger, Guid jobId, Guid userId, int proposalCount,
+            long elapsedMs);
+
+        [LoggerMessage(EventId = 4004, Level = LogLevel.Warning,
+            Message = "Generation {JobId} for user {UserId} was refused by OpenRouter: {FailureKind}")]
+        public static partial void GenerationFailed(ILogger logger, Guid jobId, Guid userId,
+            GenerationFailureKind failureKind);
+
+        [LoggerMessage(EventId = 4005, Level = LogLevel.Error,
+            Message = "Generation {JobId} for user {UserId} failed unexpectedly: {FailureKind}")]
+        public static partial void GenerationFailedUnexpectedly(ILogger logger, Exception exception, Guid jobId,
+            Guid userId, GenerationFailureKind failureKind);
+
+        [LoggerMessage(EventId = 4006, Level = LogLevel.Information,
+            Message = "Generation {JobId} for user {UserId} was cancelled")]
+        public static partial void GenerationCancelled(ILogger logger, Guid jobId, Guid userId);
     }
 }

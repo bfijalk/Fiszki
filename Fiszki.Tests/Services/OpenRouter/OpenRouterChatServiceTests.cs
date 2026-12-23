@@ -5,7 +5,9 @@ using Fiszki.Services.Exceptions.OpenRouter;
 using Fiszki.Services.Models.OpenRouter;
 using Fiszki.Services.Services.OpenRouter;
 using Fiszki.Tests.OAuth;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -220,6 +222,105 @@ public class OpenRouterChatServiceTests
 
         logger.Messages.Should().NotBeEmpty();
         string.Join("\n", logger.Messages).Should().NotContain(key, "spec ai-generation-availability: OpenRouter keys are not disclosed");
+    }
+
+    // Spec observability, "No credentials or user content in logs", scenario "Unreadable answer from OpenRouter"
+    // (change add-log-export, design D7).
+
+    private const string Marker = "tresc-uzytkownika-6b1d04";
+
+    private static OpenRouterChatService ClientWith(FakeLogger<OpenRouterChatService> logger, HttpStatusCode status, string body) =>
+        new(
+            new HttpClient(new StubHttpMessageHandler((_, _) => Task.FromResult(Answer(status, body))))
+            { BaseAddress = new Uri("https://openrouter.test/api/v1/") },
+            Options.Create(new OpenRouterOptions()),
+            logger);
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "401")]
+    [InlineData(HttpStatusCode.PaymentRequired, "402")]
+    [InlineData(HttpStatusCode.Forbidden, "403")]
+    [InlineData(HttpStatusCode.TooManyRequests, "429")]
+    [InlineData(HttpStatusCode.BadGateway, "502")]
+    public async Task AnErrorBody_IsInNoLogAndNoExceptionMessage_OnlyItsStatusAndErrorCode(HttpStatusCode status, string code)
+    {
+        var logger = new FakeLogger<OpenRouterChatService>();
+        var body = "{\"error\":{\"code\":" + code + ",\"message\":\"Your input was flagged: " + Marker
+                   + "\",\"metadata\":{\"flagged_input\":\"" + Marker + "\"}}}";
+        var client = ClientWith(logger, status, body);
+
+        var call = () => client.CompleteAsync(SessionWith(client, "sk-or-v1-some-key"));
+
+        var thrown = await call.Should().ThrowAsync<OpenRouterException>();
+        thrown.Which.ToString().Should().NotContain(Marker).And.Contain($"HTTP {(int)status}");
+        var refused = logger.Collector.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "OpenRouterCallRefused").Subject;
+        refused.Level.Should().Be(LogLevel.Warning);
+        refused.GetStructuredStateValue("StatusCode").Should().Be(((int)status).ToString());
+        refused.GetStructuredStateValue("ErrorCode").Should().Be(code);
+        logger.Collector.GetSnapshot().Should().NotContain(r => r.Message.Contains(Marker));
+    }
+
+    [Fact]
+    public async Task AnUnreadableAnswer_IsLoggedByItsLength_NeverItsText()
+    {
+        var logger = new FakeLogger<OpenRouterChatService>();
+        var body = "{\"choices\": [ this is not JSON " + Marker;
+        var client = ClientWith(logger, HttpStatusCode.OK, body);
+
+        var call = () => client.CompleteAsync(SessionWith(client, "sk-or-v1-some-key"));
+
+        var thrown = await call.Should().ThrowAsync<OpenRouterException>();
+        thrown.Which.ToString().Should().NotContain(Marker, "a JsonException's message quotes the input, so it is not passed on");
+        var unreadable = logger.Collector.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "OpenRouterResponseUnreadable").Subject;
+        unreadable.Level.Should().Be(LogLevel.Error);
+        unreadable.GetStructuredStateValue("Length").Should().Be(body.Length.ToString());
+        unreadable.GetStructuredStateValue("JsonPath").Should().StartWith("$.choices");
+        logger.Collector.GetSnapshot().Should().NotContain(r => r.Message.Contains(Marker)
+                                                                 || (r.Exception != null && r.Exception.ToString().Contains(Marker)));
+    }
+
+    private sealed record Cards(IReadOnlyList<string> Flashcards);
+
+    [Fact]
+    public async Task AnAnswerThatDoesNotMatchTheSchema_IsLoggedByWhereReadingStopped_NeverItsText()
+    {
+        var logger = new FakeLogger<OpenRouterChatService>();
+        // A completion whose content is the model's answer, with a flashcard text where a list is expected.
+        var content = "{\\\"flashcards\\\": \\\"" + Marker + "\\\"}";
+        var body = CompletionJson.Replace("\"content\":\"hello\"", "\"content\":\"" + content + "\"");
+        var client = ClientWith(logger, HttpStatusCode.OK, body);
+        var schema = new JsonSchemaDescriptor { Name = "flashcards", SchemaObject = new { type = "object" } };
+
+        var call = () => client.CompleteStructuredAsync<Cards>(SessionWith(client, "sk-or-v1-some-key"), schema);
+
+        var thrown = await call.Should().ThrowAsync<OpenRouterSchemaValidationException>();
+        thrown.Which.ToString().Should().NotContain(Marker);
+        string.Join(" ", thrown.Which.ValidationErrors).Should().NotContain(Marker);
+        var mismatch = logger.Collector.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "OpenRouterAnswerDoesNotMatchSchema").Subject;
+        mismatch.GetStructuredStateValue("SchemaName").Should().Be("flashcards");
+        logger.Collector.GetSnapshot().Should().NotContain(r => r.Message.Contains(Marker)
+                                                                 || (r.Exception != null && r.Exception.ToString().Contains(Marker)));
+    }
+
+    [Fact]
+    public async Task ACancelledCall_IsNotLoggedAsAnError_AndStaysACancellation()
+    {
+        var logger = new FakeLogger<OpenRouterChatService>();
+        var client = new OpenRouterChatService(
+            new HttpClient(new StubHttpMessageHandler(async (_, cancellationToken) =>
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return Answer(HttpStatusCode.OK, CompletionJson);
+            })) { BaseAddress = new Uri("https://openrouter.test/api/v1/") },
+            Options.Create(new OpenRouterOptions()),
+            logger);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        var call = () => client.CompleteAsync(SessionWith(client, "sk-or-v1-some-key"), cancellationToken: cancel.Token);
+
+        await call.Should().ThrowAsync<OperationCanceledException>();
+        logger.Collector.GetSnapshot().Should().NotContain(r => r.Level >= LogLevel.Error);
+        logger.Collector.GetSnapshot().Should().Contain(r => r.Id.Name == "OpenRouterCallCancelled");
     }
 
     [Fact]

@@ -2,10 +2,11 @@ using Fiszki.Database;
 using Fiszki.Database.Entities;
 using Fiszki.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Fiszki.Services.Services;
 
-public class TestDataSeeder
+public partial class TestDataSeeder
 {
     /// <summary>
     /// The own OpenRouter key of <c>rejectedkey@example.com</c>. The fake model rejects it because it contains
@@ -16,11 +17,13 @@ public class TestDataSeeder
 
     private readonly FiszkiDbContext _context;
     private readonly IUserSecretProtector _protector;
+    private readonly ILogger<TestDataSeeder> _logger;
 
-    public TestDataSeeder(FiszkiDbContext context, IUserSecretProtector protector)
+    public TestDataSeeder(FiszkiDbContext context, IUserSecretProtector protector, ILogger<TestDataSeeder> logger)
     {
         _context = context;
         _protector = protector;
+        _logger = logger;
     }
 
     public async Task SeedAsync()
@@ -289,10 +292,16 @@ public class TestDataSeeder
         _context.LearningProgress.AddRange(learningProgressEntries);
         await _context.SaveChangesAsync();
 
-        Console.WriteLine("[TestDataSeeder] Test data seeded successfully:");
-        Console.WriteLine($"  - Created {await _context.Users.CountAsync()} users");
-        Console.WriteLine($"  - Created {await _context.Flashcards.CountAsync()} flashcards");
-        Console.WriteLine($"  - Created {await _context.LearningProgress.CountAsync()} learning progress entries");
+        Log.TestDataSeeded(_logger, await _context.Users.CountAsync(), await _context.Flashcards.CountAsync(),
+            await _context.LearningProgress.CountAsync());
+    }
+
+    /// <summary>Log events of startup (1000 range; change add-log-export, design D5 and D7).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 1002, Level = LogLevel.Information,
+            Message = "Test data seeded: {UserCount} users, {FlashcardCount} flashcards, {ProgressCount} learning progress entries")]
+        public static partial void TestDataSeeded(ILogger logger, int userCount, int flashcardCount, int progressCount);
     }
 
     /// <summary>

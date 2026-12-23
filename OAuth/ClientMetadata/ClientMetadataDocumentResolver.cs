@@ -41,7 +41,7 @@ public interface IClientMetadataDocumentResolver
 /// Fetches, validates and caches Client ID Metadata Documents (spec oauth-authorization, "Clients
 /// identified by a metadata document" and "Safe fetching of metadata documents"; design D5).
 /// </summary>
-public sealed class ClientMetadataDocumentResolver : IClientMetadataDocumentResolver
+public sealed partial class ClientMetadataDocumentResolver : IClientMetadataDocumentResolver
 {
     public const string HttpClientName = "ClientMetadataDocuments";
 
@@ -100,7 +100,7 @@ public sealed class ClientMetadataDocumentResolver : IClientMetadataDocumentReso
         var (resolution, cacheFor) = await FetchAsync(clientId, cancellationToken);
         if (!resolution.Succeeded)
         {
-            _logger.LogInformation("Client metadata document {ClientId} refused: {Error}", clientId, resolution.Error);
+            Log.ClientMetadataDocumentRefused(_logger, clientId, resolution.Error);
             cacheFor = _options.FailureCacheDuration;
         }
 
@@ -276,5 +276,14 @@ public sealed class ClientMetadataDocumentResolver : IClientMetadataDocumentReso
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             ConnectCallback = (context, ct) => ConnectToPublicAddressAsync(context, resolveHost, ct),
         };
+    }
+
+    /// <summary>Log events of the OAuth area (5000 range, change add-log-export, design D5).</summary>
+    private static partial class Log
+    {
+        /// <summary>The client id is a public address, not a secret; the error names no request value.</summary>
+        [LoggerMessage(EventId = 5010, Level = LogLevel.Information,
+            Message = "Client metadata document {ClientId} refused: {Error}")]
+        public static partial void ClientMetadataDocumentRefused(ILogger logger, string clientId, string? error);
     }
 }

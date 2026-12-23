@@ -96,7 +96,8 @@ public class UserServiceTests : IDisposable
         // Act & Assert
         var act = () => _userService.RegisterAsync(command);
         await act.Should().ThrowAsync<ConflictException>()
-            .WithMessage($"User with email {email} already exists");
+            .WithMessage(UserService.EmailTakenMessage)
+            .Where(e => !e.Message.Contains(email), "the address does not go into the message, which reaches the logs");
     }
 
     [Theory]

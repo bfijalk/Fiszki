@@ -20,6 +20,7 @@ public partial class GeneratePage : ComponentBase, IDisposable
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!; // new
     [Inject] private IAiGenerationAvailability AiAvailability { get; set; } = default!;
+    [Inject] private ILogger<GeneratePage> Logger { get; set; } = default!;
     
     private GenerateFlashcardsViewState _state = new();
     private CancellationTokenSource? _pollCts;
@@ -43,14 +44,15 @@ public partial class GeneratePage : ComponentBase, IDisposable
     /// </summary>
     private async Task RefreshAvailabilityAsync()
     {
+        Guid? userId = null;
         try
         {
-            var userId = await GetUserIdAsync();
+            userId = await GetUserIdAsync();
             _availability = userId is null ? null : await AiAvailability.GetAsync(userId.Value);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"AI availability could not be read: {ex.GetType().Name}");
+            PageLog.PageActionFailed(Logger, ex, "Generate", "LoadAiAvailability", userId);
             _availability = null;
         }
     }
