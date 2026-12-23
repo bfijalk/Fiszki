@@ -27,8 +27,8 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/NavBar.cs
   - docs/TEST_SELECTORS.md
   - Components/Pages/Account.razor
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
-confidence: medium
+verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+confidence: high
 ---
 
 # Site navigation and layout

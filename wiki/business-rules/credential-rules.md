@@ -26,8 +26,8 @@ sources:
   - Fiszki.Services/Exceptions/InvalidCurrentPasswordException.cs
   - Components/Pages/Account.razor
   - Fiszki.Tests/Services/PasswordChangeTests.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
-confidence: medium
+verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+confidence: high
 ---
 
 # Credential rules

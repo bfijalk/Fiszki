@@ -456,3 +456,13 @@ Unverified: whether the deployed applications' logs reach Grafana Cloud (task 6.
 the deployed applications get their logs settings); stated on `architecture/application-logging.md` as configuration,
 not as observed behavior.
 
+## [2026-12-23] ingest | Specs of add-account-panel-and-ai-availability committed
+
+Commit c01deaa committed the specs that seven pages cite (`openspec/specs/account-settings`,
+`ai-generation-availability`, `login-throttling` and `site-navigation`), unchanged from the working tree the pages
+were verified against. Reviewed with only the frontmatter refreshed, verified against c01deaa and back to
+confidence high: `business-rules/ai-generation-availability.md`, `business-rules/credential-rules.md`,
+`business-rules/login-throttling.md`, `features/account-settings.md`, `features/ai-flashcard-generation.md`,
+`features/connected-apps.md`, `features/site-navigation.md`. No page created; no discrepancy found; nothing
+unverified.
+
