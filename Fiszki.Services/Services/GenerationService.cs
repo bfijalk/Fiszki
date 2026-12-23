@@ -50,6 +50,7 @@ public partial class GenerationService : IGenerationService
         var vr = await _startValidator.ValidateAsync(new ValidationContext<StartGenerationCommand>(command), ct);
         if (!vr.IsValid)
         {
+            Log.GenerationRefused(_logger, command.UserId, GenerationRefusal.InvalidInput, null);
             throw new ValidationException("Validation failed", vr.Errors);
         }
 
@@ -58,6 +59,7 @@ public partial class GenerationService : IGenerationService
         var availability = await _availability.GetAsync(command.UserId, ct);
         if (!availability.CanGenerate)
         {
+            Log.GenerationRefused(_logger, command.UserId, GenerationRefusal.Unavailable, availability.State);
             throw new AiGenerationUnavailableException(availability);
         }
 
@@ -83,7 +85,12 @@ public partial class GenerationService : IGenerationService
             var elapsed = Stopwatch.StartNew();
             try
             {
-                job.Status = GenerationStatusEnum.Generating;
+                // Only a queued job starts generating: a cancel that came first must not be overwritten (found while
+                // adding the cancel log, change add-application-logging).
+                if (job.Status == GenerationStatusEnum.Queued)
+                {
+                    job.Status = GenerationStatusEnum.Generating;
+                }
                 var proposals = await _generator.GenerateAsync(command, apiKey, ct);
 
                 // Logged before the status changes, so whoever sees the job completed also finds its log.
@@ -171,6 +178,7 @@ public partial class GenerationService : IGenerationService
         if (_jobs.TryGetValue(jobId, out var job))
         {
             job.Status = GenerationStatusEnum.Canceled;
+            Log.GenerationCancelled(_logger, job.Id, job.Command.UserId);
         }
 
         return Task.CompletedTask;
@@ -181,6 +189,7 @@ public partial class GenerationService : IGenerationService
         var vr = await _saveValidator.ValidateAsync(new ValidationContext<SaveProposalsCommand>(command), ct);
         if (!vr.IsValid)
         {
+            Log.ProposalsSaveRefused(_logger, userId, ProposalsSaveRefusal.InvalidInput);
             throw new ValidationException("Validation failed", vr.Errors);
         }
 
@@ -196,6 +205,7 @@ public partial class GenerationService : IGenerationService
 
         _dbContext.Flashcards.AddRange(flashcards);
         await _dbContext.SaveChangesAsync(ct);
+        Log.ProposalsSaved(_logger, userId, flashcards.Count);
 
         return flashcards.Select(f => f.Id).ToList();
     }
@@ -217,6 +227,11 @@ public partial class GenerationService : IGenerationService
     /// </summary>
     private static partial class Log
     {
+        [LoggerMessage(EventId = 4001, Level = LogLevel.Warning,
+            Message = "Generation for user {UserId} refused: {Reason} (AI availability {AvailabilityState})")]
+        public static partial void GenerationRefused(ILogger logger, Guid userId, GenerationRefusal reason,
+            AiKeyState? availabilityState);
+
         [LoggerMessage(EventId = 4002, Level = LogLevel.Information,
             Message = "Generation {JobId} queued for user {UserId}: {SourceLength} characters of source text, up to {MaxCards} cards, {KeySource} key")]
         public static partial void GenerationQueued(ILogger logger, Guid jobId, Guid userId, int sourceLength,
@@ -240,5 +255,17 @@ public partial class GenerationService : IGenerationService
         [LoggerMessage(EventId = 4006, Level = LogLevel.Information,
             Message = "Generation {JobId} for user {UserId} was cancelled")]
         public static partial void GenerationCancelled(ILogger logger, Guid jobId, Guid userId);
+
+        [LoggerMessage(EventId = 4007, Level = LogLevel.Information, Message = "User {UserId} saved {Count} generated flashcards")]
+        public static partial void ProposalsSaved(ILogger logger, Guid userId, int count);
+
+        [LoggerMessage(EventId = 4008, Level = LogLevel.Warning, Message = "Saving proposals of user {UserId} refused: {Reason}")]
+        public static partial void ProposalsSaveRefused(ILogger logger, Guid userId, ProposalsSaveRefusal reason);
     }
+
+    /// <summary>Why a generation was refused; the names are part of the event (design D2).</summary>
+    private enum GenerationRefusal { InvalidInput, Unavailable }
+
+    /// <summary>Why saving proposals was refused; the names are part of the event (design D2).</summary>
+    private enum ProposalsSaveRefusal { InvalidInput }
 }

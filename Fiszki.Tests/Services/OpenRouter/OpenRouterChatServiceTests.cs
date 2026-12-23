@@ -323,6 +323,64 @@ public class OpenRouterChatServiceTests
         logger.Collector.GetSnapshot().Should().Contain(r => r.Id.Name == "OpenRouterCallCancelled");
     }
 
+    // Spec observability, "Calls to OpenRouter are logged" (change add-application-logging, task 4.2).
+
+    [Fact]
+    public async Task ACompletedCall_IsLoggedWithModelDurationAndTokens_NeverThePromptOrAnswer()
+    {
+        var logger = new FakeLogger<OpenRouterChatService>();
+        var client = ClientWith(logger, HttpStatusCode.OK, CompletionJson);
+
+        await client.CompleteAsync(SessionWith(client, "sk-or-v1-some-key"));
+
+        var completed = logger.Collector.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "OpenRouterCompletionCompleted").Subject;
+        completed.Level.Should().Be(LogLevel.Information);
+        completed.GetStructuredStateValue("Model").Should().Be("openai/gpt-4o-mini");
+        completed.GetStructuredStateValue("PromptTokens").Should().Be("1");
+        completed.GetStructuredStateValue("CompletionTokens").Should().Be("1");
+        completed.GetStructuredStateValue("TotalTokens").Should().Be("2");
+        completed.GetStructuredStateValue("FinishReason").Should().Be("stop");
+        logger.Collector.GetSnapshot().Where(r => r.Level >= LogLevel.Information).Select(r => r.Id.Name)
+            .Should().Equal("OpenRouterCompletionCompleted");
+        logger.Collector.GetSnapshot().Should().NotContain(r => r.Message.Contains("Say hello") || r.Message.Contains("hello\""));
+    }
+
+    [Fact]
+    public async Task AKeyCheckWithoutAnAnswer_IsAWarningWithItsReason()
+    {
+        var logger = new FakeLogger<OpenRouterChatService>();
+        var client = new OpenRouterChatService(
+            new HttpClient(new StubHttpMessageHandler(async (_, cancellationToken) =>
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return Answer(HttpStatusCode.OK);
+            })) { BaseAddress = new Uri("https://openrouter.test/api/v1/") },
+            Options.Create(new OpenRouterOptions()),
+            logger)
+        {
+            KeyCheckTimeout = TimeSpan.FromMilliseconds(50)
+        };
+
+        await client.CheckKeyAsync("sk-or-v1-checked-key");
+
+        var failed = logger.Collector.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "OpenRouterKeyCheckFailed").Subject;
+        failed.Level.Should().Be(LogLevel.Warning);
+        failed.GetStructuredStateValue("Reason").Should().Be("Timeout");
+        logger.Collector.GetSnapshot().Should().NotContain(r => r.Message.Contains("sk-or-v1-checked-key"));
+    }
+
+    [Fact]
+    public async Task AKeyCheckAnsweredUnauthorized_IsOnlyDebug_TheCallerLogsTheOutcome()
+    {
+        var logger = new FakeLogger<OpenRouterChatService>();
+        var client = ClientWith(logger, HttpStatusCode.Unauthorized, "{}");
+
+        await client.CheckKeyAsync("sk-or-v1-checked-key");
+
+        logger.Collector.GetSnapshot().Should().ContainSingle()
+            .Which.Should().Match<FakeLogRecord>(r => r.Id.Name == "OpenRouterKeyCheckAnswered" && r.Level == LogLevel.Debug);
+    }
+
     [Fact]
     public void CreateSession_WithoutAKey_IsRefused()
     {

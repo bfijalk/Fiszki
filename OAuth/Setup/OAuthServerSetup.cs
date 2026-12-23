@@ -19,7 +19,7 @@ namespace Fiszki.OAuth.Setup;
 /// namespace above them: they depend on <c>Fiszki.OAuth</c>, and nothing depends on this setup but the app's
 /// composition root.
 /// </remarks>
-public static class OAuthServerSetup
+public static partial class OAuthServerSetup
 {
     public const string AuthorizationRateLimitPolicy = "oauth-authorization";
     public const int AuthorizationRequestsPerMinute = 30;
@@ -80,6 +80,18 @@ public static class OAuthServerSetup
                     .UseSingletonHandler<AttachClientIdMetadataDocumentSupport>()
                     .SetOrder(AttachClientIdMetadataDocumentSupport.Order));
 
+                // Every error response is logged with its endpoint, client id and error code, including the
+                // errors OpenIddict produces itself (change add-application-logging, design D3).
+                server.AddEventHandler<ApplyAuthorizationResponseContext>(handler => handler
+                    .UseSingletonHandler<LogOAuthErrorResponses>()
+                    .SetOrder(LogOAuthErrorResponses.Order));
+                server.AddEventHandler<ApplyTokenResponseContext>(handler => handler
+                    .UseSingletonHandler<LogOAuthErrorResponses>()
+                    .SetOrder(LogOAuthErrorResponses.Order));
+                server.AddEventHandler<ApplyRevocationResponseContext>(handler => handler
+                    .UseSingletonHandler<LogOAuthErrorResponses>()
+                    .SetOrder(LogOAuthErrorResponses.Order));
+
                 // Clients identified by a metadata document become OpenIddict applications before
                 // OpenIddict validates the client (design D5).
                 server.AddEventHandler<ProcessAuthenticationContext>(handler => handler
@@ -111,6 +123,14 @@ public static class OAuthServerSetup
         builder.Services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // The path only: the caller's address is personal data and the limiter's partition key (design D3).
+            limiter.OnRejected = (context, _) =>
+            {
+                var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                    .CreateLogger(typeof(OAuthServerSetup).FullName!);
+                Log.OAuthRateLimited(logger, context.HttpContext.Request.Path.Value ?? string.Empty);
+                return ValueTask.CompletedTask;
+            };
             limiter.AddPolicy(AuthorizationRateLimitPolicy, httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -203,14 +223,13 @@ public static class OAuthServerSetup
             return app;
         }
 
-        app.Logger.LogCritical(
-            "OAuth is switched off: {Problem} The website runs; OAuth addresses answer 503 until the keys are fixed.",
-            status.Problem);
+        Log.OAuthSwitchedOff(app.Logger, status.Problem);
 
         app.UseWhen(
             context => IsOAuthAddress(context.Request.Path),
             branch => branch.Run(async context =>
             {
+                Log.OAuthUnavailableRequest(app.Logger, context.Request.Path.Value ?? string.Empty);
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "3600";
                 await context.Response.WriteAsync("Connecting apps to Fiszki is temporarily unavailable.");
@@ -245,5 +264,21 @@ public static class OAuthServerSetup
                 await context.Response.WriteAsync("This page is only available over HTTPS.");
             }));
         return app;
+    }
+
+    /// <summary>Log events of the OAuth server's setup (change add-application-logging, design D7).</summary>
+    private static partial class Log
+    {
+        /// <summary>The problem names the setting or the kind of failure, never key material.</summary>
+        [LoggerMessage(EventId = 1011, Level = LogLevel.Critical,
+            Message = "OAuth is switched off: {Problem} The website runs; OAuth addresses answer 503 until the keys are fixed.")]
+        public static partial void OAuthSwitchedOff(ILogger logger, string? problem);
+
+        [LoggerMessage(EventId = 5011, Level = LogLevel.Warning, Message = "A request to {Path} was refused by the rate limit")]
+        public static partial void OAuthRateLimited(ILogger logger, string path);
+
+        /// <summary>Debug: the reason was logged once at startup (<c>OAuthSwitchedOff</c>).</summary>
+        [LoggerMessage(EventId = 5017, Level = LogLevel.Debug, Message = "A request to {Path} got 503: OAuth is switched off")]
+        public static partial void OAuthUnavailableRequest(ILogger logger, string path);
     }
 }

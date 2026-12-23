@@ -230,6 +230,75 @@ public class GenerationServiceTests : IDisposable
         failed.Message.Should().NotContain("zrodlo-7f3a91");
     }
 
+    // Spec observability, "AI generation is logged" and "Routine reads are not logged above Debug" (change
+    // add-application-logging, task 4.1).
+
+    [Fact]
+    public async Task AGenerationRefusedForAnUnavailableKey_IsAWarningWithTheState()
+    {
+        KeyIs(AiKeyState.Rejected, AiKeySource.User);
+        var command = Command();
+
+        var act = () => _generationService.StartAsync(command);
+        await act.Should().ThrowAsync<AiGenerationUnavailableException>();
+
+        var refused = _logger.Collector.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "GenerationRefused").Subject;
+        refused.Level.Should().Be(LogLevel.Warning);
+        refused.GetStructuredStateValue("Reason").Should().Be("Unavailable");
+        refused.GetStructuredStateValue("AvailabilityState").Should().Be(nameof(AiKeyState.Rejected));
+        refused.GetStructuredStateValue("UserId").Should().Be(command.UserId.ToString());
+    }
+
+    [Fact]
+    public async Task AQueuedGeneration_CarriesItsKeySource_AndPollingItsStatus_LogsNothingAboveDebug()
+    {
+        KeyIs(AiKeyState.Available, AiKeySource.User);
+
+        var job = await _generationService.StartAsync(Command());
+        var polls = 0;
+        while ((await _generationService.GetStatusAsync(job.JobId)).Status is not (GenerationStatusEnum.Completed or GenerationStatusEnum.Failed))
+        {
+            polls++;
+            await Task.Delay(10);
+        }
+        await _generationService.GetStatusAsync(job.JobId);
+
+        var records = _logger.Collector.GetSnapshot();
+        records.Single(r => r.Id.Name == "GenerationQueued").GetStructuredStateValue("KeySource").Should().Be("User");
+        records.Where(r => r.Level >= LogLevel.Information).Select(r => r.Id.Name)
+            .Should().Equal(new[] { "GenerationQueued", "GenerationCompleted" }, "status checks are reads ({0} polls)", polls);
+    }
+
+    [Fact]
+    public async Task CancellingAndSavingProposals_AreLogged()
+    {
+        var never = new TaskCompletionSource<IReadOnlyList<FlashcardProposalDto>>();
+        _generator
+            .Setup(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(never.Task);
+        var userId = Guid.NewGuid();
+        var job = await _generationService.StartAsync(Command(userId));
+        await _generationService.CancelAsync(job.JobId);
+        _saveValidatorMock
+            .Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ValidationResult());
+        await _generationService.SaveProposalsAsync(userId, new SaveProposalsCommand
+        {
+            Proposals = new List<FlashcardProposalDto>
+            {
+                new(Guid.NewGuid(), "front-secret-1", "back-secret-1", "ex", null, true, false),
+                new(Guid.NewGuid(), "front-secret-2", "back-secret-2", "ex", null, true, false),
+            }
+        });
+
+        var records = _logger.Collector.GetSnapshot();
+        records.Single(r => r.Id.Name == "GenerationCancelled").GetStructuredStateValue("JobId").Should().Be(job.JobId.ToString());
+        var saved = records.Single(r => r.Id.Name == "ProposalsSaved");
+        saved.GetStructuredStateValue("Count").Should().Be("2");
+        saved.GetStructuredStateValue("UserId").Should().Be(userId.ToString());
+        records.Should().NotContain(r => r.Message.Contains("secret"));
+    }
+
     [Fact]
     public void Messages_AreTheOnesOfTheSpec()
     {

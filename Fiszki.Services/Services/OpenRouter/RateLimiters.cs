@@ -7,7 +7,7 @@ namespace Fiszki.Services.Services.OpenRouter;
 /// <summary>
 /// Simple semaphore-based rate limiter for OpenRouter API calls (MVP version)
 /// </summary>
-public sealed class SemaphoreRateLimiter : IDisposable
+public sealed partial class SemaphoreRateLimiter : IDisposable
 {
     private readonly SemaphoreSlim _semaphore;
     private readonly ILogger<SemaphoreRateLimiter> _logger;
@@ -34,19 +34,17 @@ public sealed class SemaphoreRateLimiter : IDisposable
             var acquired = await _semaphore.WaitAsync(0, cancellationToken);
             if (acquired)
             {
-                _logger.LogDebug("Rate limit token acquired. Available: {Available}/{Total}",
-                    AvailableTokens, _options.MaxConcurrentRequests);
+                Log.RateLimitTokenAcquired(_logger, AvailableTokens, _options.MaxConcurrentRequests);
             }
             else
             {
-                _logger.LogWarning("Rate limit exceeded. No tokens available ({Available}/{Total})",
-                    AvailableTokens, _options.MaxConcurrentRequests);
+                Log.RateLimitExceeded(_logger, AvailableTokens, _options.MaxConcurrentRequests);
             }
             return acquired;
         }
         catch (OperationCanceledException)
         {
-            _logger.LogDebug("Rate limit acquisition cancelled");
+            Log.RateLimitAcquisitionCancelled(_logger);
             return false;
         }
     }
@@ -58,12 +56,11 @@ public sealed class SemaphoreRateLimiter : IDisposable
         try
         {
             _semaphore.Release();
-            _logger.LogDebug("Rate limit token released. Available: {Available}/{Total}",
-                AvailableTokens, _options.MaxConcurrentRequests);
+            Log.RateLimitTokenReleased(_logger, AvailableTokens, _options.MaxConcurrentRequests);
         }
         catch (SemaphoreFullException)
         {
-            _logger.LogError("Attempted to release more rate limit tokens than were acquired");
+            Log.RateLimitOverReleased(_logger);
         }
     }
 
@@ -80,5 +77,27 @@ public sealed class SemaphoreRateLimiter : IDisposable
             _semaphore.Dispose();
             _disposed = true;
         }
+    }
+
+    /// <summary>
+    /// Converted as they were, although nothing registers this limiter, so the analyzers stay quiet (change
+    /// add-application-logging, design D7; removing the class is a separate change).
+    /// </summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 4024, Level = LogLevel.Debug, Message = "Rate limit token acquired. Available: {Available}/{Total}")]
+        public static partial void RateLimitTokenAcquired(ILogger logger, int available, int total);
+
+        [LoggerMessage(EventId = 4025, Level = LogLevel.Warning, Message = "Rate limit exceeded. No tokens available ({Available}/{Total})")]
+        public static partial void RateLimitExceeded(ILogger logger, int available, int total);
+
+        [LoggerMessage(EventId = 4026, Level = LogLevel.Debug, Message = "Rate limit acquisition cancelled")]
+        public static partial void RateLimitAcquisitionCancelled(ILogger logger);
+
+        [LoggerMessage(EventId = 4027, Level = LogLevel.Debug, Message = "Rate limit token released. Available: {Available}/{Total}")]
+        public static partial void RateLimitTokenReleased(ILogger logger, int available, int total);
+
+        [LoggerMessage(EventId = 4028, Level = LogLevel.Error, Message = "Attempted to release more rate limit tokens than were acquired")]
+        public static partial void RateLimitOverReleased(ILogger logger);
     }
 }

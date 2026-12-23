@@ -147,9 +147,10 @@ public class LoggingTests : IClassFixture<LoggingMcpServerFactory>
         var answer = await ToolCalls.CallAsync(client, McpServerFactory.Token(admin), "get_user_flashcards", new { email = otherEmail });
         answer.IsError.Should().BeFalse(answer.Text);
 
-        var log = await LogCapture.WaitForAsync(_factory.Logs, l => l.Attribute("AdminId") == admin.ToString());
+        var log = await LogCapture.WaitForAsync(_factory.Logs, l => l.EventName == "AdministratorReadUserFlashcards");
         log.Should().NotBeNull("the administrator's read is logged");
-        log!.Attribute("UserId").Should().Be(other.ToString());
+        log!.Attribute("UserId").Should().Be(admin.ToString());
+        log.Attribute("TargetUserId").Should().Be(other.ToString());
         log.Resource.Should().Contain("service.name", TelemetrySetup.ServiceName);
         log.Resource.Should().Contain(TelemetrySetup.EnvironmentAttribute, "Test");
         log.Describe().Should().NotContain(otherEmail, "the address is not logged");
@@ -230,7 +231,8 @@ public class LogPrivacyTests : IClassFixture<LoggingMcpServerFactory>
         await McpHttp.PostAsync(client, missingScopeToken, "tools/call", new { name = "get_user_flashcards", arguments = new { email = targetEmail } });
 
         var logs = _factory.Logs.Snapshot();
-        logs.Should().Contain(l => l.Attribute("AdminId") == admin.ToString(), "the flows reach the exporter");
+        logs.Should().Contain(l => l.EventName == "AdministratorReadUserFlashcards" && l.Attribute("UserId") == admin.ToString(),
+            "the flows reach the exporter");
         // What JwtBearer, ASP.NET Core and the MCP SDK write while these requests fail (change add-log-export, task 4.3).
         var libraryLogs = logs.Where(l => !l.Category.StartsWith("Fiszki", StringComparison.Ordinal)).ToList();
         foreach (var log in libraryLogs)
@@ -251,5 +253,79 @@ public class LogPrivacyTests : IClassFixture<LoggingMcpServerFactory>
             var signature = token[(token.LastIndexOf('.') + 1)..];
             exported.Should().NotContain(text => text.Contains(signature, StringComparison.Ordinal));
         }
+    }
+}
+
+/// <summary>Spec observability, "MCP requests are logged" (change add-application-logging, task 6.2).</summary>
+public class McpRequestLoggingTests : IClassFixture<LoggingMcpServerFactory>
+{
+    private readonly LoggingMcpServerFactory _factory;
+
+    public McpRequestLoggingTests(LoggingMcpServerFactory factory) => _factory = factory;
+
+    [Fact]
+    public async Task AToolCall_IsLoggedWithToolAccountClientAndDuration()
+    {
+        var (userId, _) = await _factory.AddUserAsync();
+        using var client = _factory.CreateClient();
+
+        var answer = await ToolCalls.CallAsync(client, McpServerFactory.Token(userId), "get_leaderboard", new { });
+        answer.IsError.Should().BeFalse(answer.Text);
+
+        var log = await LogCapture.WaitForAsync(_factory.Logs, l => l.EventName == "McpToolCalled" && l.Attribute("UserId") == userId.ToString());
+        log.Should().NotBeNull();
+        log!.Level.Should().Be(LogLevel.Information);
+        log.Attribute("ToolName").Should().Be("get_leaderboard");
+        log.Attribute("ElapsedMs").Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task AMissingScope_IsAWarningWithToolAndScope_WithoutTheToken()
+    {
+        var (userId, _) = await _factory.AddUserAsync();
+        var token = McpServerFactory.Token(userId, scope: "leaderboard:read");
+        using var client = _factory.CreateClient();
+
+        await McpHttp.PostAsync(client, token, "tools/call", new { name = "get_user_flashcards", arguments = new { } });
+
+        var log = await LogCapture.WaitForAsync(_factory.Logs, l => l.EventName == "McpScopeMissing" && l.Attribute("UserId") == userId.ToString());
+        log.Should().NotBeNull();
+        log!.Level.Should().Be(LogLevel.Warning);
+        log.Attribute("ToolName").Should().Be("get_user_flashcards");
+        log.Attribute("RequiredScope").Should().Be("flashcards:read");
+        _factory.Logs.Snapshot().Select(l => l.Describe()).Should().NotContain(text => text.Contains(token));
+    }
+
+    [Fact]
+    public async Task AnExpiredToken_IsRejectedWithItsReason_WithoutTheToken()
+    {
+        var (userId, _) = await _factory.AddUserAsync();
+        var token = McpServerFactory.Token(userId, expires: DateTime.UtcNow.AddMinutes(-30));
+        using var client = _factory.CreateClient();
+
+        await McpHttp.PostAsync(client, token, "tools/list");
+
+        var log = await LogCapture.WaitForAsync(_factory.Logs, l => l.EventName == "McpTokenRejected"
+                                                                && l.Attribute("Reason") == "SecurityTokenExpiredException");
+        log.Should().NotBeNull("an expired token is rejected and the exception type says why");
+        log!.Level.Should().Be(LogLevel.Warning);
+        _factory.Logs.Snapshot().Select(l => l.Describe()).Should().NotContain(text => text.Contains(token));
+    }
+
+    [Fact]
+    public async Task ARefusedLookup_IsAWarningWithTheReasonAndMaskedEmail()
+    {
+        var (me, _) = await _factory.AddUserAsync();
+        var (_, otherEmail) = await _factory.AddUserAsync();
+        using var client = _factory.CreateClient();
+
+        await ToolCalls.CallAsync(client, McpServerFactory.Token(me), "get_user_flashcards", new { email = otherEmail });
+
+        var log = await LogCapture.WaitForAsync(_factory.Logs, l => l.EventName == "UserFlashcardsLookupRefused" && l.Attribute("UserId") == me.ToString());
+        log.Should().NotBeNull();
+        log!.Level.Should().Be(LogLevel.Warning);
+        log.Attribute("Reason").Should().Be("NotAllowed");
+        log.Attribute("MaskedEmail").Should().EndWith("***@example.com");
+        _factory.Logs.Snapshot().Select(l => l.Describe()).Should().NotContain(text => text.Contains(otherEmail));
     }
 }

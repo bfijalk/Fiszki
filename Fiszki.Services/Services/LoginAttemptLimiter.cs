@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using Fiszki.Services.Interfaces;
 
@@ -8,7 +9,7 @@ namespace Fiszki.Services.Services;
 /// 15 minutes. Registered as a singleton, so it covers the Login page and the OAuth sign-in page of one
 /// app instance. It resets when the app restarts (design D8).
 /// </summary>
-public sealed class LoginAttemptLimiter : ILoginAttemptLimiter
+public sealed partial class LoginAttemptLimiter : ILoginAttemptLimiter
 {
     public const int MaxFailures = 5;
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
@@ -18,9 +19,14 @@ public sealed class LoginAttemptLimiter : ILoginAttemptLimiter
     private const int PruneThreshold = 10_000;
 
     private readonly TimeProvider _time;
+    private readonly ILogger<LoginAttemptLimiter> _logger;
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
-    public LoginAttemptLimiter(TimeProvider time) => _time = time;
+    public LoginAttemptLimiter(TimeProvider time, ILogger<LoginAttemptLimiter> logger)
+    {
+        _time = time;
+        _logger = logger;
+    }
 
     public bool IsBlocked(string email)
     {
@@ -35,6 +41,7 @@ public sealed class LoginAttemptLimiter : ILoginAttemptLimiter
     {
         var now = _time.GetUtcNow();
         var entry = _entries.GetOrAdd(Key(email), _ => new Entry());
+        var blockStarted = false;
         lock (entry)
         {
             if (entry.BlockedUntil > now) return; // attempts while blocked do not extend the block
@@ -45,7 +52,15 @@ public sealed class LoginAttemptLimiter : ILoginAttemptLimiter
             {
                 entry.BlockedUntil = now + BlockDuration;
                 entry.Failures.Clear(); // after the block the email starts from zero
+                blockStarted = true;
             }
+        }
+
+        if (blockStarted)
+        {
+            // The only key is the address, so it is masked (change add-log-export, design D6). No threshold or
+            // duration in the message: the code holds them.
+            Log.SignInThrottlingStarted(_logger, EmailMasker.MaskForLog(email));
         }
 
         if (_entries.Count > PruneThreshold) Prune(now);
@@ -82,5 +97,13 @@ public sealed class LoginAttemptLimiter : ILoginAttemptLimiter
     {
         public Queue<DateTimeOffset> Failures { get; } = new();
         public DateTimeOffset? BlockedUntil { get; set; }
+    }
+
+    /// <summary>Log events of accounts and sign-in (2000 range; change add-application-logging, design D7).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 2005, Level = LogLevel.Warning,
+            Message = "Sign-ins for {MaskedEmail} are blocked for a while after repeated failures")]
+        public static partial void SignInThrottlingStarted(ILogger logger, string maskedEmail);
     }
 }

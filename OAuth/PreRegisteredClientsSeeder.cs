@@ -7,7 +7,7 @@ namespace Fiszki.OAuth;
 /// Creates or updates the clients listed in <c>OAuth:PreRegisteredClients</c> when the app starts.
 /// Used in Development and Test for a loopback test client; the list is empty in production.
 /// </summary>
-public sealed class PreRegisteredClientsSeeder : IHostedService
+public sealed partial class PreRegisteredClientsSeeder : IHostedService
 {
     private readonly IServiceProvider _services;
     private readonly IOptions<OAuthOptions> _options;
@@ -36,19 +36,28 @@ public sealed class PreRegisteredClientsSeeder : IHostedService
             try
             {
                 await OAuthClientDescriptors.UpsertAsync(applications, descriptor, cancellationToken);
-                _logger.LogInformation("Pre-registered OAuth client {ClientId} is ready.", client.ClientId);
+                Log.PreRegisteredClientReady(_logger, client.ClientId);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Typically a local database without the OpenIddict tables. The website still works; only
                 // the OAuth flow does not until the migration is applied.
-                _logger.LogError(ex,
-                    "Pre-registered OAuth client {ClientId} could not be stored. Apply the AddOpenIddict migration " +
-                    "(docs/migrations/20261203142455_AddOpenIddict.sql) to this database.", client.ClientId);
+                Log.PreRegisteredClientFailed(_logger, ex, client.ClientId);
                 return;
             }
         }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Startup events (1000 range; change add-application-logging, design D7).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 1012, Level = LogLevel.Information, Message = "Pre-registered OAuth client {ClientId} is ready.")]
+        public static partial void PreRegisteredClientReady(ILogger logger, string clientId);
+
+        [LoggerMessage(EventId = 1013, Level = LogLevel.Error,
+            Message = "Pre-registered OAuth client {ClientId} could not be stored. Apply the AddOpenIddict migration (docs/migrations/20261203142455_AddOpenIddict.sql) to this database.")]
+        public static partial void PreRegisteredClientFailed(ILogger logger, Exception exception, string clientId);
+    }
 }

@@ -122,14 +122,9 @@ public class LoggingWebApplicationFactory : OAuthWebApplicationFactory
             builder.UseSetting(TelemetrySetup.OtlpEndpointSetting, TracingWebApplicationFactory.UnusedOtlpEndpoint);
         }
 
-        // Only takes effect when the application registers the logging provider: without a logs endpoint there is
-        // none, and nothing is captured. Synchronous, so a record is there as soon as it is written.
+        LogCaptureSetup.CaptureInto(builder, Logs);
         builder.ConfigureTestServices(services =>
-        {
-            services.ConfigureOpenTelemetryLoggerProvider(logging =>
-                logging.AddProcessor(new SimpleLogRecordExportProcessor(new CapturingLogExporter(Logs))));
-            services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddInMemoryExporter(Spans));
-        });
+            services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddInMemoryExporter(Spans)));
     }
 
     /// <summary>Waits briefly for a record, since some are written just after the response.</summary>
@@ -150,6 +145,34 @@ public class LoggingWebApplicationFactory : OAuthWebApplicationFactory
 
     /// <summary>The address of a client metadata document that does not exist, so the resolver refuses it.</summary>
     public static string MissingClientId() => $"https://app.example.com/oauth/missing-{Guid.NewGuid():N}.json";
+}
+
+/// <summary>Adds the capturing exporter to any website factory.</summary>
+public static class LogCaptureSetup
+{
+    /// <summary>
+    /// Only takes effect when the application registers the logging provider: without a logs endpoint there is none,
+    /// and nothing is captured. Synchronous, so a record is there as soon as it is written. Registered after the
+    /// application's own processors, so it sees each record as the OTLP exporter does.
+    /// </summary>
+    public static void CaptureInto(IWebHostBuilder builder, LockedCollection<CapturedLog> logs) =>
+        builder.ConfigureTestServices(services => services.ConfigureOpenTelemetryLoggerProvider(logging =>
+            logging.AddProcessor(new SimpleLogRecordExportProcessor(new CapturingLogExporter(logs)))));
+
+    public static async Task<CapturedLog?> WaitForAsync(LockedCollection<CapturedLog> logs, Func<CapturedLog, bool> match)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            var log = logs.Snapshot().FirstOrDefault(match);
+            if (log is not null)
+            {
+                return log;
+            }
+            await Task.Delay(50);
+        }
+        return null;
+    }
 }
 
 /// <summary>The Test environment with a logs endpoint, as a class fixture.</summary>

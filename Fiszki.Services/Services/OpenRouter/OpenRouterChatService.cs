@@ -57,7 +57,7 @@ public partial class OpenRouterChatService : IOpenRouterChatService
 
         try
         {
-            _logger.LogInformation("Starting OpenRouter completion for model {Model}", session.Model);
+            Log.OpenRouterCompletionStarted(_logger, session.Model);
 
             var response = await SendRequestAsync(requestPayload, session.ApiKey, cancellationToken);
             var responseDto = await DeserializeResponseAsync<ChatCompletionResponseDto>(response, cancellationToken);
@@ -65,8 +65,8 @@ public partial class OpenRouterChatService : IOpenRouterChatService
             var duration = DateTime.UtcNow - startTime;
             var result = MapToCompletionResult(responseDto, duration);
 
-            _logger.LogInformation("OpenRouter completion completed in {Duration}ms. Tokens: {Tokens}", 
-                duration.TotalMilliseconds, result.Usage.TotalTokens);
+            Log.OpenRouterCompletionCompleted(_logger, session.Model, (long)duration.TotalMilliseconds,
+                result.Usage.PromptTokens, result.Usage.CompletionTokens, result.Usage.TotalTokens, result.FinishReason);
 
             return result;
         }
@@ -80,7 +80,7 @@ public partial class OpenRouterChatService : IOpenRouterChatService
         catch (Exception ex) when (!(ex is OpenRouterException))
         {
             var duration = DateTime.UtcNow - startTime;
-            _logger.LogError(ex, "OpenRouter completion failed after {Duration}ms", duration.TotalMilliseconds);
+            Log.OpenRouterCallFailed(_logger, ex, (long)duration.TotalMilliseconds);
             throw new OpenRouterTransientException("Failed to complete chat request", ex, duration: duration);
         }
     }
@@ -149,24 +149,25 @@ public partial class OpenRouterChatService : IOpenRouterChatService
                 case System.Net.HttpStatusCode.OK:
                     return ReadKeyDetails(await response.Content.ReadAsStringAsync(timeout.Token));
                 case System.Net.HttpStatusCode.Unauthorized:
-                    _logger.LogInformation("OpenRouter refused an API key as unauthorized during a key check");
+                    // The caller turns the answer into the key's state and logs what follows from it (design D7).
+                    Log.OpenRouterKeyCheckAnswered(_logger, (int)response.StatusCode);
                     return new KeyCheckResult(KeyCheckOutcome.Unauthorized);
                 case System.Net.HttpStatusCode.PaymentRequired:
-                    _logger.LogInformation("OpenRouter answered a key check with payment required");
+                    Log.OpenRouterKeyCheckAnswered(_logger, (int)response.StatusCode);
                     return new KeyCheckResult(KeyCheckOutcome.PaymentRequired);
                 default:
-                    _logger.LogWarning("OpenRouter answered a key check with HTTP {StatusCode}", (int)response.StatusCode);
+                    Log.OpenRouterKeyCheckFailed(_logger, KeyCheckFailure.UnexpectedStatus, (int)response.StatusCode);
                     return KeyCheckResult.Unknown;
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogWarning("OpenRouter did not answer a key check within {Timeout}", KeyCheckTimeout);
+            Log.OpenRouterKeyCheckFailed(_logger, KeyCheckFailure.Timeout, null);
             return KeyCheckResult.Unknown;
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogWarning("OpenRouter could not be reached for a key check: {Error}", ex.Message);
+            Log.OpenRouterKeyCheckFailed(_logger, KeyCheckFailure.Unreachable, (int?)ex.StatusCode);
             return KeyCheckResult.Unknown;
         }
     }
@@ -179,7 +180,7 @@ public partial class OpenRouterChatService : IOpenRouterChatService
             using var document = JsonDocument.Parse(body);
             if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
             {
-                _logger.LogWarning("OpenRouter answered a key check without key details");
+                Log.OpenRouterKeyCheckFailed(_logger, KeyCheckFailure.NoKeyDetails, 200);
                 return KeyCheckResult.Unknown;
             }
 
@@ -197,7 +198,7 @@ public partial class OpenRouterChatService : IOpenRouterChatService
         }
         catch (JsonException)
         {
-            _logger.LogWarning("OpenRouter answered a key check with a body that could not be read");
+            Log.OpenRouterKeyCheckFailed(_logger, KeyCheckFailure.UnreadableBody, 200);
             return KeyCheckResult.Unknown;
         }
     }
@@ -223,7 +224,7 @@ public partial class OpenRouterChatService : IOpenRouterChatService
         if (string.IsNullOrWhiteSpace(content)) throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
         session.SetSystemMessage(content);
-        _logger.LogDebug("System message set for session {SessionId}", session.SessionId);
+        Log.SystemMessageSet(_logger, session.SessionId);
     }
 
     public void AddUserMessage(ChatSession session, string content, MessageMetadata? metadata = null)
@@ -238,7 +239,7 @@ public partial class OpenRouterChatService : IOpenRouterChatService
             Metadata = metadata ?? new MessageMetadata()
         });
 
-        _logger.LogDebug("User message added to session {SessionId}", session.SessionId);
+        Log.UserMessageAdded(_logger, session.SessionId);
     }
 
     public void AddAssistantMessage(ChatSession session, string content, MessageMetadata? metadata = null)
@@ -253,7 +254,7 @@ public partial class OpenRouterChatService : IOpenRouterChatService
             Metadata = metadata ?? new MessageMetadata()
         });
 
-        _logger.LogDebug("Assistant message added to session {SessionId}", session.SessionId);
+        Log.AssistantMessageAdded(_logger, session.SessionId);
     }
 
     public ChatCompletionOptions CreateOptions(Action<ChatCompletionOptionsBuilder> build)
@@ -353,7 +354,7 @@ public partial class OpenRouterChatService : IOpenRouterChatService
         var correlationId = Guid.NewGuid().ToString();
         content.Headers.Add("X-Correlation-Id", correlationId);
 
-        _logger.LogDebug("Sending OpenRouter request with correlation ID {CorrelationId}", correlationId);
+        Log.OpenRouterRequestSent(_logger, correlationId);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions") { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
@@ -522,5 +523,38 @@ public partial class OpenRouterChatService : IOpenRouterChatService
         [LoggerMessage(EventId = 4015, Level = LogLevel.Debug,
             Message = "An OpenRouter call was cancelled by its caller after {ElapsedMs} ms")]
         public static partial void OpenRouterCallCancelled(ILogger logger, long elapsedMs);
+
+        [LoggerMessage(EventId = 4011, Level = LogLevel.Information,
+            Message = "OpenRouter completed a call to {Model} in {ElapsedMs} ms: {PromptTokens} prompt, {CompletionTokens} completion, {TotalTokens} total tokens ({FinishReason})")]
+        public static partial void OpenRouterCompletionCompleted(ILogger logger, string model, long elapsedMs,
+            int promptTokens, int completionTokens, int totalTokens, string? finishReason);
+
+        [LoggerMessage(EventId = 4013, Level = LogLevel.Error, Message = "An OpenRouter call failed after {ElapsedMs} ms")]
+        public static partial void OpenRouterCallFailed(ILogger logger, Exception exception, long elapsedMs);
+
+        [LoggerMessage(EventId = 4016, Level = LogLevel.Warning,
+            Message = "An OpenRouter key check gave no answer about the key: {Reason} (HTTP {StatusCode})")]
+        public static partial void OpenRouterKeyCheckFailed(ILogger logger, KeyCheckFailure reason, int? statusCode);
+
+        [LoggerMessage(EventId = 4017, Level = LogLevel.Debug, Message = "OpenRouter answered a key check with HTTP {StatusCode}")]
+        public static partial void OpenRouterKeyCheckAnswered(ILogger logger, int statusCode);
+
+        [LoggerMessage(EventId = 4019, Level = LogLevel.Debug, Message = "Starting an OpenRouter call to {Model}")]
+        public static partial void OpenRouterCompletionStarted(ILogger logger, string model);
+
+        [LoggerMessage(EventId = 4020, Level = LogLevel.Debug, Message = "System message set for session {SessionId}")]
+        public static partial void SystemMessageSet(ILogger logger, string sessionId);
+
+        [LoggerMessage(EventId = 4021, Level = LogLevel.Debug, Message = "User message added to session {SessionId}")]
+        public static partial void UserMessageAdded(ILogger logger, string sessionId);
+
+        [LoggerMessage(EventId = 4022, Level = LogLevel.Debug, Message = "Assistant message added to session {SessionId}")]
+        public static partial void AssistantMessageAdded(ILogger logger, string sessionId);
+
+        [LoggerMessage(EventId = 4023, Level = LogLevel.Debug, Message = "Sending an OpenRouter request with correlation id {CorrelationId}")]
+        public static partial void OpenRouterRequestSent(ILogger logger, string correlationId);
     }
+
+    /// <summary>Why a key check gave no answer about the key; the names are part of the event (design D2).</summary>
+    private enum KeyCheckFailure { Timeout, Unreachable, UnexpectedStatus, UnreadableBody, NoKeyDetails }
 }

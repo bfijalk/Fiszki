@@ -14,7 +14,7 @@ namespace Fiszki.Services.Services;
 /// reads anyone's, and for everyone else another user's email behaves exactly like an unknown one
 /// (spec mcp-flashcards-tool; design D6 of change add-mcp-server). Read-only.
 /// </summary>
-public sealed class UserFlashcardsService : IUserFlashcardsService
+public sealed partial class UserFlashcardsService : IUserFlashcardsService
 {
     /// <summary>The most flashcards one call returns (spec "Size limit").</summary>
     public const int MaxFlashcards = 1000;
@@ -52,14 +52,16 @@ public sealed class UserFlashcardsService : IUserFlashcardsService
         var isAdmin = caller.Role == UserRole.Admin;
         if (target is null || (target.Id != caller.Id && !isAdmin))
         {
+            // The answer stays the same for both, but the log tells them apart; the address only masked.
+            Log.UserFlashcardsLookupRefused(_logger, caller.Id,
+                target is null ? LookupRefusal.UnknownAccount : LookupRefusal.NotAllowed, EmailMasker.MaskForLog(email));
             throw new DomainNotFoundException(NotFoundMessage);
         }
 
         if (target.Id != caller.Id)
         {
-            // Audit trail of administrators reading other users' flashcards; ids only, never content.
-            _logger.LogInformation(
-                "Administrator {AdminId} read the flashcards of user {UserId} through MCP.", caller.Id, target.Id);
+            // Administrators reading other users' flashcards; ids only, never content.
+            Log.AdministratorReadUserFlashcards(_logger, caller.Id, target.Id);
         }
 
         var owned = _db.Flashcards.AsNoTracking().Where(f => f.UserId == target.Id);
@@ -78,5 +80,21 @@ public sealed class UserFlashcardsService : IUserFlashcardsService
             archived,
             total > MaxFlashcards,
             newest.Select(f => f.ToDto()).ToList());
+    }
+
+    /// <summary>Why a lookup was refused; the names are part of the event (design D2).</summary>
+    private enum LookupRefusal { UnknownAccount, NotAllowed }
+
+    /// <summary>Log events of the MCP server's lookup (6000 range; change add-application-logging, design D7).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 6006, Level = LogLevel.Warning,
+            Message = "User {UserId} was refused the flashcards of {MaskedEmail}: {Reason}")]
+        public static partial void UserFlashcardsLookupRefused(ILogger logger, Guid userId, LookupRefusal reason,
+            string maskedEmail);
+
+        [LoggerMessage(EventId = 6007, Level = LogLevel.Information,
+            Message = "Administrator {UserId} read the flashcards of user {TargetUserId} through MCP")]
+        public static partial void AdministratorReadUserFlashcards(ILogger logger, Guid userId, Guid targetUserId);
     }
 }

@@ -18,7 +18,7 @@ namespace Fiszki.OAuth.Endpoints;
 /// The authorization endpoint after OpenIddict has validated the request (passthrough mode): sign-in,
 /// consent, and the code (spec oauth-authorization; design D3, D6 and D7).
 /// </summary>
-public static class AuthorizationEndpoint
+public static partial class AuthorizationEndpoint
 {
     public const string ConsentPath = "/oauth/consent";
     public const string ConsentField = "consent";
@@ -31,10 +31,12 @@ public static class AuthorizationEndpoint
         IOpenIddictAuthorizationManager authorizations,
         IUserService users,
         IAntiforgery antiforgery,
-        IOptions<OAuthOptions> options)
+        IOptions<OAuthOptions> options,
+        ILoggerFactory loggerFactory)
     {
         var request = httpContext.GetOpenIddictServerRequest()
             ?? throw new InvalidOperationException("The OpenIddict authorization request cannot be retrieved.");
+        var logger = loggerFactory.CreateLogger(typeof(AuthorizationEndpoint).FullName!);
 
         // Only the OAuth sign-in cookie counts; a web app login does not skip the sign-in (design D3).
         var signIn = await httpContext.AuthenticateAsync(OAuthSignIn.Scheme);
@@ -49,6 +51,8 @@ public static class AuthorizationEndpoint
             if (signIn.Succeeded)
             {
                 // The account was removed or deactivated since the sign-in.
+                Log.AuthorizationRefused(logger, request.ClientId, AuthorizationRefusal.InactiveAccount,
+                    SubjectOf(signIn.Principal));
                 await httpContext.SignOutAsync(OAuthSignIn.Scheme);
             }
 
@@ -69,11 +73,13 @@ public static class AuthorizationEndpoint
         {
             if (!await antiforgery.IsRequestValidAsync(httpContext))
             {
+                Log.AuthorizationRefused(logger, request.ClientId, AuthorizationRefusal.ConsentFormInvalid, userId);
                 return Results.BadRequest("The consent form expired. Start the connection again from the app.");
             }
 
             if (decision == Deny)
             {
+                Log.ConsentDenied(logger, userId.Value, request.ClientId);
                 return Forbid(Errors.AccessDenied, "The user denied the request.");
             }
 
@@ -83,6 +89,9 @@ public static class AuthorizationEndpoint
                 var authorization = await authorizations.CreateAsync(
                     principal, subject, applicationId!, AuthorizationTypes.Permanent, principal.GetScopes());
                 principal.SetAuthorizationId(await authorizations.GetIdAsync(authorization));
+                var scopes = string.Join(' ', principal.GetScopes());
+                Log.ConsentGranted(logger, userId.Value, request.ClientId, scopes);
+                Log.AuthorizationCodeIssued(logger, userId.Value, request.ClientId, scopes, false);
                 return SignIn(principal);
             }
         }
@@ -93,6 +102,7 @@ public static class AuthorizationEndpoint
         {
             var principal = CreatePrincipal(subject, requestedScopes, Resources(request, options.Value));
             principal.SetAuthorizationId(await authorizations.GetIdAsync(existing));
+            Log.AuthorizationCodeIssued(logger, userId.Value, request.ClientId, string.Join(' ', principal.GetScopes()), true);
             return SignIn(principal);
         }
 
@@ -103,6 +113,10 @@ public static class AuthorizationEndpoint
 
         return Results.Redirect(QueryHelpers.AddQueryString(ConsentPath, "ReturnUrl", CurrentAuthorizationRequestUrl(httpContext, request)));
     }
+
+    /// <summary>The account id of the sign-in cookie, for a log; never its Name claim, which is the email address.</summary>
+    private static Guid? SubjectOf(ClaimsPrincipal? principal) =>
+        Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
     /// <summary>The signed-in user's id, or null when the account no longer exists or is inactive.</summary>
     private static async Task<Guid?> ActiveUserIdAsync(ClaimsPrincipal? principal, IUserService users)
@@ -170,5 +184,32 @@ public static class AuthorizationEndpoint
                 .Where(v => v is not null)
                 .Select(v => KeyValuePair.Create(p.Key, v)));
         return httpContext.Request.PathBase + "/" + OAuthPaths.AuthorizationEndpoint + QueryString.Create(parameters);
+    }
+
+    /// <summary>Why the endpoint refused a request itself; the names are part of the event (design D2).</summary>
+    private enum AuthorizationRefusal { InactiveAccount, ConsentFormInvalid }
+
+    /// <summary>
+    /// Log events of OAuth (5000 range; change add-application-logging, design D3 and D7). Client ids, account ids
+    /// and scope names only: never <c>state</c>, the code challenge, the redirect address or the code.
+    /// </summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 5002, Level = LogLevel.Information,
+            Message = "Authorization code issued to client {ClientId} for user {UserId} with scopes {Scopes} (consent remembered: {ConsentRemembered})")]
+        public static partial void AuthorizationCodeIssued(ILogger logger, Guid userId, string? clientId, string scopes,
+            bool consentRemembered);
+
+        [LoggerMessage(EventId = 5003, Level = LogLevel.Information,
+            Message = "User {UserId} allowed client {ClientId} the scopes {Scopes}")]
+        public static partial void ConsentGranted(ILogger logger, Guid userId, string? clientId, string scopes);
+
+        [LoggerMessage(EventId = 5004, Level = LogLevel.Information, Message = "User {UserId} denied client {ClientId}")]
+        public static partial void ConsentDenied(ILogger logger, Guid userId, string? clientId);
+
+        [LoggerMessage(EventId = 5005, Level = LogLevel.Information,
+            Message = "Authorization request of client {ClientId} refused: {Reason} (user {UserId})")]
+        public static partial void AuthorizationRefused(ILogger logger, string? clientId, AuthorizationRefusal reason,
+            Guid? userId);
     }
 }

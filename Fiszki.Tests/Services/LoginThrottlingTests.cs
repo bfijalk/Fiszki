@@ -6,6 +6,8 @@ using Fiszki.Services.Exceptions;
 using Fiszki.Services.Services;
 using Fiszki.Services.Validation;
 using Fiszki.Tests.Helpers;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 
 namespace Fiszki.Tests.Services;
@@ -18,14 +20,15 @@ public class LoginThrottlingTests : IDisposable
 
     private readonly FiszkiDbContext _db = TestDbContextFactory.CreateInMemoryContext();
     private readonly ManualTimeProvider _clock = new();
+    private readonly FakeLogCollector _logs = new();
     private readonly LoginAttemptLimiter _limiter;
     private readonly UserService _service;
 
     public LoginThrottlingTests()
     {
-        _limiter = new LoginAttemptLimiter(_clock);
+        _limiter = new LoginAttemptLimiter(_clock, new FakeLogger<LoginAttemptLimiter>(_logs));
         _service = new UserService(_db, new RegisterUserCommandValidator(), new LoginCommandValidator(), _limiter,
-            new ChangePasswordCommandValidator(), _clock);
+            new ChangePasswordCommandValidator(), _clock, new FakeLogger<UserService>(_logs));
         AddUser(Email);
         AddUser("other@example.com");
         AddUser("inactive@example.com", isActive: false);
@@ -159,5 +162,72 @@ public class LoginThrottlingTests : IDisposable
     {
         var act = () => _service.LoginAsync(new LoginCommand(email, "wrong-password"));
         await act.Should().ThrowAsync<TooManyAttemptsException>();
+    }
+
+    // Spec observability, "Sign-in and registration are logged" (change add-application-logging, task 2.1).
+
+    private IReadOnlyList<FakeLogRecord> Logged(string eventName) =>
+        _logs.GetSnapshot().Where(r => r.Id.Name == eventName).ToList();
+
+    [Fact]
+    public async Task WrongPassword_IsLoggedWithTheReasonAccountIdAndMaskedEmail_NeverThePassword()
+    {
+        var wrong = "Wr0ng-pass-7c1e";
+        var act = () => _service.LoginAsync(new LoginCommand(Email, wrong));
+        await act.Should().ThrowAsync<UnauthorizedDomainException>();
+
+        var refused = Logged("SignInRefused").Should().ContainSingle().Subject;
+        refused.Level.Should().Be(LogLevel.Warning);
+        refused.GetStructuredStateValue("Reason").Should().Be("WrongPassword");
+        refused.GetStructuredStateValue("MaskedEmail").Should().Be("us***@example.com");
+        refused.GetStructuredStateValue("UserId").Should().Be(_db.Users.Single(u => u.Email == Email).Id.ToString());
+        _logs.GetSnapshot().Should().NotContain(r => r.Message.Contains(wrong) || r.Message.Contains(Email));
+    }
+
+    [Fact]
+    public async Task UnknownAccount_IsLoggedWithTheMaskedEmail_AndNoAccountId()
+    {
+        var act = () => _service.LoginAsync(new LoginCommand("nobody@example.com", Password));
+        await act.Should().ThrowAsync<UnauthorizedDomainException>();
+
+        var refused = Logged("SignInRefused").Should().ContainSingle().Subject;
+        refused.GetStructuredStateValue("Reason").Should().Be("UnknownAccount");
+        refused.GetStructuredStateValue("MaskedEmail").Should().Be("no***@example.com");
+        refused.GetStructuredStateValue("UserId").Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task APasswordTypedIntoTheEmailField_IsLoggedAsNotAnEmail()
+    {
+        var act = () => _service.LoginAsync(new LoginCommand("Typed1nto-Ema1l-field", Password));
+        await act.Should().ThrowAsync<Exception>();
+
+        var refused = Logged("SignInRefused").Should().ContainSingle().Subject;
+        refused.GetStructuredStateValue("MaskedEmail").Should().Be(EmailMasker.NotAnEmail);
+        _logs.GetSnapshot().Should().NotContain(r => r.Message.Contains("Ty") && r.Message.Contains("Ema1l"));
+    }
+
+    [Fact]
+    public async Task ThrottlingStart_AndEachAttemptItRefuses_AreLogged()
+    {
+        await FailTimes(Email, 5);
+
+        var started = Logged("SignInThrottlingStarted").Should().ContainSingle().Subject;
+        started.Level.Should().Be(LogLevel.Warning);
+        started.GetStructuredStateValue("MaskedEmail").Should().Be("us***@example.com");
+
+        var act = () => _service.LoginAsync(new LoginCommand(Email, Password));
+        await act.Should().ThrowAsync<TooManyAttemptsException>();
+        Logged("SignInRefused").Should().Contain(r => r.GetStructuredStateValue("Reason") == "Throttled");
+    }
+
+    [Fact]
+    public async Task SuccessfulSignIn_IsLoggedWithTheAccountId()
+    {
+        var user = await _service.LoginAsync(new LoginCommand(Email, Password));
+
+        var signedIn = Logged("UserSignedIn").Should().ContainSingle().Subject;
+        signedIn.Level.Should().Be(LogLevel.Information);
+        signedIn.GetStructuredStateValue("UserId").Should().Be(user.Id.ToString());
     }
 }

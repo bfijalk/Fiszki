@@ -22,7 +22,8 @@ public class FlashcardArchivingTests : IDisposable
         _svc = new FlashcardService(
             _db,
             new Mock<IValidator<CreateFlashcardCommand>>().Object,
-            new Mock<IValidator<UpdateFlashcardCommand>>().Object);
+            new Mock<IValidator<UpdateFlashcardCommand>>().Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<FlashcardService>.Instance);
     }
 
     public void Dispose() => _db.Dispose();

@@ -103,6 +103,11 @@ public sealed partial class ClientMetadataDocumentResolver : IClientMetadataDocu
             Log.ClientMetadataDocumentRefused(_logger, clientId, resolution.Error);
             cacheFor = _options.FailureCacheDuration;
         }
+        else
+        {
+            // Fetched, not from the cache: the first use of the client, or its first use since the cache expired.
+            Log.ClientMetadataDocumentResolved(_logger, clientId);
+        }
 
         if (cacheFor > TimeSpan.Zero)
         {
@@ -285,5 +290,8 @@ public sealed partial class ClientMetadataDocumentResolver : IClientMetadataDocu
         [LoggerMessage(EventId = 5010, Level = LogLevel.Information,
             Message = "Client metadata document {ClientId} refused: {Error}")]
         public static partial void ClientMetadataDocumentRefused(ILogger logger, string clientId, string? error);
+
+        [LoggerMessage(EventId = 5009, Level = LogLevel.Information, Message = "Client metadata document {ClientId} fetched and accepted")]
+        public static partial void ClientMetadataDocumentResolved(ILogger logger, string clientId);
     }
 }

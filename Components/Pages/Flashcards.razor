@@ -521,6 +521,7 @@
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "LoadFlashcards");
             _error = ex.Message;
         }
         finally
@@ -528,6 +529,10 @@
             _isLoading = false;
         }
     }
+
+    /// <summary>An unexpected failure of a page action, with the account id (change add-application-logging, D5).</summary>
+    private async Task LogPageActionFailedAsync(Exception ex, string action) =>
+        PageLog.PageActionFailed(Logger, ex, "Flashcards", action, await GetUserIdAsync());
 
     private async Task<Guid?> GetUserIdAsync()
     {
@@ -586,6 +591,7 @@
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "ArchiveFlashcard");
             _error = $"Failed to archive flashcard: {ex.Message}";
         }
     }
@@ -610,6 +616,7 @@
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "RestoreFlashcard");
             _error = $"Failed to restore flashcard: {ex.Message}";
         }
     }
@@ -730,6 +737,7 @@
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "DeleteFlashcard");
             _error = $"Failed to delete flashcard: {ex.Message}";
         }
     }
@@ -811,8 +819,14 @@
             
             StateHasChanged();
         }
+        catch (FluentValidation.ValidationException ex)
+        {
+            // Expected: the service has logged the refused change (change add-application-logging, design D5).
+            _createError = ex.Message;
+        }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "CreateFlashcard");
             _createError = ex.Message;
         }
         finally

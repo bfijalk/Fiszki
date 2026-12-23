@@ -90,6 +90,8 @@ Grafana. The enum names are part of the event's contract, as the event name is.
 - The client id comes from the access token's `client_id` claim. A task checks that the tokens the website
   issues carry it. If they do not, the website adds the claim to access tokens when it signs in the OAuth
   principal, so the spec holds either way.
+  - Checked during implementation (task 6.1): OpenIddict puts `client_id` in the access tokens it issues, so
+    nothing is added. The test `AccessTokens_CarryTheClientId_SoTheMcpServerCanLogIt` guards it.
 
 ### D5. Pages
 
@@ -182,7 +184,9 @@ which both hosts already use, so the same event keeps one name in both applicati
 | `OpenRouterAnswerDoesNotMatchSchema` (export) | Error | `OpenRouterChatService` | `SchemaName`, `JsonPath`, `LineNumber`, `BytePosition` |
 
 The Debug events for chat sessions and requests stay as they are. `SemaphoreRateLimiter` is converted as it is,
-although nothing uses it, so the analyzers (D8) stay quiet. Removing it is a separate change.
+although nothing uses it, so the analyzers (D8) stay quiet. Removing it is a separate change. Implemented as
+`OpenRouterCompletionStarted` (4019), `SystemMessageSet`, `UserMessageAdded`, `AssistantMessageAdded`,
+`OpenRouterRequestSent` (4020 to 4023) and the five `RateLimit...` events (4024 to 4028), all at their old levels.
 
 **OAuth and connected apps (5000):**
 
@@ -217,6 +221,7 @@ although nothing uses it, so the analyzers (D8) stay quiet. Removing it is a sep
 | `McpToolFailed` | Error | `FiszkiTools` | `ToolName`, `UserId`, exception |
 | `UserFlashcardsLookupRefused` | Warning | `UserFlashcardsService` | `UserId` (caller), `Reason` (`UnknownAccount`, `NotAllowed`), `MaskedEmail` |
 | `AdministratorReadUserFlashcards` | Information | `UserFlashcardsService` | `UserId` (administrator), `TargetUserId` |
+| `McpTokenMissing` | Debug | JwtBearer `OnChallenge` | (a request without a token, the first step of discovery) |
 
 **Pages (7000):** `PageActionFailed` (export), Error, with `Page`, `Action`, `UserId` when signed in, and the
 exception. It is used in every catch block listed in Context.

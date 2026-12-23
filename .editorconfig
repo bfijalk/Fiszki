@@ -1,0 +1,7 @@
+root = true
+
+[*.cs]
+# Logging conventions (change add-application-logging, design D8): every log statement is a source-generated
+# [LoggerMessage] method with a constant message template.
+dotnet_diagnostic.CA1848.severity = warning
+dotnet_diagnostic.CA2254.severity = warning

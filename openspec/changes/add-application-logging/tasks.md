@@ -5,7 +5,7 @@ logging factories and privacy tests it uses.
 
 ## 1. Startup and configuration
 
-- [ ] 1.1 Convert the startup logs to the startup events of design D7:
+- [x] 1.1 Convert the startup logs to the startup events of design D7:
   - `DatabaseReachable` and `DatabaseUnreachable` in both `Program.cs` files;
   - one event per message of `AiGenerationStartup`, with the same levels and texts;
   - `OAuthSwitchedOff` in `OAuthServerSetup`;
@@ -18,7 +18,7 @@ logging factories and privacy tests it uses.
 
 ## 2. Accounts and sign-in
 
-- [ ] 2.1 Log the account events of design D7, with the masking method for every address:
+- [x] 2.1 Log the account events of design D7, with the masking method for every address:
   - in `UserService`: `UserRegistered`, `RegistrationRefused`, `UserSignedIn`, `SignInRefused` with each
     reason, `PasswordChanged` and `PasswordChangeRefused`;
   - `SignInThrottlingStarted` in `LoginAttemptLimiter`, when a block starts.
@@ -30,11 +30,11 @@ logging factories and privacy tests it uses.
 
   Spec requirement "Sign-in and registration are logged", scenarios "Wrong password", "Unknown account" and
   "Throttling starts". Verify `dotnet test Fiszki.Tests` passes.
-- [ ] 2.2 Log `UserSignedOut` with the account id in `CustomAuthStateProvider.MarkUserAsLoggedOut`, before the
+- [x] 2.2 Log `UserSignedOut` with the account id in `CustomAuthStateProvider.MarkUserAsLoggedOut`, before the
   claims are cleared, using the `NameIdentifier` claim only (design D1); verify with a unit test that signs a user
   in and out and finds `UserSignedIn` then `UserSignedOut` with the same account id (scenario "Successful sign-in
   and sign-out"), and `dotnet test Fiszki.Tests` passes
-- [ ] 2.3 Convert the logs of `UserOpenRouterKeyService` to `OwnKeySaved`, `OwnKeyRefused` (all four reasons,
+- [x] 2.3 Convert the logs of `UserOpenRouterKeyService` to `OwnKeySaved`, `OwnKeyRefused` (all four reasons,
   including the three that are silent today) and `OwnKeyRemoved`. Log `OwnKeyUnreadable` where a saved key
   cannot be decrypted, in `UserOpenRouterKeyService.GetAsync` and in `AiGenerationAvailability.ResolveKey`
   (design D7). Add `FakeLogger` tests for each event, including that a distinctive key never appears (spec
@@ -42,7 +42,7 @@ logging factories and privacy tests it uses.
 
 ## 3. Flashcards
 
-- [ ] 3.1 Log in `FlashcardService`:
+- [x] 3.1 Log in `FlashcardService`:
   - `FlashcardCreated`, `FlashcardUpdated`, `FlashcardArchived`, `FlashcardRestored` and `FlashcardDeleted`;
   - `FlashcardChangeRefused` for validation, not found and a concurrency conflict;
   - `FlashcardChangeSkipped` at Debug for the silent no-ops.
@@ -52,7 +52,7 @@ logging factories and privacy tests it uses.
 
 ## 4. AI generation and OpenRouter
 
-- [ ] 4.1 In `GenerationService`:
+- [x] 4.1 In `GenerationService`:
   - log `GenerationRefused` (validation, AI unavailable with its state), `GenerationQueued` (with the key
     source from the resolved key), `GenerationCompleted` with its duration, `GenerationCancelled`,
     `ProposalsSaved` and `ProposalsSaveRefused`;
@@ -61,7 +61,8 @@ logging factories and privacy tests it uses.
 
   Add `FakeLogger` tests for each event, checking that the source text never appears (spec requirement "AI
   generation is logged"). Verify `dotnet test Fiszki.Tests` passes.
-- [ ] 4.2 Convert the remaining statements of `OpenRouterChatService`, `OpenRouterFlashcardProposalGenerator` and
+  - Found: the background job set `Generating` unconditionally, so a cancel that came before it started was overwritten; the cancel log's timing made `CancelAsync_WithExistingJob_CancelsTheJob` fail every time. The job now starts generating only from `Queued`. 506 tests pass.
+- [x] 4.2 Convert the remaining statements of `OpenRouterChatService`, `OpenRouterFlashcardProposalGenerator` and
   `RateLimiters.cs` to the catalog of design D7:
   - `OpenRouterCompletionCompleted` with token usage and finish reason;
   - `OpenRouterCallFailed`;
@@ -74,7 +75,7 @@ logging factories and privacy tests it uses.
 
 ## 5. OAuth and connected apps
 
-- [ ] 5.1 Add the OpenIddict server event handler of design D3. On the authorization, token and revocation
+- [x] 5.1 Add the OpenIddict server event handler of design D3. On the authorization, token and revocation
   response events it logs `OAuthErrorReturned` with the endpoint, `client_id` and error code: Information for
   `access_denied`, `login_required` and `consent_required`, Warning otherwise, never `error_description` or
   other parameters. Add an `OnRejected` callback to the OAuth rate limiter that logs `OAuthRateLimited` with the
@@ -86,7 +87,7 @@ logging factories and privacy tests it uses.
 
   Spec requirement "OAuth decisions are logged", scenarios "Invalid authorization code" and "Rate-limited
   request". Verify `dotnet test Fiszki.Tests` passes.
-- [ ] 5.2 Log the decisions of design D7 where they are made:
+- [x] 5.2 Log the decisions of design D7 where they are made:
   - in `AuthorizationEndpoint`: `AuthorizationCodeIssued`, `ConsentGranted`, `ConsentDenied` and
     `AuthorizationRefused`;
   - `TokensIssued` and `TokenRefused` in `TokenEndpoint`;
@@ -100,7 +101,7 @@ logging factories and privacy tests it uses.
   account id, client id, scopes and grant type as fields; consent denied; a client resolved from a metadata
   document. Spec requirement "OAuth decisions are logged", scenarios "Consent granted" and "Client from a
   metadata document". Verify `dotnet test Fiszki.Tests` passes.
-- [ ] 5.3 Log `AppDisconnected`, `AllAppsDisconnected` and `AppRevocationIncomplete` in `ConnectedAppsService`,
+- [x] 5.3 Log `AppDisconnected`, `AllAppsDisconnected` and `AppRevocationIncomplete` in `ConnectedAppsService`,
   using the client id rather than the internal application id and counting the revoked tokens (design D7). Add an
   integration test that disconnects an app after a completed OAuth flow and finds `AppDisconnected` with the
   revoked token count (spec requirement "Connected app changes are logged"). Verify `dotnet test Fiszki.Tests`
@@ -108,10 +109,10 @@ logging factories and privacy tests it uses.
 
 ## 6. MCP server
 
-- [ ] 6.1 Check that the access tokens the website issues carry a `client_id` claim. If they do not, add it to
+- [x] 6.1 Check that the access tokens the website issues carry a `client_id` claim. If they do not, add it to
   the access token's claims when the website signs in the OAuth principal (design D4). Verify by decoding a token
   from the OAuth integration tests and recording the result in design D4.
-- [ ] 6.2 Log the MCP events of design D7:
+- [x] 6.2 Log the MCP events of design D7:
   - `McpTokenRejected` in a JwtBearer `OnAuthenticationFailed` handler (exception type only), and a request
     without a token at Debug;
   - `McpAccessRefused` in `RequireActiveUserAsync`;
@@ -123,10 +124,11 @@ logging factories and privacy tests it uses.
   Add integration tests in `Fiszki.McpServer.Tests` for a tool call, a missing scope, an expired or invalid token
   and a refused lookup, each checking its fields and that neither the token nor the full address appears (spec
   requirement "MCP requests are logged"). Verify `dotnet test Fiszki.McpServer.Tests` passes.
+  - Done; MCP 65 passed. `UserFlashcardsServiceTests.BasicUser_ForeignEmail_...` expected no log at all for a refused lookup; it now checks that the answer is still the same for a foreign and an unknown address while the two refusals are logged with their reasons and masked addresses only. A request without a token is logged at Debug as `McpTokenMissing` (6008).
 
 ## 7. Pages
 
-- [ ] 7.1 Log `PageActionFailed` with a fixed action name and the account id in each general catch block:
+- [x] 7.1 Log `PageActionFailed` with a fixed action name and the account id in each general catch block:
   - `Leaderboard.razor` 151-155;
   - `Register.razor` 113-116;
   - `Flashcards.razor` 521, 586, 610, 730 and 813;
@@ -137,17 +139,19 @@ logging factories and privacy tests it uses.
   `Components/Pages` shows a `PageActionFailed` call in every general catch block, that the solution builds, and
   that a forced failure of the leaderboard load (for example the database stopped while the website runs with
   PostgreSQL) writes the event (spec requirement "Unexpected errors in pages are logged").
-- [ ] 7.2 Add an integration test with the website logging factory: list a user's flashcards, read the
+  - Done: every general catch block of the pages logs `PageActionFailed` (checked by a script over `Components/Pages`). The Flashcards and Generate pages got a `ValidationException` catch before the general one, so an expected validation refusal (already logged by the service) is not an Error; what they show is unchanged. Forced failure: the Release build with a connection string to a database that does not exist, a sign-in through the UI with Playwright. The page showed its usual message, and Loki got `PageActionFailed` (Error, `Page=Login`, `Action=SignIn`, `PostgresException`) and, at startup, `DatabaseUnreachable`. The developer's PostgreSQL was not stopped.
+- [x] 7.2 Add an integration test with the website logging factory: list a user's flashcards, read the
   leaderboard, and poll a generation's status several times through the services. No record at Information or
   above comes from these reads (spec requirement "Routine reads are not logged above Debug"). Verify
   `dotnet test Fiszki.Tests` passes.
 
 ## 8. Enforcement and end-to-end check
 
-- [ ] 8.1 Add a root `.editorconfig` entry that raises CA1848 and CA2254 to warnings for C# files (design D8),
+- [x] 8.1 Add a root `.editorconfig` entry that raises CA1848 and CA2254 to warnings for C# files (design D8),
   and convert any statement still reported. Verify that `dotnet build Fiszki.sln --configuration Release` shows
   no CA1848 or CA2254 warning in the application projects, and that the convention test of `add-log-export`
   passes with every new event (spec requirement "Log events have stable names").
+  - Done: the Release build of the solution and of the browser tests shows no CA1848 or CA2254 warning, no plain `LogXxx(...)` call is left in the application projects, and the same `.editorconfig` does report both rules on a deliberate violation (checked in a scratch project). The convention test passes over 86 events.
 - [ ] 8.2 With the stack running and the website started by `test-mode.sh`, run the browser tests. In Grafana's
   Logs view:
   - find sign-in, registration, flashcard, generation and OAuth events by event name;
@@ -156,8 +160,9 @@ logging factories and privacy tests it uses.
 
   Verify by noting in this task the counts per event name, and any event the catalog expects that did not
   appear.
-- [ ] 8.3 Run `dotnet test` for `Fiszki.Tests`, `Fiszki.McpServer.Tests` and `Fiszki.ArchitectureTests`, and
+- [x] 8.3 Run `dotnet test` for `Fiszki.Tests`, `Fiszki.McpServer.Tests` and `Fiszki.ArchitectureTests`, and
   confirm that all pass, the privacy tests of `add-log-export` included
+  - Fiszki.Tests 520 passed, Fiszki.McpServer.Tests 65 passed, Fiszki.ArchitectureTests 19 passed, the privacy tests of both hosts included.
 
 ## Workflow follow-up
 
