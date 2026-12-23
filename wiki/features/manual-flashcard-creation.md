@@ -2,7 +2,7 @@
 title: Manual flashcard creation
 type: feature
 summary: How a logged-in user creates a flashcard by hand in the Create Manual Flashcard dialog on the Flashcards page: required fields, tags, limits, what the user sees, and the service-only update that has no screen.
-tags: [flashcards, manual, create, creation, dialog, modal, question, answer, tags, validation, add-manual-card, create-manually, update, edit, concurrency]
+tags: [flashcards, manual, create, creation, dialog, modal, question, answer, tags, validation, add-manual-card, create-manually, update, edit, concurrency, logging]
 sources:
   - Fiszki.FunctionalTests/Features/ManualFlashcardCreation.feature
   - Fiszki.FunctionalTests/Features/FlashcardCreation.feature
@@ -18,7 +18,9 @@ sources:
   - Fiszki.FunctionalTests/Steps/FlashcardSteps.cs
   - Fiszki.FunctionalTests/PageObjects/FlashcardsPage.cs
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
+  - Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature
+  - Components/Pages/GeneratePage.razor.cs
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -42,7 +44,13 @@ test**, or **code only** (read from the implementation, no automated test).
 2. **Two buttons open the dialog.** "Create Manually" (when the user has no flashcards yet) and
    "Add Manual Card" (when there are some). Backed by: Gherkin for "Add Manual Card"
    (`Fiszki.FunctionalTests/Features/ManualFlashcardCreation.feature`, scenario "Create a manual flashcard successfully"),
-   code for the other (`Components/Pages/Flashcards.razor` `CreateManualCard`).
+   code for the other (`Components/Pages/Flashcards.razor` `CreateManualCard`). Both keep working when AI
+   generation is not available.
+   **The Generate page also leads here.** When AI generation is not available, or a generation fails, its
+   "Create flashcard manually" button opens `/flashcards?create=manual`, which opens the same dialog, empty
+   (see [[ai-generation-availability]]). Backed by: Gherkin
+   (`Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature`, scenario "Without a usable key the Generate page explains why and leads to manual creation");
+   code (`Components/Pages/Flashcards.razor` `OnInitializedAsync`).
 3. **Question and answer are required.** The dialog refuses to create a card when either is
    empty or only spaces and shows "Both question and answer are required." in the dialog, which
    stays open. Backed by: Gherkin for an empty question
@@ -162,6 +170,7 @@ For developers. Layers and wiring: [[application-layers]].
 - Creates a flashcard that [[flashcard-deletion]] can later remove.
 - Does not change the user's generation counters (they are not updated by any flow).
 - Adds one point on the [[leaderboard]]; manual and AI flashcards count the same.
+- **Logs.** A created flashcard is logged as `FlashcardCreated` with the account id and the flashcard id, never the text or the tags; a refused change as `FlashcardChangeRefused` with the reason (`InvalidInput`, `NotFound`, `Conflict`) (`Fiszki.Services/Services/FlashcardService.cs` `CreateAsync`). The dialog catches a validation error separately, so only an unexpected failure is logged as `PageActionFailed`. See [[application-logging]].
 
 ## Discrepancies
 
@@ -188,3 +197,4 @@ Older notes disagree with the code. The code wins (see SCHEMA, trust hierarchy).
 - [[flashcard-deletion]]
 - [[application-layers]]
 - [[glossary]]
+- [[ai-generation-availability]]

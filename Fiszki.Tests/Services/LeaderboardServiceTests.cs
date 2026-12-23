@@ -367,7 +367,8 @@ public class LeaderboardServiceTests : IDisposable
         var flashcards = new FlashcardService(
             _db,
             new Moq.Mock<FluentValidation.IValidator<Fiszki.Services.Commands.CreateFlashcardCommand>>().Object,
-            new Moq.Mock<FluentValidation.IValidator<Fiszki.Services.Commands.UpdateFlashcardCommand>>().Object);
+            new Moq.Mock<FluentValidation.IValidator<Fiszki.Services.Commands.UpdateFlashcardCommand>>().Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<FlashcardService>.Instance);
 
         var summary = await flashcards.GetSummaryAsync(user.Id);
         var row = (await _svc.GetAsync(user.Id)).Rows.Single();

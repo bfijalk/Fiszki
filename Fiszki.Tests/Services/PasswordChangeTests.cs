@@ -8,6 +8,8 @@ using Fiszki.Services.Services;
 using Fiszki.Services.Validation;
 using Fiszki.Tests.Helpers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 
 namespace Fiszki.Tests.Services;
@@ -26,12 +28,13 @@ public class PasswordChangeTests : IDisposable
     private readonly LoginAttemptLimiter _limiter;
     private readonly UserService _service;
     private readonly Guid _userId = Guid.NewGuid();
+    private readonly FakeLogCollector _logs = new();
 
     public PasswordChangeTests()
     {
-        _limiter = new LoginAttemptLimiter(_clock);
+        _limiter = new LoginAttemptLimiter(_clock, new FakeLogger<LoginAttemptLimiter>(_logs));
         _service = new UserService(_db, new RegisterUserCommandValidator(), new LoginCommandValidator(), _limiter,
-            new ChangePasswordCommandValidator(), _clock);
+            new ChangePasswordCommandValidator(), _clock, new FakeLogger<UserService>(_logs));
         _db.Users.Add(new User
         {
             Id = _userId,
@@ -188,5 +191,30 @@ public class PasswordChangeTests : IDisposable
     {
         new ChangePasswordCommand(_userId, "Current-Secret1", "New-Secret2", "New-Secret2").ToString()
             .Should().NotContain("Secret");
+    }
+
+    // Spec observability, "Account changes are logged" (change add-application-logging, task 2.1).
+
+    [Fact]
+    public async Task ChangedPassword_IsLoggedWithTheAccountId_NeverThePasswords()
+    {
+        await Change(Current, "Changed456");
+
+        var changed = _logs.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "PasswordChanged").Subject;
+        changed.Level.Should().Be(LogLevel.Information);
+        changed.GetStructuredStateValue("UserId").Should().Be(_userId.ToString());
+        _logs.GetSnapshot().Should().NotContain(r => r.Message.Contains(Current) || r.Message.Contains("Changed456"));
+    }
+
+    [Fact]
+    public async Task WrongCurrentPassword_IsLoggedAsARefusalWithItsReason()
+    {
+        var act = () => Change("Wrong999", "Changed456");
+        await act.Should().ThrowAsync<InvalidCurrentPasswordException>();
+
+        var refused = _logs.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "PasswordChangeRefused").Subject;
+        refused.Level.Should().Be(LogLevel.Warning);
+        refused.GetStructuredStateValue("Reason").Should().Be("WrongCurrentPassword");
+        refused.GetStructuredStateValue("UserId").Should().Be(_userId.ToString());
     }
 }

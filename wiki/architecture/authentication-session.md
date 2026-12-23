@@ -27,7 +27,8 @@ sources:
   - OAuth/Endpoints/AuthorizationEndpoint.cs
   - Fiszki.FunctionalTests/Features/Leaderboard.feature
   - Fiszki.FunctionalTests/Features/OAuthAuthorization.feature
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - Components/Pages/Account.razor
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -95,9 +96,12 @@ for the app. Neither logs anyone into the website (see "The OAuth sign-in cookie
   provider, so the user is logged out. There is no "remember me" and nothing is stored in the browser
   for the website login. How long a dropped connection is kept is framework behavior and was not
   checked.
-- **Protected pages.** A page is guarded with the `Authorize` attribute. Four pages have it:
+- **Protected pages.** A page is guarded with the `Authorize` attribute. Five pages have it:
   `Components/Pages/Flashcards.razor`, `Components/Pages/GeneratePage.razor`,
-  `Components/Pages/Leaderboard.razor` and `Components/Pages/ConnectedApps.razor`.
+  `Components/Pages/Leaderboard.razor`, `Components/Pages/ConnectedApps.razor` and
+  `Components/Pages/Account.razor` (since 2026-12-22, see [[account-settings]]). A password change there
+  does not end the user's other sessions: each lives in its own browser connection until it is reloaded or
+  closed.
 - **Not logged in: a full page request is redirected to `/login`.** Opening the address of a
   protected page directly (typing it, reloading, following an outside link) is an HTTP request that the
   authorization middleware checks against the page's `Authorize` attribute. The default authentication

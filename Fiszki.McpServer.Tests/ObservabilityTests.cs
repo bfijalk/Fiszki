@@ -81,7 +81,7 @@ public class MetricsEndpointTests : IClassFixture<McpServerFactory>
 /// The MCP server as deployed: production environment, an OTLP endpoint configured anyway, PostgreSQL replaced by
 /// an in-memory database so that it starts without one.
 /// </summary>
-public sealed class ProductionMcpServerFactory : McpServerFactory
+public class ProductionMcpServerFactory : McpServerFactory
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

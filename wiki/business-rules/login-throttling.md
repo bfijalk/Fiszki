@@ -1,8 +1,8 @@
 ---
 title: Failed sign-in limit (login throttling)
 type: business-rule
-summary: The limit on failed sign-in attempts per email, shared by the Login page and the OAuth sign-in page - reaching it blocks the email for a set time even with the right password, unknown emails count the same, success resets the count, and the count lives in memory per app instance.
-tags: [login-throttling, throttling, failed-login, failed-attempts, failed-sign-in, brute-force, password-guessing, lockout, account-lock, blocked, block, too-many-attempts, sign-in, login, oauth-sign-in, security, limiter]
+summary: The limit on failed sign-in attempts per email, shared by the Login page, the OAuth sign-in page and the current-password check of a password change - reaching it blocks the email for a set time even with the right password, unknown emails count the same, success resets the count, and the count lives in memory per app instance.
+tags: [login-throttling, throttling, failed-login, failed-attempts, failed-sign-in, brute-force, password-guessing, lockout, account-lock, blocked, block, too-many-attempts, sign-in, login, oauth-sign-in, password-change, current-password, account, security, limiter, logging]
 sources:
   - openspec/specs/login-throttling/spec.md
   - openspec/changes/archive/2026-12-13-add-oauth-authorization-server/design.md
@@ -18,8 +18,11 @@ sources:
   - Fiszki.Tests/Helpers/ManualTimeProvider.cs
   - Fiszki.FunctionalTests/Features/Login.feature
   - Fiszki.FunctionalTests/Steps/LoginSteps.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
-confidence: medium
+  - Fiszki.Tests/Services/PasswordChangeTests.cs
+  - Components/Pages/Account.razor
+  - Fiszki.FunctionalTests/Features/Account.feature
+verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+confidence: high
 ---
 
 # Failed sign-in limit (login throttling)
@@ -49,8 +52,13 @@ on every page where a user types a Fiszki password.
   failures or block never affect another email.
 - **Unknown emails are treated alike:** an email without an account is counted and blocked exactly as
   an existing one, so the limit does not reveal whether an account exists.
-- **One limit for both pages:** the Login page and the OAuth sign-in page use the same count, so failures
-  on both add up and a block applies on both.
+- **One limit for every page that checks a password:** the Login page, the OAuth sign-in page and the
+  current-password check of a password change on the Account page use the same count, so failures on all
+  of them add up and a block applies on all of them. A wrong current password is a failure; while the
+  email is blocked the change is refused with the blocking message even with the correct current password;
+  a correct current password clears the count like a successful sign-in. A new password that breaks a rule
+  is refused before the current password is checked and does not count (since change
+  `add-account-panel-and-ai-availability`, archived on 2026-12-22).
 
 ## Where it applies
 
@@ -58,15 +66,17 @@ on every page where a user types a Fiszki password.
   (`login-blocked-alert`) instead of the usual error alert (`login-error-alert`).
 - [[oauth-authorization]]: the OAuth sign-in page (`/oauth/signin`), used when an outside app connects,
   shows it in `oauth-signin-blocked-alert`.
-- Both pages call the same service method, which consults one shared limiter. Registration does not go
-  through it, and the MCP server, which registers the services too, never signs anyone in.
+- [[account-settings]]: the password change shows the blocking message in `password-message`.
+- The two sign-in pages call the same service method (`LoginAsync`), the password change its own
+  (`ChangePasswordAsync`); both consult one shared limiter. Registration does not go through it, and the MCP
+  server, which registers the services too, never signs anyone in.
 
 ## Evidence
 
 - **Requirements:** the limit, the window, the block and not extending it
   (`openspec/specs/login-throttling/spec.md`, requirement "Failed attempts block an email"); the message
-  (`openspec/specs/login-throttling/spec.md`, requirement "Blocking message"); both pages
-  (`openspec/specs/login-throttling/spec.md`, requirement "One limit for every sign-in page"); unknown
+  (`openspec/specs/login-throttling/spec.md`, requirement "Blocking message"); every page, the password change
+  included (`openspec/specs/login-throttling/spec.md`, requirement "One limit for every sign-in page"); unknown
   emails (`openspec/specs/login-throttling/spec.md`, requirement "Unknown emails are limited the same way");
   reset and independence of emails (`openspec/specs/login-throttling/spec.md`, requirement "Success resets the count").
 - **The limiter:** `Fiszki.Services/Services/LoginAttemptLimiter.cs` `LoginAttemptLimiter` keeps, per
@@ -80,6 +90,12 @@ on every page where a user types a Fiszki password.
 - **The sign-in:** `Fiszki.Services/Services/UserService.cs` `LoginAsync` validates the command, then
   throws `TooManyAttemptsException` if the email is blocked, then records a failure for an unknown
   email, a wrong password or an inactive account, and calls `Reset` on success.
+- **The password change:** `Fiszki.Services/Services/UserService.cs` `ChangePasswordAsync` validates the
+  command, throws `TooManyAttemptsException` if the user's email is blocked, records a failure and throws
+  `InvalidCurrentPasswordException` for a wrong current password, and calls `Reset` after storing the new
+  password. Tested by `Fiszki.Tests/Services/PasswordChangeTests.cs`
+  `WrongCurrentPassword_CountsTowardTheSignInLimit`, `WhileBlocked_EvenTheCorrectCurrentPasswordIsRefused`,
+  `CorrectCurrentPassword_ClearsTheCount`, `RefusedNewPassword_IsNotCounted`.
 - **The message:** `Fiszki.Services/Exceptions/TooManyAttemptsException.cs` `UserMessage`, shown by
   `Components/Pages/Login.razor` `HandleLogin` and `Components/Pages/OAuth/SignIn.razor` `SignInAsync`,
   which catch the exception before their other error handling (without that catch the Login page would
@@ -134,6 +150,13 @@ From decision D8 and the risks of the archived design
   table would survive restarts, but need a migration and cannot cover emails without an account, which
   the spec requires.
 
+## Logging
+
+The start of a block is logged as `SignInThrottlingStarted` with the masked address, and each attempt refused
+while blocked as `SignInRefused` with the reason `Throttled`; neither names the limit or the duration
+(`Fiszki.Services/Services/LoginAttemptLimiter.cs` `RecordFailure`). A password change refused by the block is
+`PasswordChangeRefused` with the same reason. See [[application-logging]].
+
 ## Related
 
 - [[user-login-and-logout]]
@@ -141,3 +164,4 @@ From decision D8 and the risks of the archived design
 - [[credential-rules]]
 - [[authentication-session]]
 - [[user-entity]]
+- [[account-settings]]

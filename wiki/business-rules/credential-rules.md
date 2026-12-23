@@ -1,8 +1,8 @@
 ---
 title: Credential rules
 type: business-rule
-summary: The rules for email and password at registration, at login and at the OAuth sign-in for connecting an app, side by side, how they differ, how emails are matched and passwords are stored, the failed-attempt limit, and the gaps that follow (accounts that cannot sign in, trimming, a weak password policy).
-tags: [credentials, email, password, policy, validation, registration, login, oauth-sign-in, sign-in, uniqueness, bcrypt, trimming, case-insensitive, weak-password, failed-attempts, throttling, blocked, too-many-attempts]
+summary: The rules for email and password at registration, at login, at the OAuth sign-in for connecting an app and at a password change on the Account page, side by side, how they differ, how emails are matched and passwords are stored, the failed-attempt limit, and the gaps that follow (accounts that cannot sign in, trimming, a weak password policy).
+tags: [credentials, email, password, policy, validation, registration, login, oauth-sign-in, sign-in, password-change, change-password, current-password, account, uniqueness, bcrypt, trimming, case-insensitive, weak-password, failed-attempts, throttling, blocked, too-many-attempts]
 sources:
   - Fiszki.Services/Validation/RegisterUserCommandValidator.cs
   - Fiszki.Services/Validation/LoginCommandValidator.cs
@@ -20,8 +20,14 @@ sources:
   - Fiszki.FunctionalTests/Features/Login.feature
   - openspec/specs/oauth-authorization/spec.md
   - openspec/specs/login-throttling/spec.md
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
-confidence: medium
+  - openspec/specs/account-settings/spec.md
+  - Fiszki.Services/Validation/PasswordRules.cs
+  - Fiszki.Services/Validation/ChangePasswordCommandValidator.cs
+  - Fiszki.Services/Exceptions/InvalidCurrentPasswordException.cs
+  - Components/Pages/Account.razor
+  - Fiszki.Tests/Services/PasswordChangeTests.cs
+verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+confidence: high
 ---
 
 # Credential rules
@@ -31,21 +37,27 @@ confidence: medium
 The rules for the email and the password are not the same when an account is created and when a
 user signs in. There are two places to sign in with a Fiszki password: the website's Login page and the
 OAuth sign-in page that an outside app (an MCP host) sends the user to, see [[oauth-authorization]].
-Both call the same service method, so they apply the same checks.
+Both call the same service method, so they apply the same checks. A third place checks the current
+password: a password change on the Account page, see [[account-settings]].
 
-| | Registration | Login page | OAuth sign-in (connecting an app) |
-|---|---|---|---|
-| Email | required (not blank), at most 255 characters, **no format check** | required, at most 255 characters, **must be a valid email address** | same as the Login page |
-| Password | required, **3 to 128 characters, at least one digit** | required, at most 128 characters, no other rule | same as the Login page |
-| Spaces at the ends | email **and password** are trimmed by the page | **nothing is trimmed** | **nothing is trimmed** |
-| Uniqueness / matching | one account per email, ignoring letter case | email matched ignoring letter case | email matched ignoring letter case |
-| Failed-attempt limit | none | yes, per email, see [[login-throttling]] | yes, the **same count** as the Login page |
-| Message on failure | list of failed rules; or "User with email ... already exists" | "Invalid credentials" for a wrong email or password or an inactive account; "Unexpected error. Please try again." for a bad email format; the blocking message while the email is blocked | "Invalid credentials" for a wrong email or password or an inactive account; "Enter your email and password." for an empty field or a bad email format; the blocking message while the email is blocked |
+| | Registration | Login page | OAuth sign-in (connecting an app) | Password change (Account page) |
+|---|---|---|---|---|
+| Email | required (not blank), at most 255 characters, **no format check** | required, at most 255 characters, **must be a valid email address** | same as the Login page | not entered: the logged-in user's email, which cannot be changed |
+| Password | required, **3 to 128 characters, at least one digit** | required, at most 128 characters, no other rule | same as the Login page | current password required; new password **3 to 128 characters, at least one digit** (the registration rule), confirmed, and different from the current one |
+| Spaces at the ends | email **and password** are trimmed by the page | **nothing is trimmed** | **nothing is trimmed** | **nothing is trimmed** |
+| Uniqueness / matching | one account per email, ignoring letter case | email matched ignoring letter case | email matched ignoring letter case | the current password is checked against the user's hash |
+| Failed-attempt limit | none | yes, per email, see [[login-throttling]] | yes, the **same count** as the Login page | yes, the **same count**: a wrong current password is a failure, a correct one clears the count; a refused new password is not counted |
+| Message on failure | list of failed rules; or "An account with this email address already exists." | "Invalid credentials" for a wrong email or password or an inactive account; "Unexpected error. Please try again." for a bad email format; the blocking message while the email is blocked | "Invalid credentials" for a wrong email or password or an inactive account; "Enter your email and password." for an empty field or a bad email format; the blocking message while the email is blocked | "The current password is incorrect."; the failed rule, "Passwords don't match." or "The new password must be different from the current one."; the blocking message while the email is blocked |
 
 Other rules:
 
 - **Password storage.** Only a BCrypt hash (work factor 12) is stored; the plain password is never
-  stored or returned. (`Fiszki.Services/Services/UserService.cs` `RegisterAsync`)
+  stored or returned. (`Fiszki.Services/Services/UserService.cs` `RegisterAsync`, `ChangePasswordAsync`)
+- **One rule for every new password.** Registration and the password change share
+  `Fiszki.Services/Validation/PasswordRules.cs` `FiszkiPassword` (since 2026-12-22; before, the rule lived
+  only in the registration validator). Backed by: unit tests (`Fiszki.Tests/Services/PasswordChangeTests.cs`
+  `NewPasswordBreakingARegistrationRule_IsRefused`, `Fiszki.Tests/Services/Validation/ValidatorTests.cs`
+  `RegisterUserCommandValidatorTests`).
 - **Email storage.** The email is kept with the letter case the user typed. The comparison for
   duplicates and for login ignores case, in the code and in the database column, see [[user-entity]].
 - **Login does not say what was wrong.** An unknown email and a wrong password give the same message,
@@ -76,7 +88,8 @@ Other rules:
 - [[user-registration]]: the registration column.
 - [[user-login-and-logout]]: the Login page column.
 - [[oauth-authorization]]: the OAuth sign-in column.
-- [[login-throttling]]: the failed-attempt limit on both sign-in pages.
+- [[login-throttling]]: the failed-attempt limit on both sign-in pages and the password change.
+- [[account-settings]]: the password change column.
 
 ## Evidence
 
@@ -99,6 +112,13 @@ Other rules:
   (`Fiszki.Tests/Services/UserServiceTests.cs` `RegisterAsync_WithExistingEmail_ShouldThrowConflictException`).
   The failed-attempt count also ignores letter case (`Fiszki.Services/Services/LoginAttemptLimiter.cs`
   `LoginAttemptLimiter`).
+- Password change: `Fiszki.Services/Validation/ChangePasswordCommandValidator.cs`
+  `ChangePasswordCommandValidator` and `Fiszki.Services/Services/UserService.cs` `ChangePasswordAsync`
+  (rules first, then the block, then the current password). Tested: each rule, the order, spaces kept
+  and the limit (`Fiszki.Tests/Services/PasswordChangeTests.cs` `Spaces_AreKeptAsTyped`,
+  `RefusedNewPassword_IsNotCounted`, `WrongCurrentPassword_CountsTowardTheSignInLimit`); OpenSpec
+  (`openspec/specs/account-settings/spec.md`,
+  requirements "Current password is required" and "Rules for the new password").
 - Messages on the OAuth sign-in page: `Components/Pages/OAuth/SignIn.razor` `SignInAsync` catches
   `TooManyAttemptsException` (blocking message), `UnauthorizedDomainException` (`WrongCredentialsMessage`,
   "Invalid credentials") and `ValidationException` ("Enter your email and password."). A failed sign-in
@@ -116,7 +136,8 @@ Other rules:
 - **A password with spaces at the ends.** The registration page trims the password, the sign-in pages
   do not, so a password typed with a leading or trailing space at registration will not match
   when typed the same way at sign-in. Each such attempt counts as a failed attempt. (Inferred from the
-  pages; not tested.)
+  pages; not tested.) A password **changed** on the Account page keeps its spaces, so it signs in as typed
+  (`Fiszki.Tests/Services/PasswordChangeTests.cs` `Spaces_AreKeptAsTyped`).
 - **A weak password is accepted.** Three characters with one digit, such as "a12", pass. The
   failed-attempt limit slows down guessing but does not replace a stronger policy.
 - **The password confirmation is not enforced.** Only a message is shown when it differs; it is
@@ -144,3 +165,4 @@ registration validator calls its rules "relaxed". The code wins.
 - [[login-throttling]]
 - [[oauth-authorization]]
 - [[user-entity]]
+- [[account-settings]]

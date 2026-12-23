@@ -8,6 +8,8 @@ using Fiszki.Services.Models.OpenRouter;
 using Fiszki.Services.Services;
 using Fiszki.Services.Services.AiGeneration;
 using Fiszki.Tests.Helpers;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
@@ -28,6 +30,7 @@ public class AiGenerationAvailabilityTests : IDisposable
     private readonly Mock<IOpenRouterChatService> _openRouter = new();
     private readonly ManualTimeProvider _time = new();
     private readonly Guid _userId = Guid.NewGuid();
+    private readonly FakeLogCollector _logs = new();
 
     public AiGenerationAvailabilityTests()
     {
@@ -40,7 +43,7 @@ public class AiGenerationAvailabilityTests : IDisposable
 
     private AiGenerationAvailability Service(string appKey = "", AiKeyStateCache? cache = null) => new(
         _db, _protector, _openRouter.Object, cache ?? new AiKeyStateCache(_time), _time,
-        Options.Create(new OpenRouterOptions { ApiKey = appKey }));
+        Options.Create(new OpenRouterOptions { ApiKey = appKey }), new FakeLogger<AiGenerationAvailability>(_logs));
 
     private void SaveOwnKey(string key, UserSecretProtector? protector = null)
     {
@@ -115,6 +118,27 @@ public class AiGenerationAvailabilityTests : IDisposable
 
         withAppKey.Should().Be(new ResolvedAiKey(AppKey, AiKeySource.Application, true));
         withoutAppKey.State.Should().Be(AiKeyState.NotConfigured);
+
+        // Spec observability, "Account changes are logged", scenario "Saved key cannot be read".
+        _logs.GetSnapshot().Should().Contain(r => r.Id.Name == "OwnKeyUnreadable" && r.Level == LogLevel.Warning
+                                                  && r.GetStructuredStateValue("UserId") == _userId.ToString());
+        _logs.GetSnapshot().Should().NotContain(r => r.Message.Contains(OwnKey));
+    }
+
+    [Theory]
+    [InlineData(AiCallRefusal.Unauthorized, "Rejected")]
+    [InlineData(AiCallRefusal.PaymentRequired, "NoCredits")]
+    [InlineData(AiCallRefusal.Forbidden, null)]
+    public void AReportedRefusal_IsLoggedWithTheNewState_NeverTheKey(AiCallRefusal refusal, string? newState)
+    {
+        // Spec observability, "Calls to OpenRouter are logged" (change add-application-logging, task 4.2).
+        Service(AppKey).Report(OwnKey, refusal);
+
+        var reported = _logs.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "AiKeyStateReported").Subject;
+        reported.Level.Should().Be(LogLevel.Information);
+        reported.GetStructuredStateValue("Refusal").Should().Be(refusal.ToString());
+        reported.GetStructuredStateValue("NewState").Should().Be(newState);
+        _logs.GetSnapshot().Should().NotContain(r => r.Message.Contains(OwnKey));
     }
 
     [Fact]
@@ -122,7 +146,8 @@ public class AiGenerationAvailabilityTests : IDisposable
     {
         SaveOwnKey(OwnKey);
         var service = new AiGenerationAvailability(_db, UserSecretProtector.Unavailable, _openRouter.Object,
-            new AiKeyStateCache(_time), _time, Options.Create(new OpenRouterOptions { ApiKey = AppKey }));
+            new AiKeyStateCache(_time), _time, Options.Create(new OpenRouterOptions { ApiKey = AppKey }),
+            new FakeLogger<AiGenerationAvailability>(_logs));
 
         var resolved = await service.ResolveKeyAsync(_userId);
 

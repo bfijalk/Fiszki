@@ -144,7 +144,11 @@ public class UserFlashcardsServiceTests : IDisposable
         var foreignError = (await foreign.Should().ThrowAsync<DomainNotFoundException>()).Which.Message;
         var unknownError = (await unknown.Should().ThrowAsync<DomainNotFoundException>()).Which.Message;
         foreignError.Should().Be("No user with this email was found.").And.Be(unknownError);
-        _log.Messages.Should().BeEmpty();
+        // The answer is the same for both, but the logs tell them apart, with masked addresses only and no
+        // administrator's read (spec observability, "MCP requests are logged", scenario "Refused lookup").
+        _log.Messages.Should().HaveCount(2);
+        _log.Messages[0].Should().Contain("ot***@example.com").And.Contain("NotAllowed").And.NotContain("other@example.com");
+        _log.Messages[1].Should().Contain("no***@example.com").And.Contain("UnknownAccount").And.NotContain("nobody@example.com");
     }
 
     [Fact]

@@ -8,6 +8,7 @@
 @inject ILeaderboardService LeaderboardService
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager Navigation
+@inject ILogger<Leaderboard> Logger
 
 <PageTitle>Leaderboard - Fiszki</PageTitle>
 
@@ -148,8 +149,9 @@
         {
             _data = await LeaderboardService.GetAsync(_userId, page);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            PageLog.PageActionFailed(Logger, ex, "Leaderboard", "LoadLeaderboard", _userId);
             _data = null;
             _error = "The leaderboard could not be loaded. Please try again later.";
         }

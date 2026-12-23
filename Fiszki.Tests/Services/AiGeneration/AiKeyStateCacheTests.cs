@@ -43,7 +43,8 @@ public class AiKeyStateCacheTests : IDisposable
 
     /// <summary>A new scoped service per page view, sharing the singleton cache, as in the website.</summary>
     private AiGenerationAvailability PageView(string appKey = AppKey) => new(
-        _db, _protector, _openRouter.Object, _cache, _time, Options.Create(new OpenRouterOptions { ApiKey = appKey }));
+        _db, _protector, _openRouter.Object, _cache, _time, Options.Create(new OpenRouterOptions { ApiKey = appKey }),
+        Microsoft.Extensions.Logging.Abstractions.NullLogger<AiGenerationAvailability>.Instance);
 
     private int Checks(string key) =>
         _openRouter.Invocations.Count(i => i.Method.Name == nameof(IOpenRouterChatService.CheckKeyAsync) && (string)i.Arguments[0] == key);

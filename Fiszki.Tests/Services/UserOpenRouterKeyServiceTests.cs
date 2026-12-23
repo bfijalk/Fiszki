@@ -38,8 +38,60 @@ public class UserOpenRouterKeyServiceTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
+    private readonly Microsoft.Extensions.Logging.Testing.FakeLogCollector _logs = new();
+
     private UserOpenRouterKeyService Service(IUserSecretProtector? protector = null) =>
-        new(_db, protector ?? _protector, _availability.Object, _time, NullLogger<UserOpenRouterKeyService>.Instance);
+        new(_db, protector ?? _protector, _availability.Object, _time,
+            new Microsoft.Extensions.Logging.Testing.FakeLogger<UserOpenRouterKeyService>(_logs));
+
+    // Spec observability, "Account changes are logged" (change add-application-logging, task 2.3).
+
+    private IReadOnlyList<Microsoft.Extensions.Logging.Testing.FakeLogRecord> Logged(string eventName) =>
+        _logs.GetSnapshot().Where(r => r.Id.Name == eventName).ToList();
+
+    [Fact]
+    public async Task OwnKeyEvents_CarryTheAccountIdAndState_NeverTheKey()
+    {
+        await Service().SaveAsync(_userId, Key);
+        await Service().RemoveAsync(_userId);
+
+        var saved = Logged("OwnKeySaved").Should().ContainSingle().Subject;
+        saved.Level.Should().Be(Microsoft.Extensions.Logging.LogLevel.Information);
+        saved.GetStructuredStateValue("UserId").Should().Be(_userId.ToString());
+        saved.GetStructuredStateValue("KeyState").Should().Be(nameof(AiKeyState.Available));
+        Logged("OwnKeyRemoved").Should().ContainSingle();
+        var lastFour = Key.Substring(Key.Length - 4);
+        _logs.GetSnapshot().Should().NotContain(r => r.Message.Contains(Key) || r.Message.Contains(lastFour));
+    }
+
+    [Theory]
+    [InlineData("", "Empty")]
+    [InlineData("rejected", "RejectedByOpenRouter")]
+    public async Task RefusedKeys_AreLoggedAsWarningsWithTheirReason(string value, string reason)
+    {
+        if (reason == "RejectedByOpenRouter")
+        {
+            CheckSays(AiKeyState.Rejected);
+            value = "sk-or-v1-refused-key-77ab";
+        }
+
+        await Service().SaveAsync(_userId, value);
+
+        var refused = Logged("OwnKeyRefused").Should().ContainSingle().Subject;
+        refused.Level.Should().Be(Microsoft.Extensions.Logging.LogLevel.Warning);
+        refused.GetStructuredStateValue("Reason").Should().Be(reason);
+        _logs.GetSnapshot().Should().NotContain(r => value.Length > 0 && r.Message.Contains(value));
+    }
+
+    [Fact]
+    public async Task TooLongAndUnprotectedKeys_AreLoggedWithTheirReason()
+    {
+        await Service().SaveAsync(_userId, new string('k', 201));
+        await Service(UserSecretProtector.Unavailable).SaveAsync(_userId, Key);
+
+        Logged("OwnKeyRefused").Select(r => r.GetStructuredStateValue("Reason"))
+            .Should().Equal("TooLong", "ProtectionUnavailable");
+    }
 
     private void CheckSays(AiKeyState state)
     {
@@ -179,6 +231,10 @@ public class UserOpenRouterKeyServiceTests : IDisposable
         await Service(new UserSecretProtector(RandomNumberGenerator.GetBytes(32))).SaveAsync(_userId, Key);
 
         (await Service().GetAsync(_userId)).Should().Be(new OwnOpenRouterKey(true, false, null, true, null));
+
+        // Spec observability, "Account changes are logged", scenario "Saved key cannot be read".
+        Logged("OwnKeyUnreadable").Should().ContainSingle()
+            .Which.GetStructuredStateValue("UserId").Should().Be(_userId.ToString());
     }
 
     [Fact]

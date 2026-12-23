@@ -58,13 +58,14 @@ if (!isTestEnvironment)
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<FiszkiDbContext>();
+    // The same startup events as the website's (change add-application-logging, design D7).
     if (await db.Database.CanConnectAsync())
     {
-        app.Logger.LogInformation("Database connection successful.");
+        StartupLog.DatabaseReachable(app.Logger);
     }
     else
     {
-        app.Logger.LogError("Database connection FAILED. Tools that read Fiszki data will fail until it is reachable.");
+        StartupLog.DatabaseUnreachable(app.Logger);
     }
 }
 

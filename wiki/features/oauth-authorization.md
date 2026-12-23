@@ -2,7 +2,7 @@
 title: OAuth authorization for outside apps
 type: feature
 summary: How an outside app such as an MCP host (an AI assistant) gets access to a user's Fiszki data through the website's OAuth 2.1 authorization server - discovery, client metadata documents and their safe fetching, pre-registered clients, redirect rules, PKCE, the separate sign-in page, consent and remembered consent, scopes, token audience, content and lifetimes, refresh rotation, revocation, the request rate limit, HTTPS only and the 503 fallback.
-tags: [oauth, oauth2, oauth-2-1, authorization-server, openiddict, mcp, mcp-host, ai-assistant, claude, vs-code, connect-app, client-id-metadata-document, cimd, client-metadata, pre-registered-client, redirect-uri, loopback, pkce, authorization-code, sign-in, consent, remembered-consent, scope, access-token, jwt, audience, resource, refresh-token, rotation, revocation, discovery, well-known, jwks, rate-limit, https, 503, ssrf]
+tags: [oauth, oauth2, oauth-2-1, authorization-server, openiddict, mcp, mcp-host, ai-assistant, claude, vs-code, connect-app, client-id-metadata-document, cimd, client-metadata, pre-registered-client, redirect-uri, loopback, pkce, authorization-code, sign-in, consent, remembered-consent, scope, access-token, jwt, audience, resource, refresh-token, rotation, revocation, discovery, well-known, jwks, rate-limit, https, 503, ssrf, logging]
 sources:
   - openspec/specs/oauth-authorization/spec.md
   - openspec/changes/archive/2026-12-13-add-oauth-authorization-server/design.md
@@ -56,7 +56,8 @@ sources:
   - Fiszki.Tests/OAuth/AddressRulesTests.cs
   - Fiszki.Tests/OAuth/ClientMetadataDocumentResolverTests.cs
   - Fiszki.Tests/OAuth/OAuthKeysTests.cs
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - OAuth/Handlers/LogOAuthErrorResponses.cs
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -443,6 +444,7 @@ For developers. Layers and the architecture rules that place this code: [[applic
 - **Menu and other pages.** `/connected-apps` does not count as an OAuth address (paths are matched by
   segment), so it keeps working while OAuth answers 503 (`Fiszki.Tests/Integration/OAuth/OAuthAvailabilityTests.cs`
   `TheWebsiteStillServesItsPages`).
+- **Logs.** Every error response of the authorization, token and revocation endpoints is logged as `OAuthErrorReturned` with the endpoint, the client id and the error code, including the errors OpenIddict produces itself (`access_denied`, `login_required` and `consent_required` at Information, others at Warning); consent granted and denied, codes and tokens issued, refused redirect addresses, client metadata documents fetched or refused, and requests refused by the rate limit (path only, never the caller's address) have events of their own. Never `state`, the code challenge, the redirect address, a code or a token (`OAuth/Handlers/LogOAuthErrorResponses.cs` `LogOAuthErrorResponses`). OpenIddict's own Information logs, which hold request parameters, are not written (library levels at Warning). See [[application-logging]].
 
 ## Discrepancies
 

@@ -34,20 +34,23 @@ public interface IConnectedAppsService
 /// Lists and revokes a user's consents through the OpenIddict managers, so the Connected apps page never
 /// touches OpenIddict itself and the ownership check sits in one place (design D7).
 /// </summary>
-public sealed class ConnectedAppsService : IConnectedAppsService
+public sealed partial class ConnectedAppsService : IConnectedAppsService
 {
     private readonly IOpenIddictApplicationManager _applications;
     private readonly IOpenIddictAuthorizationManager _authorizations;
     private readonly IOpenIddictTokenManager _tokens;
+    private readonly ILogger<ConnectedAppsService> _logger;
 
     public ConnectedAppsService(
         IOpenIddictApplicationManager applications,
         IOpenIddictAuthorizationManager authorizations,
-        IOpenIddictTokenManager tokens)
+        IOpenIddictTokenManager tokens,
+        ILogger<ConnectedAppsService> logger)
     {
         _applications = applications;
         _authorizations = authorizations;
         _tokens = tokens;
+        _logger = logger;
     }
 
     public async Task<IReadOnlyList<ConnectedApp>> ListAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -95,10 +98,17 @@ public sealed class ConnectedAppsService : IConnectedAppsService
             }
         }
 
+        if (mine.Count == 0)
+        {
+            return; // nothing of this user's to disconnect
+        }
+
+        var revokedTokens = 0;
+        var complete = true;
         foreach (var authorization in mine)
         {
             var authorizationId = await _authorizations.GetIdAsync(authorization, cancellationToken);
-            await _authorizations.TryRevokeAsync(authorization, cancellationToken);
+            complete &= await _authorizations.TryRevokeAsync(authorization, cancellationToken);
 
             // One by one rather than the bulk revoke, which needs ExecuteUpdate (not on the in-memory provider).
             var tokens = new List<object>();
@@ -108,8 +118,24 @@ public sealed class ConnectedAppsService : IConnectedAppsService
             }
             foreach (var token in tokens)
             {
-                await _tokens.TryRevokeAsync(token, cancellationToken);
+                if (await _tokens.TryRevokeAsync(token, cancellationToken))
+                {
+                    revokedTokens++;
+                }
+                else
+                {
+                    complete = false;
+                }
             }
+        }
+
+        // The client id rather than OpenIddict's internal application id, so the event matches the OAuth events.
+        var application = await _applications.FindByIdAsync(applicationId, cancellationToken);
+        var clientId = application is null ? null : await _applications.GetClientIdAsync(application, cancellationToken);
+        Log.AppDisconnected(_logger, userId, clientId, revokedTokens);
+        if (!complete)
+        {
+            Log.AppRevocationIncomplete(_logger, userId, clientId);
         }
     }
 
@@ -129,6 +155,7 @@ public sealed class ConnectedAppsService : IConnectedAppsService
             await DisconnectAsync(userId, applicationId, cancellationToken);
         }
 
+        Log.AllAppsDisconnected(_logger, userId, applicationIds.Count);
         return applicationIds.Count;
     }
 
@@ -155,4 +182,19 @@ public sealed class ConnectedAppsService : IConnectedAppsService
         Scopes.OfflineAccess => 2,
         _ => 3,
     };
+
+    /// <summary>Log events of connected apps (5000 range; change add-application-logging, design D7).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 5014, Level = LogLevel.Information,
+            Message = "User {UserId} disconnected client {ClientId}; {RevokedTokenCount} tokens revoked")]
+        public static partial void AppDisconnected(ILogger logger, Guid userId, string? clientId, int revokedTokenCount);
+
+        [LoggerMessage(EventId = 5015, Level = LogLevel.Information, Message = "User {UserId} disconnected all {Count} apps")]
+        public static partial void AllAppsDisconnected(ILogger logger, Guid userId, int count);
+
+        [LoggerMessage(EventId = 5016, Level = LogLevel.Warning,
+            Message = "Disconnecting client {ClientId} for user {UserId} did not revoke everything")]
+        public static partial void AppRevocationIncomplete(ILogger logger, Guid userId, string? clientId);
+    }
 }

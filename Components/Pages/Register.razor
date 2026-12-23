@@ -9,6 +9,7 @@
 @inject IUserService UserService
 @inject NavigationManager NavigationManager
 @inject IUserSession UserSession
+@inject ILogger<Register> Logger
 
 <h1 class="text-center mt-4">Create Account</h1>
 
@@ -69,25 +70,21 @@
     private void OnEmailInput(ChangeEventArgs e)
     {
         email = e.Value?.ToString() ?? string.Empty;
-        Console.WriteLine($"Email changed -> '{email}'");
     }
 
     private void OnPasswordInput(ChangeEventArgs e)
     {
         password = e.Value?.ToString() ?? string.Empty;
-        Console.WriteLine($"Password changed len={password.Length}");
     }
 
     private void OnPasswordConfirmInput(ChangeEventArgs e)
     {
         passwordConfirm = e.Value?.ToString() ?? string.Empty;
-        Console.WriteLine($"PasswordConfirm changed len={passwordConfirm.Length}");
     }
 
     // --- Actions ---
     private async Task HandleRegister()
     {
-        Console.WriteLine("HandleRegister clicked");
         _error = string.Empty;
         _success = string.Empty;
 
@@ -112,6 +109,7 @@
         }
         catch (Exception ex)
         {
+            PageLog.PageActionFailed(Logger, ex, "Register", "Register", null);
             _error = $"Unexpected error: {ex.Message}";
         }
         finally
@@ -122,11 +120,4 @@
     }
 
     private void NavigateLogin() => NavigationManager.NavigateTo("/login");
-
-    protected override Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-            Console.WriteLine("Register.razor firstRender complete (plain HTML version)");
-        return Task.CompletedTask;
-    }
 }

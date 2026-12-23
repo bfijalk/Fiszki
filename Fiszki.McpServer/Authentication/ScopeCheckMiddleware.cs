@@ -9,7 +9,7 @@ namespace Fiszki.McpServer.Authentication;
 /// more access (spec mcp-server, "Scope check per tool"; design D5). The SDK's authorization filters answer
 /// inside JSON-RPC instead, which does not allow that. Every other method passes, so tools/list shows both tools.
 /// </summary>
-public sealed class ScopeCheckMiddleware
+public sealed partial class ScopeCheckMiddleware
 {
     private static readonly IReadOnlyDictionary<string, string> RequiredScopes = new Dictionary<string, string>
     {
@@ -19,11 +19,13 @@ public sealed class ScopeCheckMiddleware
 
     private readonly RequestDelegate _next;
     private readonly McpServerOptions _options;
+    private readonly ILogger<ScopeCheckMiddleware> _logger;
 
-    public ScopeCheckMiddleware(RequestDelegate next, McpServerOptions options)
+    public ScopeCheckMiddleware(RequestDelegate next, McpServerOptions options, ILogger<ScopeCheckMiddleware> logger)
     {
         _next = next;
         _options = options;
+        _logger = logger;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -41,6 +43,8 @@ public sealed class ScopeCheckMiddleware
             && RequiredScopes.TryGetValue(toolName, out var requiredScope)
             && !HasScope(context, requiredScope))
         {
+            Log.McpScopeMissing(_logger, context.User.FindFirst("sub")?.Value, context.User.FindFirst("client_id")?.Value,
+                toolName, requiredScope);
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             context.Response.Headers.WWWAuthenticate =
                 $"Bearer error=\"insufficient_scope\", scope=\"{requiredScope}\", resource_metadata=\"{ResourceMetadataUrl()}\"";
@@ -88,5 +92,14 @@ public sealed class ScopeCheckMiddleware
     {
         var resource = new Uri(_options.ResourceUrl);
         return $"{resource.GetLeftPart(UriPartial.Authority)}/.well-known/oauth-protected-resource{resource.AbsolutePath.TrimEnd('/')}";
+    }
+
+    /// <summary>Log events of the MCP server (6000 range; change add-application-logging, design D7). Never the token.</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 6003, Level = LogLevel.Warning,
+            Message = "Tool {ToolName} refused to user {UserId} through client {ClientId}: the token lacks the scope {RequiredScope}")]
+        public static partial void McpScopeMissing(ILogger logger, string? userId, string? clientId, string toolName,
+            string requiredScope);
     }
 }

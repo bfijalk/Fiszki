@@ -1,8 +1,8 @@
 ---
 title: AI flashcard generation
 type: feature
-summary: How a logged-in user generates flashcard proposals with AI on the Generate page, reviews, edits and rejects them, and saves the accepted ones as flashcards; limits, states, fallback behavior and what is not saved.
-tags: [generation, generate, ai, proposals, flashcards, openrouter, source-text, language, max-cards, accept-all, reject, save-selected, review, edit, fallback, placeholder, token-usage]
+summary: How a logged-in user generates flashcard proposals with AI on the Generate page, reviews, edits and rejects them, and saves the accepted ones as flashcards; limits, states, the notice when AI generation is not available, the error shown when a generation fails (no placeholder cards) and what is not saved.
+tags: [generation, generate, ai, proposals, flashcards, openrouter, source-text, language, max-cards, accept-all, reject, save-selected, review, edit, availability, unavailable, error, try-again, failure, no-placeholder, fake-model, token-usage, logging]
 sources:
   - Fiszki.FunctionalTests/Features/FlashcardGeneration.feature
   - Components/Pages/GeneratePage.razor
@@ -33,7 +33,18 @@ sources:
   - Components/Pages/AboutTechnicalities.razor
   - Fiszki.FunctionalTests/Features/FlashcardCreation.feature
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - Components/Shared/AiUnavailableReason.razor
+  - Fiszki.Services/Interfaces/IFlashcardProposalGenerator.cs
+  - Fiszki.Services/Services/AiGeneration/OpenRouterFlashcardProposalGenerator.cs
+  - Fiszki.Services/Services/AiGeneration/FakeFlashcardProposalGenerator.cs
+  - Fiszki.Services/Interfaces/IAiGenerationAvailability.cs
+  - Fiszki.Services/Models/Generation/GenerationFailureKind.cs
+  - Fiszki.Services/Models/Generation/GenerationStatusDto.cs
+  - Fiszki.Services/Exceptions/AiGenerationUnavailableException.cs
+  - Fiszki.Tests/Services/AiGeneration/FlashcardProposalGeneratorTests.cs
+  - Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature
+  - openspec/specs/ai-generation-availability/spec.md
+verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
 confidence: high
 ---
 
@@ -46,7 +57,9 @@ maximum number of cards, and starts generation. The AI returns flashcard **propo
 user reviews them (accept all, reject, edit), then saves the accepted ones, which become
 regular flashcards with creation source `Ai`. How the AI is called is in
 [[openrouter-integration]]; how a generation job runs in the background is in
-[[generation-job-flow]].
+[[generation-job-flow]]. Generation needs a usable OpenRouter key, the user's own (saved on the
+Account page) or the application's; without one the page says why and offers manual creation
+instead, see [[ai-generation-availability]].
 
 ## Business rules
 
@@ -81,23 +94,30 @@ test**, or **code only** (read from the implementation, no automated test).
 6. **Generation runs in the background and the page shows its state.** The page polls about
    every 1.5 seconds and shows "Preparing to generate flashcards...", "Generating
    flashcards...", "Generation completed", "Generation failed" or "Generation canceled".
+   A failed generation shows its error instead, see rule 9.
    Backed by: Gherkin for "Generation completed"
    (`Fiszki.FunctionalTests/Features/FlashcardGeneration.feature`, scenario "Generate flashcards and validate they appear on generation page");
    code for the polling (`Components/Pages/GeneratePage.razor.cs` `PollGenerationStatus`).
 7. **The AI is asked for at most the requested number of cards.** The request tells the model
    to produce exactly the requested count, and the response schema allows 1 up to that count.
    The code does not check how many cards came back. Backed by: code only
-   (`Fiszki.Services/Services/GenerationService.cs` `GenerateFlashcardsWithOpenRouter`).
+   (`Fiszki.Services/Services/AiGeneration/OpenRouterFlashcardProposalGenerator.cs` `GenerateAsync`).
 8. **Each proposal has a front, a back and an example.** The AI writes all three; notes start
    empty. Backed by: code only
    (`Fiszki.Services/Models/Generation/FlashcardProposalDto.cs` `FlashcardProposalDto`).
-9. **If the AI call fails, the user sees placeholder cards, not an error.** Any failure of the
-   AI call (no or wrong API key, network, rate limit, bad response) is swallowed and replaced
-   by generated placeholders ("Polish Word 1", "English Translation 1", "Example sentence 1
-   in Polish with English translation", and so on), the job still **completes**, and the page
-   says "Generation completed". Backed by: a unit test that accepts either outcome
-   (`Fiszki.Tests/Services/GenerationServiceTests.cs` `StartAsync_WhenOpenRouterFails_ShouldFallbackToMockGeneration`
-   passes for a completed job with placeholders or a failed job) and code (`Fiszki.Services/Services/GenerationService.cs` `GenerateMockProposals`).
+9. **If the AI call fails, the user sees an error, never sample cards.** No placeholder or
+   sample card is created and the job **fails**. A refusal of the key (401) or for lack of
+   credits (402) turns the page into the "AI generation is not available" notice (rule 22) and
+   updates the key's state; too many requests (429) shows "Too many requests to the AI service.
+   Please try again in a moment."; anything else (OpenRouter down, a timeout, a forbidden text, a
+   response that cannot be read) shows "AI generation failed. Please try again.". The error comes
+   with "Try Again" and "Create flashcard manually". Backed by: unit tests
+   (`Fiszki.Tests/Services/GenerationServiceTests.cs` `FailedGeneration_FailsTheJobWithItsKind_AndNoProposals`,
+   `RefusalsAboutTheKey_AreReportedToTheKeyStates`); OpenSpec
+   (`openspec/specs/ai-generation-availability/spec.md`, requirement "Failed generation shows an error");
+   code (`Components/Pages/GeneratePage.razor.cs` `ShowFailureAsync`). Until change
+   `add-account-panel-and-ai-availability` (archived on 2026-12-22) every failure was replaced by
+   placeholder cards ("Polish Word 1", ...) and the job completed.
 10. **Cancel stops the waiting, not the work.** "Cancel Generation" stops polling and shows
     "Generation canceled". The page does not tell the service to cancel, so the AI call still
     runs to completion in the background. Backed by: code only
@@ -157,9 +177,25 @@ test**, or **code only** (read from the implementation, no automated test).
     only (`Components/Pages/Generate/GenerateFlashcardsViewState.cs` `HasUnsavedEdits` is defined
     but unused; the navigation guard in `Components/Pages/GeneratePage.razor.cs` is commented
     out).
-21. **"Try Again" resets the page.** When an error is shown (for example when starting the job throws),
-    "Try Again" clears the proposals and returns to the starting state. Backed by: code only
-    (`Components/Pages/GeneratePage.razor.cs` `HandleRetry`).
+21. **"Try Again" resets the page.** When an error is shown (a failed generation, or starting the job
+    throws), "Try Again" clears the proposals and returns to the starting state; "Create flashcard
+    manually" next to it opens the manual dialog (rule 23). Backed by: code only
+    (`Components/Pages/GeneratePage.razor.cs` `HandleRetry`, `Components/Pages/Generate/ErrorState.razor` `OnCreateManually`).
+
+### Availability
+
+22. **AI generation must be available to the user.** Before it shows the form, the page reads the
+    user's AI availability. When the key used for the user is missing, rejected or has no credits,
+    the page shows "AI generation is not available", the reason, "You can still create flashcards
+    manually." and a "Create flashcard manually" button instead of the form, and the service refuses
+    to start a generation; when OpenRouter cannot be reached the form stays usable. The keys, states
+    and texts are in [[ai-generation-availability]]. Backed by: Gherkin
+    (`Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature`, scenario "Without a usable key the Generate page explains why and leads to manual creation");
+    unit test (`Fiszki.Tests/Services/GenerationServiceTests.cs` `StartAsync_WithoutAnAvailableKey_IsRefused_AndNothingRuns`);
+    code (`Components/Pages/GeneratePage.razor.cs` `RefreshAvailabilityAsync`).
+23. **"Create flashcard manually" opens the manual dialog** on the Flashcards page
+    (`/flashcards?create=manual`), see [[manual-flashcard-creation]]. Backed by: Gherkin (same
+    scenario); code (`Components/Pages/GeneratePage.razor.cs` `HandleCreateManually`).
 
 ### Behavior worth knowing (code reading, no tests)
 
@@ -168,17 +204,22 @@ test**, or **code only** (read from the implementation, no automated test).
   though the form says "text to generate flashcards from".
 - **The prompt is written for Polish learners.** Fronts are asked to be Polish and backs English,
   whatever language is selected. The selected language is validated but not used when building the
-  prompt (`Fiszki.Services/Services/GenerationService.cs` `GenerateFlashcardsWithOpenRouter`).
-- **The text you submit is written to the application log** at information level, labeled as the
-  topic.
-- **Failure is practically invisible.** Because the AI failure is replaced by placeholders (rule
-  9), a "Generation failed" outcome is only reachable for problems outside the AI call; the
-  user is not told that the cards are placeholders.
+  prompt (`Fiszki.Services/Services/AiGeneration/OpenRouterFlashcardProposalGenerator.cs` `GenerateAsync`).
+- **Only the length of the text you submit is logged, never the text.** The generation logs
+  `GenerationQueued` with the job id, the account id, the source text's length, the maximum cards and whose key
+  is used, then `GenerationCompleted` or a failure event (`Fiszki.Services/Services/GenerationService.cs`
+  `StartAsync`; see [[application-logging]]). Until 2026-12-23 the whole text was written to the log at
+  information level, labeled as the topic (removed by change `add-log-export`).
+- **The fake model of test mode** returns "Test card N" / "Test answer N" / "Test example N" for the
+  requested number of cards without contacting OpenRouter. Local browser tests started with
+  `test-mode.sh` without `OPENROUTER_API_KEY` use it; it is never used outside test mode, see
+  [[ai-generation-availability]].
 
 ## User flow
 
-1. The user opens `/generate`, types or pastes the text, optionally changes language and maximum
-   cards, and clicks **Generate Flashcards**.
+1. The user opens `/generate`. If AI generation is not available to them, the page shows why and a
+   **Create flashcard manually** button instead of the form (rule 22). Otherwise they type or paste
+   the text, optionally change language and maximum cards, and click **Generate Flashcards**.
 2. A full-screen overlay shows "Generating Flashcards..." with a **Cancel Generation** button.
 3. When done, the page shows "Generation completed" and the list under "Generated Flashcards".
 4. The user clicks **Accept All**, rejects or edits cards as needed.
@@ -192,20 +233,31 @@ For developers. Layers and wiring: [[application-layers]].
 - **Page:** `Components/Pages/GeneratePage.razor` and `Components/Pages/GeneratePage.razor.cs`
   hold the state (`Components/Pages/Generate/GenerateFlashcardsViewState.cs`) and the handlers
   `HandleGenerateSubmit`, `PollGenerationStatus`, `HandleBulkAccept`, `HandleBulkReject`,
-  `HandleSaveSelected`, `HandleProposalSave`. The user id for saving comes from the
-  `NameIdentifier` claim.
+  `HandleSaveSelected`, `HandleProposalSave`. The user id for generating and saving comes from the
+  `NameIdentifier` claim (`GetUserIdAsync`). Availability: `RefreshAvailabilityAsync` (on load and
+  after a key refusal), `ShowFailureAsync` (failed job), `HandleCreateManually`; an
+  `AiGenerationUnavailableException` from the service shows the notice instead of an error. The
+  reason text comes from `Components/Shared/AiUnavailableReason.razor`.
 - **Components:** `SourceInputForm`, `ProposalsSection`, `ProposalReviewDialog`, `LoadingOverlay`,
   `ErrorState` and `EmptyState` in `Components/Pages/Generate/`. `SourceInputForm` and
   `ProposalReviewDialog` are plain Bootstrap markup; `ProposalsSection`, `LoadingOverlay`,
-  `ErrorState` and `EmptyState` use MudBlazor.
+  `ErrorState` and `EmptyState` use MudBlazor. `ErrorState` has "Try Again" and "Create flashcard
+  manually".
 - **View model:** `Components/Pages/Generate/FlashcardProposalViewModel.cs` `FromDto` marks a
   proposal selected when it is accepted; `ToDto` carries accepted and rejected flags to the
   service.
 - **Service contract:** `Fiszki.Services/Interfaces/IGenerationService.cs` `StartAsync`,
   `GetStatusAsync`, `CancelAsync`, `SaveProposalsAsync`.
 - **Service logic:** `Fiszki.Services/Services/GenerationService.cs` `StartAsync` validates the
-  command, creates an in-memory job and starts the work in the background, see
-  [[generation-job-flow]]. `SaveProposalsAsync` validates, keeps accepted non-rejected proposals,
+  command (which carries the `UserId`), refuses with `AiGenerationUnavailableException` unless the
+  user's AI generation is available or unknown, resolves the key, creates an in-memory job and starts
+  the work in the background; a failure ends the job as failed with a
+  `Fiszki.Services/Models/Generation/GenerationFailureKind.cs` `GenerationFailureKind` and the message
+  `FailedMessage` or `RateLimitedMessage`, see [[generation-job-flow]].
+- **Generators:** `Fiszki.Services/Interfaces/IFlashcardProposalGenerator.cs`, implemented by
+  `Fiszki.Services/Services/AiGeneration/OpenRouterFlashcardProposalGenerator.cs` (prompt, schema,
+  model `openai/gpt-4o-mini`) and, in test mode with the fake model,
+  `Fiszki.Services/Services/AiGeneration/FakeFlashcardProposalGenerator.cs`. `SaveProposalsAsync` validates, keeps accepted non-rejected proposals,
   maps them with `Fiszki.Services/Mapping/FlashcardMapper.cs` `ToEntity` and saves in one
   `SaveChangesAsync`.
 - **Validation in the page:** `Components/Pages/Generate/GenerationValidation.cs` defines the same
@@ -222,20 +274,25 @@ For developers. Layers and wiring: [[application-layers]].
 
 ### Test coverage
 
-- **Unit tests** (`Fiszki.Tests/Services/GenerationServiceTests.cs`): starting a job, invalid
-  command, status of an existing and an unknown job, cancel (existing and unknown), saving only
-  accepted proposals, saving none, invalid save command, and the placeholder fallback. The
-  validators are **mocked** there; the input limits are tested in
+- **Unit tests** (`Fiszki.Tests/Services/GenerationServiceTests.cs`): starting a job, the key
+  resolved for the user, the refusal without an available key, one failure kind per error with no
+  proposals, refusals reported to the key states, invalid command, status of an existing and an
+  unknown job, cancel (existing and unknown), saving only accepted proposals, saving none, invalid
+  save command. `Fiszki.Tests/Services/AiGeneration/FlashcardProposalGeneratorTests.cs` covers the
+  fake model's cards and the OpenRouter generator (the key it uses, the mapping of the response, a
+  failure thrown rather than replaced). The validators are **mocked** in the service tests; the input limits are tested in
   `Fiszki.Tests/Services/Validation/ValidatorTests.cs` `StartGenerationCommandValidatorTests`
   (valid, text too short, unsupported language, zero cards). The maximum text length, the maximum
   and minimum card counts above 1, and `SaveProposalsCommandValidator` are not tested.
-- **No test covers** the real OpenRouter client, the prompt, the mapping from the AI response to
-  proposals, or the page logic.
+- **No test covers** the prompt text or the page logic. The OpenRouter client is tested against
+  stubbed HTTP answers, see [[openrouter-integration]].
 - **Gherkin** (`Fiszki.FunctionalTests/Features/FlashcardGeneration.feature`) drives the page:
   login, open Generate, enter the sample text (`SampleSourceText`, a Polish text about an
   archaeological site), set 5 cards, generate, see "Generation completed", see proposals and the
   "X of Y selected" header, click Accept All, check all are selected and Save Selected is enabled.
   Browser actions are in `Fiszki.FunctionalTests/PageObjects/FlashcardGenerationPage.cs`.
+  `Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature` covers the notice and the way to
+  manual creation (rules 22 and 23).
 - **Gaps in the scenario:** it never clicks Save Selected. Saving is exercised only by
   `Fiszki.FunctionalTests/Features/FlashcardCreation.feature` (scenario "Login and create flashcards from source text"),
   which generates, clicks Accept All and Save Selected, then opens the Flashcards page. Its checks
@@ -245,20 +302,24 @@ For developers. Layers and wiring: [[application-layers]].
   (`Fiszki.FunctionalTests/Steps/FlashcardSteps.cs` `ThenAllFlashcardInteractionsShouldBeSuccessful`) has an
   empty body. So saving through the UI is effectively untested end to end. The step "the generated flashcards should contain expected content"
   (`Fiszki.FunctionalTests/Steps/FlashcardSteps.cs` `ThenTheGeneratedFlashcardsShouldContainExpectedContent`)
-  passes if **any one** of five expected words appears **anywhere on the page**, not specifically
-  in a generated card. Whether the run produced real or placeholder cards depends on the API key
-  of the environment, see [[openrouter-integration]]. In CI these scenarios run only for pull requests,
-  where the application has a real key, see [[ci-cd-and-startup]].
+  checks that there are at least one and at most the requested number of proposals, each with a front
+  and a back, so it holds for the fake model and for the real one (until 2026-12-22 it passed when
+  any of five words appeared anywhere on the page). Locally `test-mode.sh` without
+  `OPENROUTER_API_KEY` runs these scenarios on the fake model; in CI they run only for pull requests,
+  against OpenRouter with the pipeline's key and the fake switched off, so an expired key now fails
+  them, see [[ci-cd-and-startup]].
 
 ## Dependencies and side effects
 
 - Creates flashcards that appear in [[flashcard-deletion]]'s list and can be deleted there.
-- Calls an external AI service, see [[openrouter-integration]]; it needs an API key to work.
+- Calls an external AI service, see [[openrouter-integration]]; it needs a usable key, the user's own
+  (see [[account-settings]]) or the application's, see [[ai-generation-availability]].
 - Does not change user counters (rule 19).
 - Each saved flashcard adds one point on the [[leaderboard]], the same as a manual one.
 - The About Technicalities page describes this feature's AI handling: in-memory generation jobs with
-  progress polling, placeholder cards when the AI call fails, token usage logged for every AI response.
-  These claims match the code; they are checked in [[information-pages]].
+  progress polling, an error with Try Again (never sample cards) when the AI call fails, own API keys
+  stored encrypted, token usage logged for every AI response. These claims match the code; they are
+  checked in [[information-pages]].
 
 ## Discrepancies
 
@@ -266,9 +327,6 @@ Older notes and some UI texts disagree with the code. The code wins (see SCHEMA,
 
 - **Text length.** The historical product requirements document (prd.md in the old `.ai` folder)
   and API plan say the text must be 1000 to 10000 characters. The code allows 50 to 5000.
-- **Behavior on AI errors.** The product requirements say the user sees an error message when
-  the AI API fails or does not answer. The code falls back to placeholder cards and reports
-  success (rule 9).
 - **Counters.** The API plan says generation and acceptance increase the user's generated and
   accepted counters; no code does that (rule 19). The success metric in the requirements
   (75% of AI cards accepted) therefore cannot be computed from these counters.
@@ -283,6 +341,8 @@ Older notes and some UI texts disagree with the code. The code wins (see SCHEMA,
 
 ## Related
 
+- [[ai-generation-availability]]
+- [[account-settings]]
 - [[openrouter-integration]]
 - [[generation-job-flow]]
 - [[flashcard-content-limits]]

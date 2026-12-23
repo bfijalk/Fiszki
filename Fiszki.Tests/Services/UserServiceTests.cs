@@ -22,13 +22,17 @@ public class UserServiceTests : IDisposable
     private readonly Database.FiszkiDbContext _dbContext;
     private readonly Fixture _fixture;
 
+    private readonly Microsoft.Extensions.Logging.Testing.FakeLogCollector _logs = new();
+
     public UserServiceTests()
     {
         _registerValidatorMock = new Mock<IValidator<RegisterUserCommand>>();
         _loginValidatorMock = new Mock<IValidator<LoginCommand>>();
         _dbContext = TestDbContextFactory.CreateInMemoryContext();
         _userService = new UserService(_dbContext, _registerValidatorMock.Object, _loginValidatorMock.Object,
-            new LoginAttemptLimiter(TimeProvider.System), new Fiszki.Services.Validation.ChangePasswordCommandValidator(), TimeProvider.System);
+            new LoginAttemptLimiter(TimeProvider.System, new Microsoft.Extensions.Logging.Testing.FakeLogger<LoginAttemptLimiter>(_logs)),
+            new Fiszki.Services.Validation.ChangePasswordCommandValidator(), TimeProvider.System,
+            new Microsoft.Extensions.Logging.Testing.FakeLogger<UserService>(_logs));
         _fixture = new Fixture();
     }
 
@@ -69,6 +73,30 @@ public class UserServiceTests : IDisposable
         BCrypt.Net.BCrypt.Verify(password, userInDb.PasswordHash).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task Registration_IsLoggedWithTheAccountIdAndMaskedEmail_AndATakenAddressAsARefusal()
+    {
+        // Spec observability, "Sign-in and registration are logged" (change add-application-logging, task 2.1).
+        const string email = "anna.nowak@example.com";
+        const string password = "Reg1ster-Passw0rd";
+        _registerValidatorMock
+            .Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ValidationResult());
+
+        var user = await _userService.RegisterAsync(new RegisterUserCommand(email, password));
+        var again = () => _userService.RegisterAsync(new RegisterUserCommand(email, password));
+        await again.Should().ThrowAsync<ConflictException>();
+
+        var records = _logs.GetSnapshot();
+        var registered = records.Should().ContainSingle(r => r.Id.Name == "UserRegistered").Subject;
+        registered.GetStructuredStateValue("UserId").Should().Be(user.Id.ToString());
+        registered.GetStructuredStateValue("MaskedEmail").Should().Be("an***@example.com");
+        var refused = records.Should().ContainSingle(r => r.Id.Name == "RegistrationRefused").Subject;
+        refused.Level.Should().Be(Microsoft.Extensions.Logging.LogLevel.Warning);
+        refused.GetStructuredStateValue("Reason").Should().Be("EmailTaken");
+        records.Should().NotContain(r => r.Message.Contains(email) || r.Message.Contains(password));
+    }
+
     [Theory]
     [AutoData]
     public async Task RegisterAsync_WithExistingEmail_ShouldThrowConflictException(
@@ -96,7 +124,8 @@ public class UserServiceTests : IDisposable
         // Act & Assert
         var act = () => _userService.RegisterAsync(command);
         await act.Should().ThrowAsync<ConflictException>()
-            .WithMessage($"User with email {email} already exists");
+            .WithMessage(UserService.EmailTakenMessage)
+            .Where(e => !e.Message.Contains(email), "the address does not go into the message, which reaches the logs");
     }
 
     [Theory]

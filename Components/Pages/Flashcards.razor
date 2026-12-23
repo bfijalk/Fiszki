@@ -11,6 +11,7 @@
 @inject IAiGenerationAvailability AiAvailability
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager Navigation
+@inject ILogger<Flashcards> Logger
 
 <PageTitle>Your Flashcards - Fiszki</PageTitle>
 <link href="~/css/flashcards.css" rel="stylesheet" />
@@ -482,17 +483,17 @@
     /// <summary>When the availability cannot be read, the generate buttons stay enabled; Generate then says more.</summary>
     private async Task LoadAiAvailability()
     {
+        Guid? currentUserId = null;
         try
         {
             var authState = await AuthStateProvider.GetAuthenticationStateAsync();
             var userIdClaim = authState.User.FindFirst(ClaimTypes.NameIdentifier);
-            _aiAvailability = userIdClaim != null && Guid.TryParse(userIdClaim.Value, out var userId)
-                ? await AiAvailability.GetAsync(userId)
-                : null;
+            currentUserId = userIdClaim != null && Guid.TryParse(userIdClaim.Value, out var userId) ? userId : null;
+            _aiAvailability = currentUserId is { } id ? await AiAvailability.GetAsync(id) : null;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"AI availability could not be read: {ex.GetType().Name}");
+            PageLog.PageActionFailed(Logger, ex, "Flashcards", "LoadAiAvailability", currentUserId);
             _aiAvailability = null;
         }
     }
@@ -520,6 +521,7 @@
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "LoadFlashcards");
             _error = ex.Message;
         }
         finally
@@ -527,6 +529,10 @@
             _isLoading = false;
         }
     }
+
+    /// <summary>An unexpected failure of a page action, with the account id (change add-application-logging, D5).</summary>
+    private async Task LogPageActionFailedAsync(Exception ex, string action) =>
+        PageLog.PageActionFailed(Logger, ex, "Flashcards", action, await GetUserIdAsync());
 
     private async Task<Guid?> GetUserIdAsync()
     {
@@ -585,6 +591,7 @@
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "ArchiveFlashcard");
             _error = $"Failed to archive flashcard: {ex.Message}";
         }
     }
@@ -609,6 +616,7 @@
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "RestoreFlashcard");
             _error = $"Failed to restore flashcard: {ex.Message}";
         }
     }
@@ -729,6 +737,7 @@
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "DeleteFlashcard");
             _error = $"Failed to delete flashcard: {ex.Message}";
         }
     }
@@ -810,8 +819,14 @@
             
             StateHasChanged();
         }
+        catch (FluentValidation.ValidationException ex)
+        {
+            // Expected: the service has logged the refused change (change add-application-logging, design D5).
+            _createError = ex.Message;
+        }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "CreateFlashcard");
             _createError = ex.Message;
         }
         finally

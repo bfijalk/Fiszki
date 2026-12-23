@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.ComponentModel;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -17,7 +18,7 @@ namespace Fiszki.McpServer.Tools;
 /// Both call the same services as the web pages, so rules cannot drift apart (design D2, D7).
 /// </summary>
 [McpServerToolType]
-public sealed class FiszkiTools
+public sealed partial class FiszkiTools
 {
     public const string GetLeaderboardName = "get_leaderboard";
     public const string GetUserFlashcardsName = "get_user_flashcards";
@@ -33,6 +34,9 @@ public sealed class FiszkiTools
 
     private Guid CallerId => _httpContext.HttpContext!.User.CallerId();
 
+    /// <summary>The client the access token was issued to (its <c>client_id</c> claim), for the logs.</summary>
+    private string? ClientId => _httpContext.HttpContext?.User.FindFirst("client_id")?.Value;
+
     [McpServerTool(Name = GetLeaderboardName, Title = "Fiszki leaderboard", ReadOnly = true, Destructive = false,
         Idempotent = true, OpenWorld = false, UseStructuredContent = true, OutputSchemaType = typeof(LeaderboardToolResult))]
     [McpAppUi(ResourceUri = FiszkiResources.LeaderboardViewUri)]
@@ -43,15 +47,17 @@ public sealed class FiszkiTools
         [Description("Page number, starting at 1. A page outside the range is moved to the nearest valid page.")] int page = 1,
         CancellationToken cancellationToken = default)
     {
+        var elapsed = Stopwatch.StartNew();
         try
         {
             var result = await leaderboard.GetAsync(CallerId, page, cancellationToken);
             var structured = ToResult(result);
+            Log.McpToolCalled(_logger, GetLeaderboardName, CallerId, ClientId, elapsed.ElapsedMilliseconds);
             return ToolResults.Success(LeaderboardText(structured), structured);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Tool {Tool} failed.", GetLeaderboardName);
+            Log.McpToolFailed(_logger, ex, GetLeaderboardName, CallerId);
             return ToolResults.Error(ToolResults.GenericError);
         }
     }
@@ -69,19 +75,22 @@ public sealed class FiszkiTools
                      "caller's own flashcards.")] string? email = null,
         CancellationToken cancellationToken = default)
     {
+        var elapsed = Stopwatch.StartNew();
         try
         {
             var result = await flashcards.GetByEmailAsync(CallerId, email, cancellationToken);
             var structured = ToResult(result);
+            Log.McpToolCalled(_logger, GetUserFlashcardsName, CallerId, ClientId, elapsed.ElapsedMilliseconds);
             return ToolResults.Success(FlashcardsText(structured), structured);
         }
         catch (DomainNotFoundException)
         {
+            // The service has logged the refused lookup with its reason.
             return ToolResults.Error(Fiszki.Services.Services.UserFlashcardsService.NotFoundMessage);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Tool {Tool} failed.", GetUserFlashcardsName);
+            Log.McpToolFailed(_logger, ex, GetUserFlashcardsName, CallerId);
             return ToolResults.Error(ToolResults.GenericError);
         }
     }
@@ -170,4 +179,18 @@ public sealed class FiszkiTools
     private static readonly JsonSerializerOptions QuotingOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static string Quoted(string value) => JsonSerializer.Serialize(value, QuotingOptions);
+
+    /// <summary>
+    /// Log events of the MCP server (6000 range; change add-application-logging, design D7). Never the token, the
+    /// arguments or the result.
+    /// </summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 6004, Level = LogLevel.Information,
+            Message = "Tool {ToolName} called by user {UserId} through client {ClientId} in {ElapsedMs} ms")]
+        public static partial void McpToolCalled(ILogger logger, string toolName, Guid userId, string? clientId, long elapsedMs);
+
+        [LoggerMessage(EventId = 6005, Level = LogLevel.Error, Message = "Tool {ToolName} failed for user {UserId}")]
+        public static partial void McpToolFailed(ILogger logger, Exception exception, string toolName, Guid userId);
+    }
 }

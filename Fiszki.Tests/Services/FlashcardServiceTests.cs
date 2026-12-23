@@ -19,13 +19,15 @@ public class FlashcardServiceTests : IDisposable
     private readonly Mock<IValidator<CreateFlashcardCommand>> _createValidator;
     private readonly Mock<IValidator<UpdateFlashcardCommand>> _updateValidator;
     private readonly FlashcardService _svc;
+    private readonly Microsoft.Extensions.Logging.Testing.FakeLogCollector _logs = new();
 
     public FlashcardServiceTests()
     {
         _db = TestDbContextFactory.CreateInMemoryContext();
         _createValidator = new Mock<IValidator<CreateFlashcardCommand>>();
         _updateValidator = new Mock<IValidator<UpdateFlashcardCommand>>();
-        _svc = new FlashcardService(_db, _createValidator.Object, _updateValidator.Object);
+        _svc = new FlashcardService(_db, _createValidator.Object, _updateValidator.Object,
+            new Microsoft.Extensions.Logging.Testing.FakeLogger<FlashcardService>(_logs));
     }
 
     public void Dispose() => _db.Dispose();
@@ -218,5 +220,78 @@ public class FlashcardServiceTests : IDisposable
         var remainingCard = await _db.Flashcards.FindAsync(card2.Id);
         remainingCard!.FrontContent.Should().Be(front2);
         remainingCard.BackContent.Should().Be(back2);
+    }
+
+    // Spec observability, "Flashcard changes are logged" (change add-application-logging, task 3.1).
+
+    private const string Front = "front-text-91c2";
+    private const string Back = "back-text-4d7a";
+    private const string Tag = "tag-text-e60b";
+
+    private void ValidatorsAccept()
+    {
+        _createValidator.Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ValidationResult());
+        _updateValidator.Setup(v => v.ValidateAsync(It.IsAny<IValidationContext>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ValidationResult());
+    }
+
+    private string? Value(string eventName, string key) =>
+        _logs.GetSnapshot().Single(r => r.Id.Name == eventName).GetStructuredStateValue(key);
+
+    [Fact]
+    public async Task EachChange_IsLoggedWithTheAccountAndFlashcardIds_NeverTheText()
+    {
+        ValidatorsAccept();
+        var userId = Guid.NewGuid();
+
+        var card = await _svc.CreateAsync(userId, new CreateFlashcardCommand(Front, Back, new[] { Tag }));
+        var updated = await _svc.UpdateAsync(userId, new UpdateFlashcardCommand(card.Id, Front + "2", Back + "2", new[] { Tag }, null));
+        await _svc.ArchiveAsync(userId, card.Id);
+        await _svc.RestoreAsync(userId, card.Id);
+        await _svc.DeleteAsync(userId, card.Id);
+
+        var events = _logs.GetSnapshot().Select(r => (r.Id.Name, r.Level)).ToList();
+        events.Should().Equal(
+            ("FlashcardCreated", Microsoft.Extensions.Logging.LogLevel.Information),
+            ("FlashcardUpdated", Microsoft.Extensions.Logging.LogLevel.Information),
+            ("FlashcardArchived", Microsoft.Extensions.Logging.LogLevel.Information),
+            ("FlashcardRestored", Microsoft.Extensions.Logging.LogLevel.Information),
+            ("FlashcardDeleted", Microsoft.Extensions.Logging.LogLevel.Information));
+        Value("FlashcardArchived", "UserId").Should().Be(userId.ToString());
+        Value("FlashcardArchived", "FlashcardId").Should().Be(card.Id.ToString());
+        _logs.GetSnapshot().Should().NotContain(r =>
+            r.Message.Contains(Front) || r.Message.Contains(Back) || r.Message.Contains(Tag)
+            || r.StructuredState!.Any(kv => (kv.Value ?? "").Contains(Front) || (kv.Value ?? "").Contains(Tag)));
+    }
+
+    [Fact]
+    public async Task RefusedEdits_AreWarningsWithTheirReason()
+    {
+        ValidatorsAccept();
+        var userId = Guid.NewGuid();
+        var card = await _svc.CreateAsync(userId, new CreateFlashcardCommand(Front, Back, null));
+        _logs.Clear();
+
+        var stale = () => _svc.UpdateAsync(userId, new UpdateFlashcardCommand(card.Id, Front, Back, null, card.UpdatedAt.AddSeconds(-30)));
+        await stale.Should().ThrowAsync<ConflictException>();
+        var missing = () => _svc.UpdateAsync(userId, new UpdateFlashcardCommand(Guid.NewGuid(), Front, Back, null, null));
+        await missing.Should().ThrowAsync<DomainNotFoundException>();
+
+        var refused = _logs.GetSnapshot().Where(r => r.Id.Name == "FlashcardChangeRefused").ToList();
+        refused.Should().OnlyContain(r => r.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+        refused.Select(r => r.GetStructuredStateValue("Reason")).Should().Equal("Conflict", "NotFound");
+        refused[0].GetStructuredStateValue("FlashcardId").Should().Be(card.Id.ToString());
+        refused[0].GetStructuredStateValue("UserId").Should().Be(userId.ToString());
+    }
+
+    [Fact]
+    public async Task AChangeThatFindsNothing_IsLoggedOnlyAtDebug()
+    {
+        await _svc.ArchiveAsync(Guid.NewGuid(), Guid.NewGuid());
+        await _svc.DeleteAsync(Guid.NewGuid(), Guid.NewGuid());
+
+        _logs.GetSnapshot().Should().OnlyContain(r => r.Id.Name == "FlashcardChangeSkipped"
+                                                      && r.Level == Microsoft.Extensions.Logging.LogLevel.Debug);
     }
 }

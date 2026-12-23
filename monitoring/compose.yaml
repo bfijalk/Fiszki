@@ -1,10 +1,11 @@
-# Local monitoring stack for Fiszki: Prometheus pulls /metrics from the apps, Tempo receives their traces over
-# OTLP, Grafana shows both. For local development and test runs only (change add-local-observability, design D10).
+# Local monitoring stack for Fiszki: Prometheus pulls /metrics from the apps, Tempo receives their traces and Loki
+# their logs over OTLP, Grafana shows all three. For local development and test runs only (change
+# add-local-observability, design D10; change add-log-export, design D9).
 #
 #   docker compose -f monitoring/compose.yaml up -d      (or: podman compose -f monitoring/compose.yaml up -d)
 #   Grafana http://localhost:3000 (no sign-in) - Prometheus http://localhost:9090
 #
-# Every port is published on 127.0.0.1 only: Grafana runs without sign-in and Tempo accepts any trace.
+# Every port is published on 127.0.0.1 only: Grafana runs without sign-in, and Tempo and Loki accept anything.
 name: fiszki-observability
 
 services:
@@ -37,6 +38,16 @@ services:
       - "127.0.0.1:4318:4318" # OTLP over HTTP
     restart: unless-stopped
 
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100" # OTLP over HTTP under /otlp, where the apps send their logs
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:13.4.1
     environment:
@@ -54,8 +65,10 @@ services:
     depends_on:
       - prometheus
       - tempo
+      - loki
     restart: unless-stopped
 
 volumes:
   prometheus-data:
   tempo-data:
+  loki-data:

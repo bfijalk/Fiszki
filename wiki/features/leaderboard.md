@@ -2,7 +2,7 @@
 title: Leaderboard
 type: feature
 summary: How the leaderboard ranks active users by points (1 per flashcard plus 3 per archived "learned" flashcard, so an archived card is worth 4): the Flashcards, Archived, Learning progress and Points columns, ordering and tie-break by the latest creation or archiving, masked emails, 30 users per page, the motivation banner, how points change, what the tests cover.
-tags: [leaderboard, ranking, mcp, points, score, position, rank, rival, competition, motivation, banner, pagination, masked-email, gamification, archived, learned, learning-progress, bonus, tie-break]
+tags: [leaderboard, ranking, mcp, points, score, position, rank, rival, competition, motivation, banner, pagination, masked-email, gamification, archived, learned, learning-progress, bonus, tie-break, logging]
 sources:
   - openspec/specs/leaderboard/spec.md
   - Components/Pages/Leaderboard.razor
@@ -20,7 +20,7 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/LeaderboardPage.cs
   - Fiszki.FunctionalTests/Steps/LeaderboardSteps.cs
   - docs/TEST_SELECTORS.md
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -181,7 +181,9 @@ For developers. Layers and wiring: [[application-layers]].
   reads one aggregate row per active user.
 - **Test data:** in test mode `Fiszki.Services/Services/TestDataSeeder.cs` `CreateLeaderboardFillerUsers`
   adds 31 active users without flashcards (`leaderboard.filler01@example.com` and so on) so the leaderboard has
-  a second page. They share one password hash and are not meant to log in.
+  a second page. They share one password hash and are not meant to log in. The seeder also adds
+  `rejectedkey@example.com`, an active user without flashcards whose own OpenRouter key is rejected (for the
+  browser test of [[ai-generation-availability]]), so it appears in the ranking with 0 points too.
 - **Unit tests:** `Fiszki.Tests/Services/LeaderboardServiceTests.cs` (ordering, ties including archiving as a score event,
   points of archived cards, learning progress, paging, banner, masking in the result, inactive users, service registration) and `Fiszki.Tests/Services/EmailMaskerTests.cs`. They run on the
   in-memory database provider.
@@ -218,9 +220,12 @@ For developers. Layers and wiring: [[application-layers]].
 - Uses `ArchivedAt` and `CreatedAt` of [[flashcard-entity]] and `Email`, `IsActive` and `CreatedAt` of [[user-entity]]; it does not use the `TotalCardsGenerated` and
   `TotalCardsAccepted` counters.
 - The login state comes from [[authentication-session]]; the menu entry and its position are in [[site-navigation]].
-- The banner's button leads to Generate, which needs an OpenRouter API key, see [[openrouter-integration]].
+- The banner's button leads to Generate, which needs a usable OpenRouter key, the user's own or the
+  application's; without one the Generate page says why and offers manual creation, see
+  [[ai-generation-availability]].
 - AI assistants get the same ranking, with the same masking and the caller's own place, from the MCP tool
   `get_leaderboard`, which calls the same service, see [[mcp-leaderboard-tool]].
+- **Logs.** Reading the leaderboard is not logged above Debug; a failure to load it is `PageActionFailed` (before 2026-12-23 that catch block was silent). The same masking as on the leaderboard is used for addresses in logs (`Fiszki.Services/Services/EmailMasker.cs` `MaskForLog`). See [[application-logging]].
 
 ## Discrepancies
 
@@ -248,3 +253,4 @@ For developers. Layers and wiring: [[application-layers]].
 - [[application-layers]]
 - [[glossary]]
 - [[mcp-leaderboard-tool]]
+- [[ai-generation-availability]]

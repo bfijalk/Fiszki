@@ -9,6 +9,7 @@
 @using Microsoft.AspNetCore.WebUtilities
 @using OpenIddict.Abstractions
 @inject IOpenIddictApplicationManager Applications
+@inject ILogger<Consent> Logger
 
 @* Static server-rendered consent page (spec "Consent page", "Warning for loopback-only clients").
    The form posts the original authorization request back to the authorization endpoint, where
@@ -95,6 +96,7 @@ else
     {
         if (!OAuthReturnUrl.IsSafe(ReturnUrl))
         {
+            LogRefused(ConsentPageRefusal.InvalidLink, null);
             _problem = "This consent link is not valid. Start the connection again from the app.";
             return;
         }
@@ -102,6 +104,7 @@ else
         var signIn = await HttpContext.AuthenticateAsync(OAuthSignIn.Scheme);
         if (!signIn.Succeeded)
         {
+            LogRefused(ConsentPageRefusal.SignInExpired, null);
             _problem = "Your sign-in has expired. Start the connection again from the app.";
             return;
         }
@@ -113,6 +116,7 @@ else
         var application = string.IsNullOrEmpty(clientId) ? null : await Applications.FindByClientIdAsync(clientId);
         if (application is null || !Uri.TryCreate(redirectUri, UriKind.Absolute, out var returnUri))
         {
+            LogRefused(ConsentPageRefusal.UnknownClient, clientId);
             _problem = "This consent link is not valid. Start the connection again from the app.";
             return;
         }

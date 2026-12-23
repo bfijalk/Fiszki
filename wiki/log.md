@@ -380,3 +380,89 @@ Unverified: an OpenRouter call nested under the Blazor click that generated flas
 click and for an outgoing call under a request. Still stale and outside this change:
 `business-rules/credential-rules.md`, `business-rules/login-throttling.md`, `features/user-registration.md`
 (their specs were committed in pull request #41); an incremental ingest refreshes them.
+
+## [2026-12-22] ingest | add-account-panel-and-ai-availability (after archive)
+
+After archiving change `add-account-panel-and-ai-availability` (pull request #44; delta specs synced into
+`openspec/specs/`, change moved to `openspec/changes/archive/2026-12-22-add-account-panel-and-ai-availability`).
+Verified against commit `ce5f4d7`.
+
+Created: `features/account-settings.md` (the Account page: read-only email, the user's own OpenRouter key
+checked before saving, stored with AES-256-GCM and shown shortened, the encryption key and its temporary form in
+Development and test mode, the password change with the shared failed-attempt limit and "Also disconnect all
+connected apps"), `business-rules/ai-generation-availability.md` (own key before the application's key with no
+silent fallback, the key states and the key check, the cache, refusals updating the state, the texts of the
+Generate and Flashcards pages, the website working without any key, the fake model of test mode).
+
+Updated: `features/ai-flashcard-generation.md` (placeholder cards removed: rule 9 rewritten, new rules 22 and 23
+on availability and the way to manual creation, the generator classes, tests, the resolved discrepancy on AI
+errors), `architecture/openrouter-integration.md` (key per request, the key check, 401/402/403 mapping, new
+settings, the client created without a key, the typed-client registration that is not used),
+`architecture/generation-job-flow.md` (availability check and key before the job, failure kinds),
+`data-model/user-entity.md` (two new columns; users now changed from the Account page),
+`business-rules/credential-rules.md` (password change column, the shared password rule),
+`business-rules/login-throttling.md` (the current-password check shares the limit),
+`features/connected-apps.md` (disconnect all on password change), `features/site-navigation.md` (Account in the
+menu, five protected pages), `features/flashcard-list-and-filters.md` (disabled generate buttons, `?create=manual`),
+`features/manual-flashcard-creation.md` (the way from Generate), `features/information-pages.md` (About
+Technicalities claims), `features/leaderboard.md`, `features/user-login-and-logout.md`,
+`features/user-registration.md`, `architecture/application-layers.md`, `architecture/authentication-session.md`,
+`architecture/ci-cd-and-startup.md`, `architecture/local-observability.md`, `architecture/mcp-server.md`,
+`glossary.md` (own key, application key, key state, fake model, Account page, encryption key, password change;
+placeholder proposals marked removed), `index.md`. Reviewed with only the frontmatter refreshed:
+`business-rules/flashcard-content-limits.md`, `business-rules/flashcard-ownership.md`,
+`data-model/flashcard-entity.md`, `data-model/learning-progress-entity.md`, `features/flashcard-archiving.md`,
+`features/flashcard-deletion.md`, `features/mcp-flashcards-tool.md`, `features/oauth-authorization.md`.
+Seven pages list a synced spec that is not committed yet and stay at confidence medium until it is.
+
+Discrepancies: `docs/TEST_SELECTORS.md` does not list `nav-account` (noted on `features/site-navigation.md`).
+Resolved: the generation page's discrepancy "Behavior on AI errors" (the code now shows an error, as the
+historical requirements asked).
+
+Unverified: the typed-client registration of the OpenRouter client (the container builds it with the default
+`HttpClient`) is code reading only; generation against the real model was checked only by the CI run of pull
+request #44.
+
+## [2026-12-23] ingest | add-log-export and add-application-logging
+
+After archive of changes `add-log-export` and `add-application-logging` (both archived on 2026-12-23, specs
+synced into `openspec/specs/observability/spec.md`), against commit 093e88a. Created:
+`architecture/application-logging.md` (log events and their catalog by area, what a log may contain, users by
+account id and masked email, library levels, the logs endpoint switch in any environment, Loki locally and
+Grafana Cloud for the deployed applications, the exporter's ignored signal settings, the event name attribute
+Loki needs). Updated: `architecture/local-observability.md` (logs to Loki, the logs endpoint, Loki in the stack,
+trace-to-logs and logs-to-trace links, the Logs row, port 5000 taken by AirPlay), `architecture/openrouter-integration.md`
+(error bodies and answers no longer logged or in exception messages, call events), `architecture/generation-job-flow.md`
+(a cancel before the job starts is kept, generation events), `architecture/ci-cd-and-startup.md` (startup events
+instead of `[Startup]` console lines, both endpoints in `test-mode.sh`), `architecture/mcp-server.md` (logs),
+`features/ai-flashcard-generation.md` (the source text is no longer logged), `features/user-registration.md` and
+`business-rules/credential-rules.md` (the new duplicate-address message), `business-rules/flashcard-ownership.md`
+(administrator reads and refused lookups logged), `features/account-settings.md`, `features/information-pages.md`
+(About Technicalities claims on logging and token usage), `business-rules/ai-generation-availability.md`,
+`business-rules/login-throttling.md`, logging notes on `features/user-login-and-logout.md`,
+`features/oauth-authorization.md`, `features/connected-apps.md`, `features/flashcard-archiving.md`,
+`features/flashcard-deletion.md`, `features/manual-flashcard-creation.md`, `features/flashcard-list-and-filters.md`,
+`features/leaderboard.md`, `features/mcp-flashcards-tool.md`, `features/mcp-leaderboard-tool.md`, `glossary.md`
+(log event, logs endpoint, masked email in logs; Loki in the monitoring stack) and `index.md`. Reviewed with only
+the frontmatter refreshed: `architecture/application-layers.md`, `architecture/authentication-session.md`,
+`business-rules/flashcard-content-limits.md`, `data-model/flashcard-entity.md`, `data-model/learning-progress-entity.md`,
+`data-model/user-entity.md`, `features/site-navigation.md`. The wiki already held uncommitted edits from the archive
+of `add-account-panel-and-ai-availability`; they were kept, and pages listing its uncommitted specs stay at
+confidence medium.
+
+Discrepancies: none new.
+
+Unverified: whether the deployed applications' logs reach Grafana Cloud (task 6.1 of `add-log-export`, open until
+the deployed applications get their logs settings); stated on `architecture/application-logging.md` as configuration,
+not as observed behavior.
+
+## [2026-12-23] ingest | Specs of add-account-panel-and-ai-availability committed
+
+Commit c01deaa committed the specs that seven pages cite (`openspec/specs/account-settings`,
+`ai-generation-availability`, `login-throttling` and `site-navigation`), unchanged from the working tree the pages
+were verified against. Reviewed with only the frontmatter refreshed, verified against c01deaa and back to
+confidence high: `business-rules/ai-generation-availability.md`, `business-rules/credential-rules.md`,
+`business-rules/login-throttling.md`, `features/account-settings.md`, `features/ai-flashcard-generation.md`,
+`features/connected-apps.md`, `features/site-navigation.md`. No page created; no discrepancy found; nothing
+unverified.
+

@@ -29,7 +29,7 @@ public static class McpScopes
 /// JWT access tokens from Fiszki are validated against its published keys, and a request without a valid
 /// token gets 401 with the address of the protected resource metadata.
 /// </summary>
-public static class McpAuthenticationSetup
+public static partial class McpAuthenticationSetup
 {
     public static WebApplicationBuilder AddFiszkiMcpAuthentication(this WebApplicationBuilder builder, bool allowHttpMetadata)
     {
@@ -66,7 +66,26 @@ public static class McpAuthenticationSetup
                 };
                 // The token's subject must be an active Fiszki user, checked on every request (design D4), so a
                 // deactivated account loses access at once even while its token is still valid.
-                jwt.Events = new JwtBearerEvents { OnTokenValidated = RequireActiveUserAsync };
+                jwt.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = RequireActiveUserAsync,
+                    // Only the exception's type: IdentityModel keeps personal data out of its messages, and the
+                    // type says enough (change add-application-logging, design D4).
+                    OnAuthenticationFailed = context =>
+                    {
+                        Log.McpTokenRejected(LoggerOf(context.HttpContext), context.Exception.GetType().Name);
+                        return Task.CompletedTask;
+                    },
+                    // No token at all is the first step of discovery, not a problem.
+                    OnChallenge = context =>
+                    {
+                        if (context.AuthenticateFailure is null)
+                        {
+                            Log.McpTokenMissing(LoggerOf(context.HttpContext));
+                        }
+                        return Task.CompletedTask;
+                    },
+                };
             })
             .AddMcp(mcp =>
             {
@@ -128,6 +147,7 @@ public static class McpAuthenticationSetup
     {
         if (!Guid.TryParse(context.Principal?.FindFirstValue("sub"), out var userId))
         {
+            Log.McpAccessRefused(LoggerOf(context.HttpContext), AccessRefusal.NoValidSubject, null);
             context.Fail("The access token has no valid subject.");
             return;
         }
@@ -136,7 +156,28 @@ public static class McpAuthenticationSetup
         var isActive = await users.IsActiveAsync(userId, context.HttpContext.RequestAborted);
         if (!isActive)
         {
+            Log.McpAccessRefused(LoggerOf(context.HttpContext), AccessRefusal.InactiveAccount, userId);
             context.Fail("The access token's user does not exist or is inactive.");
         }
+    }
+
+    private static ILogger LoggerOf(HttpContext context) =>
+        context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(McpAuthenticationSetup).FullName!);
+
+    /// <summary>Why a valid token was not accepted; the names are part of the event (design D2).</summary>
+    private enum AccessRefusal { NoValidSubject, InactiveAccount }
+
+    /// <summary>Log events of the MCP server (6000 range; change add-application-logging, design D4 and D7).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 6001, Level = LogLevel.Warning, Message = "An MCP access token was rejected: {Reason}")]
+        public static partial void McpTokenRejected(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 6002, Level = LogLevel.Warning,
+            Message = "An MCP request with a valid token was refused: {Reason} (user {UserId})")]
+        public static partial void McpAccessRefused(ILogger logger, AccessRefusal reason, Guid? userId);
+
+        [LoggerMessage(EventId = 6008, Level = LogLevel.Debug, Message = "An MCP request came without an access token")]
+        public static partial void McpTokenMissing(ILogger logger);
     }
 }

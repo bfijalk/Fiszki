@@ -2,7 +2,7 @@
 title: Flashcard list, counters and filters
 type: feature
 summary: What the Flashcards page shows a logged-in user: the loading, error and empty states, the newest-first list of active cards capped at 100, the Total, AI and Manual counters (which include archived cards and also filter), the learning progress bar, the Active and Archived switch, card and list views, flipping, and what is missing (search, sorting, paging, tags).
-tags: [flashcards, list, flashcards-page, counters, statistics, filter, ai-generated, manual, card-view, list-view, flip, empty-state, loading, error, ordering, limit, newest-first, no-search, no-sorting, no-pagination, archived, learning-progress, archived-view, active]
+tags: [flashcards, list, flashcards-page, counters, statistics, filter, ai-generated, manual, card-view, list-view, flip, empty-state, loading, error, ordering, limit, newest-first, no-search, no-sorting, no-pagination, archived, learning-progress, archived-view, active, logging]
 sources:
   - Fiszki.FunctionalTests/Features/FlashcardsUI.feature
   - Components/Pages/Flashcards.razor
@@ -17,7 +17,9 @@ sources:
   - Fiszki.FunctionalTests/Steps/FlashcardSteps.cs
   - Fiszki.FunctionalTests/PageObjects/FlashcardsPage.cs
   - Fiszki.FunctionalTests/Hooks/SeededTestUserHooks.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+  - Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature
+  - Components/Shared/AiUnavailableReason.razor
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -49,7 +51,8 @@ test**, or **code only** (read from the implementation, no automated test).
    button; the user must reload. Backed by: code only (`Components/Pages/Flashcards.razor` `LoadFlashcards`).
 4. **A user with no flashcards at all sees "No flashcards yet"** (a user whose cards are all archived does not, see
    [[flashcard-archiving]]) with two buttons, "Generate with AI"
-   (opens the Generate page) and "Create Manually" (opens the create dialog). Backed by: Gherkin
+   (opens the Generate page; disabled when AI generation is not available, see rule 15) and "Create Manually"
+   (opens the create dialog). Backed by: Gherkin
    (`Fiszki.FunctionalTests/Features/FlashcardsUI.feature`, scenario "Empty flashcards state").
 5. **The list shows the newest active flashcards first, at most 100.** Archived cards are not in it. Older cards
    beyond the 100 newest are not shown and there is no way to reach them. Backed by: unit test for the order
@@ -105,6 +108,16 @@ test**, or **code only** (read from the implementation, no automated test).
 13. **"Generate More Cards" opens the Generate page; "Add Manual Card" opens the create dialog.** Both
     are shown with the counters. Backed by: Gherkin for the create dialog from the empty state
     (`Fiszki.FunctionalTests/Features/FlashcardsUI.feature`, scenario "Create a manual flashcard from empty state").
+15. **When AI generation is not available, the two generate buttons are disabled.** "Generate More Cards" and
+    "Generate with AI" cannot be clicked, and the reason (the same text as on the Generate page, with a link
+    to Account) is shown next to them; "Add Manual Card" and "Create Manually" keep working. When the
+    availability cannot be read, the buttons stay enabled. See [[ai-generation-availability]]. Backed by:
+    Gherkin (`Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature`, scenario "Without a usable key the Generate page explains why and leads to manual creation");
+    code (`Components/Pages/Flashcards.razor` `LoadAiAvailability`).
+16. **`/flashcards?create=manual` opens the create dialog** and then drops the query from the address, so a
+    reload does not open it again; the Generate page's "Create flashcard manually" uses it (see
+    [[manual-flashcard-creation]]). Backed by: same scenario; code (`Components/Pages/Flashcards.razor`
+    `OnInitializedAsync`).
 14. **Each active card has three buttons: "I learned it", Edit and Delete.** The Edit button does nothing, Delete opens a
     confirmation dialog and "I learned it" opens the archive dialog. Backed by: Gherkin for the button
     (`Fiszki.FunctionalTests/Features/FlashcardArchiving.feature`, scenario "Every active flashcard has an I learned it button in both views"); the rest code only; see [[manual-flashcard-creation]], [[flashcard-deletion]] and [[flashcard-archiving]].
@@ -157,7 +170,8 @@ For developers. Layers and wiring: [[application-layers]].
   seeing seeded cards and the counters, a "filters" scenario that only looks at counters and two more
   cards, and toggling the view. The flip scenario is switched off. Scenarios that need an empty
   collection get a dedicated test user and the others a user with sample flashcards; the choice is made
-  by scenario tags in `Fiszki.FunctionalTests/Hooks/SeededTestUserHooks.cs`.
+  by scenario tags in `Fiszki.FunctionalTests/Hooks/SeededTestUserHooks.cs` (the tag `rejectedkey` picks the
+  user whose own OpenRouter key is rejected).
 - **Unit tests** (`Fiszki.Tests/Services/FlashcardServiceTests.cs`): the order of the list
   (`ListAsync_ReturnsOrdered`) and that another user's card is not returned
   (`GetAsync_ReturnsNullForWrongUser`).
@@ -173,6 +187,7 @@ For developers. Layers and wiring: [[application-layers]].
 - Shows what [[ai-flashcard-generation]] and [[manual-flashcard-creation]] save, and is the only
   place to delete cards, see [[flashcard-deletion]], and to archive and restore them, see [[flashcard-archiving]].
 - Reads data described in [[flashcard-entity]].
+- **Logs.** Listing and counting are reads and are not logged above Debug; a failure to load the list is `PageActionFailed`. See [[application-logging]].
 
 ## Discrepancies
 
@@ -199,3 +214,4 @@ Older notes disagree with the code. The code wins (see SCHEMA, trust hierarchy).
 - [[flashcard-ownership]]
 - [[application-layers]]
 - [[glossary]]
+- [[ai-generation-availability]]

@@ -14,9 +14,11 @@ else
     export OpenRouter__UseFakeModel=true
 fi
 
-# Send traces to the local monitoring stack (monitoring/compose.yaml). Harmless when the stack is not running:
-# the app drops what it cannot send. Set OTEL_EXPORTER_OTLP_ENDPOINT yourself to send them elsewhere.
+# Send traces and logs to the local monitoring stack (monitoring/compose.yaml): traces to Tempo, logs to Loki.
+# Harmless when the stack is not running: the app drops what it cannot send. Set OTEL_EXPORTER_OTLP_ENDPOINT or
+# OTEL_EXPORTER_OTLP_LOGS_ENDPOINT yourself to send them elsewhere.
 export OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT:-http://localhost:4317}"
+export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-http://localhost:3100/otlp/v1/logs}"
 
 # Start the application in test mode
 dotnet run --project Fiszki.csproj --environment Test --urls "http://localhost:5000" --test-mode &

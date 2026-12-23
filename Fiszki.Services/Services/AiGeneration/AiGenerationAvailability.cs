@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Fiszki.Database;
 using Fiszki.Services.Interfaces;
 using Fiszki.Services.Interfaces.OpenRouter;
@@ -12,7 +13,7 @@ namespace Fiszki.Services.Services.AiGeneration;
 /// The real key resolution and key states, checked with OpenRouter and remembered in <see cref="AiKeyStateCache"/>
 /// (spec ai-generation-availability; design D3, D4).
 /// </summary>
-public sealed class AiGenerationAvailability : IAiGenerationAvailability
+public sealed partial class AiGenerationAvailability : IAiGenerationAvailability
 {
     private readonly FiszkiDbContext _db;
     private readonly IUserSecretProtector _protector;
@@ -20,6 +21,7 @@ public sealed class AiGenerationAvailability : IAiGenerationAvailability
     private readonly AiKeyStateCache _cache;
     private readonly TimeProvider _time;
     private readonly OpenRouterOptions _options;
+    private readonly ILogger<AiGenerationAvailability> _logger;
 
     public AiGenerationAvailability(
         FiszkiDbContext db,
@@ -27,8 +29,10 @@ public sealed class AiGenerationAvailability : IAiGenerationAvailability
         IOpenRouterChatService openRouter,
         AiKeyStateCache cache,
         TimeProvider time,
-        IOptions<OpenRouterOptions> options)
+        IOptions<OpenRouterOptions> options,
+        ILogger<AiGenerationAvailability> logger)
     {
+        _logger = logger;
         _db = db;
         _protector = protector;
         _openRouter = openRouter;
@@ -48,8 +52,15 @@ public sealed class AiGenerationAvailability : IAiGenerationAvailability
         return new AiAvailability(await GetKeyStateAsync(resolved.Key, ct), resolved.Source);
     }
 
-    public Task<ResolvedAiKey> ResolveKeyAsync(Guid userId, CancellationToken ct = default) =>
-        ResolveKey(_db, _protector, _options, userId, ct);
+    public async Task<ResolvedAiKey> ResolveKeyAsync(Guid userId, CancellationToken ct = default)
+    {
+        var resolved = await ResolveKey(_db, _protector, _options, userId, ct);
+        if (resolved.OwnKeyUnreadable)
+        {
+            AccountLog.OwnKeyUnreadable(_logger, userId);
+        }
+        return resolved;
+    }
 
     public async Task<AiKeyState> GetKeyStateAsync(string key, CancellationToken ct = default) =>
         _cache.TryGet(key, out var state) ? state : await CheckKeyNowAsync(key, ct);
@@ -63,19 +74,26 @@ public sealed class AiGenerationAvailability : IAiGenerationAvailability
 
     public void Report(string key, AiCallRefusal refusal)
     {
+        AiKeyState? newState;
         switch (refusal)
         {
             case AiCallRefusal.Unauthorized:
                 _cache.Set(key, AiKeyState.Rejected);
+                newState = AiKeyState.Rejected;
                 break;
             case AiCallRefusal.PaymentRequired:
                 _cache.Set(key, AiKeyState.NoCredits);
+                newState = AiKeyState.NoCredits;
                 break;
             default:
                 // A 403 may be the moderation of one text, not a key problem: forget the state and check again.
                 _cache.Forget(key);
+                newState = null;
                 break;
         }
+
+        // Neither the key nor its hash: the refusal and what it did to the cached state (design D7).
+        Log.AiKeyStateReported(_logger, refusal, newState);
     }
 
     /// <summary>
@@ -119,4 +137,12 @@ public sealed class AiGenerationAvailability : IAiGenerationAvailability
         KeyCheckOutcome.Accepted => AiKeyState.Available,
         _ => AiKeyState.Unknown
     };
+
+    /// <summary>Log events of AI generation (4000 range; change add-application-logging, design D7).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 4010, Level = LogLevel.Information,
+            Message = "OpenRouter refused a call ({Refusal}); the key's state is now {NewState}")]
+        public static partial void AiKeyStateReported(ILogger logger, AiCallRefusal refusal, AiKeyState? newState);
+    }
 }

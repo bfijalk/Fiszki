@@ -10,6 +10,7 @@
 @using Microsoft.AspNetCore.Authentication
 @inject IUserService UserService
 @inject NavigationManager NavigationManager
+@inject ILogger<SignIn> Logger
 
 @* Static server-rendered page (design D4): it sets the FiszkiOAuth cookie, which an interactive page
    cannot do. It accepts the same accounts and checks as the Login page (spec "Sign-in during authorization"). *@
@@ -71,6 +72,7 @@ else
     {
         if (!IsReturnUrlSafe)
         {
+            LogReturnUrlRefused();
             return;
         }
 

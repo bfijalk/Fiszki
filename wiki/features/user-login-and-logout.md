@@ -2,7 +2,7 @@
 title: User login and logout
 type: feature
 summary: How a user signs in on the Login page and signs out, what the screens and messages do, the temporary block after too many failed attempts, which pages need a login and where a visitor is sent, how long the login lasts, and what the code does not have (password reset, account lock, remember me).
-tags: [login, logout, sign-in, sign-out, authentication, credentials, invalid-credentials, inactive, too-many-attempts, blocked, throttling, rate-limit, brute-force, navigation-menu, protected-pages, login-redirect, not-authorized, session, user-session, connected-apps]
+tags: [login, logout, sign-in, sign-out, authentication, credentials, invalid-credentials, inactive, too-many-attempts, blocked, throttling, rate-limit, brute-force, navigation-menu, protected-pages, login-redirect, not-authorized, session, user-session, connected-apps, logging]
 sources:
   - Fiszki.FunctionalTests/Features/Login.feature
   - Fiszki.FunctionalTests/Features/Leaderboard.feature
@@ -33,7 +33,9 @@ sources:
   - Fiszki.FunctionalTests/Steps/LoginSteps.cs
   - Fiszki.FunctionalTests/Steps/DynamicLoginSteps.cs
   - docs/TEST_SELECTORS.md
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - Components/Pages/Account.razor
+  - Authentication/CustomAuthStateProvider.cs
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -111,14 +113,15 @@ test**, **integration test**, or **code only** (read from the implementation, no
 
 ### Access and the menu
 
-9. **Four pages need a login:** Flashcards (`/flashcards`), Generate (`/generate`), Leaderboard
-   (`/leaderboard`) and Connected apps (`/connected-apps`, see [[connected-apps]]). The other pages
+9. **Five pages need a login:** Flashcards (`/flashcards`), Generate (`/generate`), Leaderboard
+   (`/leaderboard`), Connected apps (`/connected-apps`, see [[connected-apps]]) and Account (`/account`,
+   where the user also changes their password, see [[account-settings]]). The other pages
    (Home, How to Start, Examples, About Technicalities, About Me, Login, Logout, Register, and the OAuth
    sign-in and consent pages) are open; see [[site-navigation]].
    Backed by: code only (`Components/Pages/Flashcards.razor` `Authorize`,
    `Components/Pages/GeneratePage.razor` `Authorize`,
-   `Components/Pages/Leaderboard.razor` `Authorize`, `Components/Pages/ConnectedApps.razor` `Authorize`),
-   plus the tests in rule 10.
+   `Components/Pages/Leaderboard.razor` `Authorize`, `Components/Pages/ConnectedApps.razor` `Authorize`,
+   `Components/Pages/Account.razor` `Authorize`), plus the tests in rule 10.
 10. **Opening a protected page's address without a login leads to the Login page.** A direct visit
     (typed address, reload, outside link) is redirected by the server to `/login`. After signing in, the
     user always lands on `/flashcards`, not on the page first asked for. Only when the user is already
@@ -132,7 +135,7 @@ test**, **integration test**, or **code only** (read from the implementation, no
     `AuthorizeRouteView`; the exact text was not checked by running the application). How it works is
     in [[authentication-session]].
 11. **The menu changes with the login.** Logged out, it shows "Login". Logged in, it shows Flashcards,
-    Generate, Leaderboard, Connected apps and Logout. Home, How to Start, Examples, About Technicalities
+    Generate, Leaderboard, Connected apps, Account and Logout. Home, How to Start, Examples, About Technicalities
     and About Me are always shown. Backed by: Gherkin
     (`Fiszki.FunctionalTests/Features/Navigation.feature`, scenarios "Menu order for a visitor" and
     "Menu order for a logged-in user"); the order is in [[site-navigation]].
@@ -149,7 +152,8 @@ test**, **integration test**, or **code only** (read from the implementation, no
     "Logging into the website does not skip the sign-in for an app"). The app sign-in is described in
     [[oauth-authorization]].
 14. **There is no password reset, no email confirmation and no account lock.** A search of the code
-    finds none. The block in rule 7 is not an account lock: it is temporary, it applies to an email
+    finds none. A logged-in user can change their password on the Account page, which needs the current
+    password, see [[account-settings]]. The block in rule 7 is not an account lock: it is temporary, it applies to an email
     (with or without an account), it changes nothing in the database, and it lives in the application's
     memory. Backed by: code only (absence; `Fiszki.Services/Services/LoginAttemptLimiter.cs`
     `LoginAttemptLimiter`).
@@ -221,6 +225,7 @@ For developers. Layers and wiring: [[application-layers]].
   login, see [[authentication-session]].
 - A failed attempt also counts against the same email on the OAuth sign-in page, and the other way
   round, see [[login-throttling]].
+- **Logs.** A sign-in is logged as `UserSignedIn` with the account id; a refused one as `SignInRefused` with the reason (`InvalidInput`, `UnknownAccount`, `WrongPassword`, `InactiveAccount`, `Throttled`), the masked address and, when the account exists, its id; the start of a block as `SignInThrottlingStarted`; signing out as `UserSignedOut` (`Fiszki.Services/Services/UserService.cs` `LoginAsync`, `Authentication/CustomAuthStateProvider.cs` `MarkUserAsLoggedOut`). No password and no full address is logged. An unexpected failure on the Login page is `PageActionFailed`. See [[application-logging]].
 
 ## Discrepancies
 
@@ -245,3 +250,4 @@ Older notes disagree with the code. The code wins (see SCHEMA, trust hierarchy).
 - [[connected-apps]]
 - [[application-layers]]
 - [[glossary]]
+- [[account-settings]]

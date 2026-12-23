@@ -2,7 +2,7 @@
 title: MCP server
 type: architecture
 summary: The Fiszki MCP server (Fiszki.McpServer), a second ASP.NET Core app that gives AI hosts such as Claude and VS Code read-only Fiszki tools: an OAuth protected resource that accepts only Fiszki access tokens, resolves the caller on every request, checks a scope per tool, returns text plus schema-checked structured content, links an MCP App view to every tool, serves metrics and sends traces only in development and test, and is deployed as its own web app on Azure App Service, only when its inputs changed or on a manual run.
-tags: [mcp, model-context-protocol, mcp-server, ai, assistant, claude, vs-code, host, connector, tools, oauth, protected-resource, access-token, jwt, scope, insufficient-scope, structured-content, output-schema, mcp-apps, view, deployment, deploy-mcp, azure, app-service, telemetry, metrics, traces, http-telemetry]
+tags: [mcp, model-context-protocol, mcp-server, ai, assistant, claude, vs-code, host, connector, tools, oauth, protected-resource, access-token, jwt, scope, insufficient-scope, structured-content, output-schema, mcp-apps, view, deployment, deploy-mcp, azure, app-service, telemetry, metrics, traces, http-telemetry, logging]
 sources:
   - Fiszki.McpServer/Program.cs
   - Fiszki.McpServer/Authentication/McpAuthenticationSetup.cs
@@ -27,7 +27,10 @@ sources:
   - openspec/specs/mcp-server/spec.md
   - .github/workflows/ci-cd.yml
   - README.md
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - Fiszki.Services/Hosting/FiszkiServicesHostOptions.cs
+  - Fiszki.McpServer.Tests/OpenRouterSettingsTests.cs
+  - Fiszki.McpServer.Tests/LoggingTests.cs
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -118,7 +121,11 @@ The MCP server only validates them
 
 `Fiszki.McpServer/Program.cs` registers `FiszkiDbContext` (PostgreSQL, or the in-memory database
 `FiszkiMcpTestDb` in the `Test` environment) and calls `AddFiszkiServices`, like the website, so the
-ranking, points, masking and access rules cannot drift apart. The tools call `ILeaderboardService`
+ranking, points, masking and access rules cannot drift apart. It passes the default host options
+(`Fiszki.Services/Hosting/FiszkiServicesHostOptions.cs` `FiszkiServicesHostOptions`), so it never uses the
+fake AI model; the AI and own-key services are registered but never called, and neither a missing OpenRouter
+key nor a missing encryption key stops it from starting
+(`Fiszki.McpServer.Tests/OpenRouterSettingsTests.cs` `InProduction_WithoutOpenRouterKeys_TheServerStartsAndAnswers`). The tools call `ILeaderboardService`
 (see [[leaderboard]]) and `IUserFlashcardsService` (see [[mcp-flashcards-tool]]), and the caller check
 calls `IUserService`. No code of the server queries the database itself; only `Program.cs` registers
 the context and checks the connection at startup. An architecture test enforces this, and also that
@@ -182,7 +189,15 @@ content against the schema from `tools/list` with a small checker (required prop
   `Fiszki.McpServer.Tests/ObservabilityTests.cs`
   `AToolCall_IsTracedWithItsMethodAndToolName_AndNoSpanCarriesTheToken`). The `http-telemetry` launch
   profile sets that endpoint (`Fiszki.McpServer/Properties/launchSettings.json`); the deployed server
-  collects nothing. See [[local-observability]].
+  collects no metrics or traces. See [[local-observability]].
+- **Logs.** The server sends its logs over OTLP wherever `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` is set (locally the
+  `http-telemetry` profile, deployed to Grafana Cloud). It logs a rejected token (`McpTokenRejected`, the
+  exception type only), refused access (`McpAccessRefused`), a missing scope with the tool and the scope
+  (`McpScopeMissing`), each tool call with the tool, account id, client id (the token's `client_id` claim) and
+  duration (`McpToolCalled`), failures (`McpToolFailed`) and, through the shared service, refused lookups and
+  administrators' reads; never the token or a full address (`Fiszki.McpServer/Tools/FiszkiTools.cs` `Log`,
+  `Fiszki.McpServer.Tests/LoggingTests.cs` `NeitherTheTokenNorAFullAddress_ReachesTheExportedLogs`). See
+  [[application-logging]].
 - **Tests.** `Fiszki.McpServer.Tests` hosts the server in memory with a test signing key and sends
   JSON-RPC requests to `/mcp`, as a host does; CI runs it in the unit-test job.
 

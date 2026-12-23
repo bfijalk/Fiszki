@@ -9,9 +9,12 @@ namespace Fiszki.Authentication;
 /// as the Blazor circuit. Registered once per circuit both as <see cref="AuthenticationStateProvider"/> and as
 /// <see cref="IUserSession"/>, so pages change the user through the interface and Blazor sees the change.
 /// </summary>
-public class CustomAuthStateProvider : AuthenticationStateProvider, IUserSession
+public partial class CustomAuthStateProvider : AuthenticationStateProvider, IUserSession
 {
+    private readonly ILogger<CustomAuthStateProvider> _logger;
     private ClaimsPrincipal _currentUser = new(new ClaimsIdentity());
+
+    public CustomAuthStateProvider(ILogger<CustomAuthStateProvider> logger) => _logger = logger;
 
     public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(_currentUser));
 
@@ -29,7 +32,21 @@ public class CustomAuthStateProvider : AuthenticationStateProvider, IUserSession
 
     public void MarkUserAsLoggedOut()
     {
+        // The account id from NameIdentifier, before the claims are cleared; never the Name claim, which holds the
+        // email address (change add-application-logging, design D1).
+        if (Guid.TryParse(_currentUser.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+        {
+            Log.UserSignedOut(_logger, userId);
+        }
+
         _currentUser = new ClaimsPrincipal(new ClaimsIdentity());
         NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+    }
+
+    /// <summary>Log events of accounts and sign-in (2000 range; change add-application-logging, design D7).</summary>
+    private static partial class Log
+    {
+        [LoggerMessage(EventId = 2006, Level = LogLevel.Information, Message = "User {UserId} signed out")]
+        public static partial void UserSignedOut(ILogger logger, Guid userId);
     }
 }

@@ -2,7 +2,7 @@
 title: Flashcard deletion
 type: feature
 summary: How a logged-in user permanently deletes one of their own flashcards, active or archived, from the Flashcards page, with a confirmation dialog, an ownership check, cascade to learning progress, and the effect on counters, progress and points.
-tags: [flashcards, deletion, delete, remove, confirmation, dialog, modal, trash, ownership, permanent, cascade, archived]
+tags: [flashcards, deletion, delete, remove, confirmation, dialog, modal, trash, ownership, permanent, cascade, archived, logging]
 sources:
   - Fiszki.FunctionalTests/Features/FlashcardDeletion.feature
   - Components/Pages/Flashcards.razor
@@ -17,7 +17,7 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/FlashcardsPage.cs
   - docs/TEST_SELECTORS.md
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -158,6 +158,7 @@ For developers. Layers and wiring: [[application-layers]].
 - Removes the points the card was worth from the user on the [[leaderboard]]: 1 point, or 4 if the card was archived,
   because points are counted from the flashcards the user owns, see [[flashcard-archiving]].
 - No HTTP API is involved: the page calls the service directly, see [[application-layers]].
+- **Logs.** A deletion is logged as `FlashcardDeleted` with the account id and the flashcard id, never the text; deleting an unknown or foreign id only at Debug as `FlashcardChangeSkipped` (`Fiszki.Services/Services/FlashcardService.cs` `DeleteAsync`). An unexpected failure on the page is `PageActionFailed`. See [[application-logging]].
 
 ## Discrepancies
 

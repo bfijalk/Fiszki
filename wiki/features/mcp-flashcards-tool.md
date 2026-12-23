@@ -2,7 +2,7 @@
 title: Flashcards in AI assistants (MCP tool get_user_flashcards)
 type: feature
 summary: How a signed-in user sees their own flashcards in an AI assistant through the MCP tool get_user_flashcards without typing their email, how an administrator reads any user's flashcards by email, why a foreign email looks like an unknown one, what the result contains (all states and sources, newest first, at most 1000), the text form, and the flip-card view shown by hosts with MCP Apps.
-tags: [mcp, mcp-tool, get_user_flashcards, my-flashcards, show-my-flashcards, flashcards, admin, administrator, role, email, privacy, audit, ai, assistant, claude, vs-code, mcp-apps, view, flip-cards, structured-content]
+tags: [mcp, mcp-tool, get_user_flashcards, my-flashcards, show-my-flashcards, flashcards, admin, administrator, role, email, privacy, audit, ai, assistant, claude, vs-code, mcp-apps, view, flip-cards, structured-content, logging]
 sources:
   - openspec/specs/mcp-flashcards-tool/spec.md
   - Fiszki.McpServer/Tools/FiszkiTools.cs
@@ -18,7 +18,7 @@ sources:
   - Fiszki.McpServer.Tests/StructuredContentTests.cs
   - Fiszki.McpServer.Tests/ViewTests.cs
   - README.md
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -125,6 +125,7 @@ For developers.
 - Reads only; changes nothing. Writes an audit log entry when an administrator reads another user.
 - Exception to [[flashcard-ownership]]: administrators can read, not change, other users' flashcards,
   and only through this tool.
+- **Logs.** A successful call is logged as `McpToolCalled` (tool, account id, client id, duration); a refused lookup as `UserFlashcardsLookupRefused` with the reason (`UnknownAccount` or `NotAllowed`) and the masked address, so the logs tell the two apart while the answer does not; an administrator's read of another user as `AdministratorReadUserFlashcards` with both account ids (`Fiszki.Services/Services/UserFlashcardsService.cs` `GetByEmailAsync`). See [[application-logging]].
 
 ## Related
 

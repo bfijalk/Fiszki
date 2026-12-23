@@ -1,0 +1,55 @@
+# Loki 3 as a single binary with local storage, for local development only (change add-log-export, design D9).
+# The apps send their logs over OTLP/HTTP to http://localhost:3100/otlp/v1/logs.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # Keep logs for 7 days, like Prometheus keeps metrics and Tempo keeps traces.
+  retention_period: 168h
+  # The record's attributes (ids, reasons, trace and span ids) become structured metadata, not labels.
+  allow_structured_metadata: true
+  # For Grafana's Logs view (Logs Drilldown).
+  volume_enabled: true
+  otlp_config:
+    resource_attributes:
+      # service.name is an index label by default; the environment is added so the two can be filtered together.
+      attributes_config:
+        - action: index_label
+          attributes:
+            - deployment.environment.name
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+pattern_ingester:
+  enabled: true
+
+analytics:
+  reporting_enabled: false

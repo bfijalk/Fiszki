@@ -20,6 +20,7 @@ public partial class GeneratePage : ComponentBase, IDisposable
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private AuthenticationStateProvider AuthStateProvider { get; set; } = default!; // new
     [Inject] private IAiGenerationAvailability AiAvailability { get; set; } = default!;
+    [Inject] private ILogger<GeneratePage> Logger { get; set; } = default!;
     
     private GenerateFlashcardsViewState _state = new();
     private CancellationTokenSource? _pollCts;
@@ -43,14 +44,15 @@ public partial class GeneratePage : ComponentBase, IDisposable
     /// </summary>
     private async Task RefreshAvailabilityAsync()
     {
+        Guid? userId = null;
         try
         {
-            var userId = await GetUserIdAsync();
+            userId = await GetUserIdAsync();
             _availability = userId is null ? null : await AiAvailability.GetAsync(userId.Value);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"AI availability could not be read: {ex.GetType().Name}");
+            PageLog.PageActionFailed(Logger, ex, "Generate", "LoadAiAvailability", userId);
             _availability = null;
         }
     }
@@ -114,8 +116,15 @@ public partial class GeneratePage : ComponentBase, IDisposable
             _state.Status = GenerationStatusEnum.Idle;
             _state.ErrorMessage = null;
         }
+        catch (FluentValidation.ValidationException ex)
+        {
+            // Expected: the service has logged the refused generation (change add-application-logging, design D5).
+            _state.Status = GenerationStatusEnum.Failed;
+            _state.ErrorMessage = ex.Message;
+        }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "StartGeneration");
             _state.Status = GenerationStatusEnum.Failed;
             _state.ErrorMessage = ex.Message;
         }
@@ -155,6 +164,7 @@ public partial class GeneratePage : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "PollGeneration");
             _state.Status = GenerationStatusEnum.Failed;
             _state.ErrorMessage = ex.Message;
         }
@@ -227,6 +237,10 @@ public partial class GeneratePage : ComponentBase, IDisposable
     }
 
     /// <summary>The current user's id from the NameIdentifier claim, or null when it cannot be read.</summary>
+    /// <summary>An unexpected failure of a page action, with the account id (change add-application-logging, D5).</summary>
+    private async Task LogPageActionFailedAsync(Exception ex, string action) =>
+        PageLog.PageActionFailed(Logger, ex, "Generate", action, await GetUserIdAsync());
+
     private async Task<Guid?> GetUserIdAsync()
     {
         var authState = await AuthStateProvider.GetAuthenticationStateAsync();
@@ -268,6 +282,7 @@ public partial class GeneratePage : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
+            await LogPageActionFailedAsync(ex, "SaveProposals");
             await DialogService.ShowMessageBox(
                 "Error",
                 $"Failed to save flashcards: {ex.Message}",

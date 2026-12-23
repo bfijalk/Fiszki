@@ -2,7 +2,7 @@
 title: Flashcard ownership
 type: business-rule
 summary: A user can read, update, delete, archive and restore only their own flashcards; the service scopes every flashcard operation by user id; the one exception is that an administrator can read (never change) any user's flashcards through the MCP tool get_user_flashcards.
-tags: [flashcards, ownership, authorization, security, user, access, isolation, archive, restore, admin, administrator, role, mcp, privacy]
+tags: [flashcards, ownership, authorization, security, user, access, isolation, archive, restore, admin, administrator, role, mcp, privacy, logging]
 sources:
   - Fiszki.Services/Services/FlashcardService.cs
   - Fiszki.Services/Interfaces/IFlashcardService.cs
@@ -13,7 +13,7 @@ sources:
   - Fiszki.Services/Services/LeaderboardService.cs
   - Fiszki.Services/Services/UserFlashcardsService.cs
   - Fiszki.Tests/Services/UserFlashcardsServiceTests.cs
-verified_commit: 33cc036de2525b64c41e96161b3028e7136e4985
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -41,7 +41,10 @@ role `Admin` may also give another user's email and read all of that user's flas
 no path lets anyone change another user's flashcards. For a caller without the role, another user's
 email answers "No user with this email was found.", exactly as an unknown email, so the rule above
 still holds for them. The role is read from the database on every call, and each administrator read of
-another user writes an audit log entry with both user ids and no content.
+another user is logged as `AdministratorReadUserFlashcards` with both account ids and no content. A refused
+lookup is logged too, as `UserFlashcardsLookupRefused` with the reason (`UnknownAccount` or `NotAllowed`) and the
+masked address, so the logs tell the two cases apart while the caller's answer does not (see
+[[application-logging]]).
 (`Fiszki.Services/Services/UserFlashcardsService.cs` `GetByEmailAsync`;
 `Fiszki.Tests/Services/UserFlashcardsServiceTests.cs` `Administrator_ReadsAnotherUser_EvenAnInactiveOne_AndIsAudited`,
 `Fiszki.Tests/Services/UserFlashcardsServiceTests.cs` `BasicUser_ForeignEmail_GetsTheSameErrorAsAnUnknownEmail`)
