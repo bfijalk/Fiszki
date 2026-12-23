@@ -152,7 +152,7 @@ logging factories and privacy tests it uses.
   no CA1848 or CA2254 warning in the application projects, and that the convention test of `add-log-export`
   passes with every new event (spec requirement "Log events have stable names").
   - Done: the Release build of the solution and of the browser tests shows no CA1848 or CA2254 warning, no plain `LogXxx(...)` call is left in the application projects, and the same `.editorconfig` does report both rules on a deliberate violation (checked in a scratch project). The convention test passes over 86 events.
-- [ ] 8.2 With the stack running and the website started by `test-mode.sh`, run the browser tests. In Grafana's
+- [x] 8.2 With the stack running and the website started by `test-mode.sh`, run the browser tests. In Grafana's
   Logs view:
   - find sign-in, registration, flashcard, generation and OAuth events by event name;
   - check that the run wrote no Information record for page views or status polling;
@@ -160,6 +160,8 @@ logging factories and privacy tests it uses.
 
   Verify by noting in this task the counts per event name, and any event the catalog expects that did not
   appear.
+  - Run on 2026-12-23, 10:05 to 10:15 UTC, against a test-mode website (Release build on a spare port, port 5000 being held by the macOS AirPlay Receiver) sending to the stack: 54 passed, 1 skipped, 0 failed. Loki got 143 records with an event name from that instance: UserSignedIn 52, UserRegistered 13, FlashcardCreated 12, FlashcardArchived 7, TokensIssued 7, SignInRefused 7, AuthorizationCodeIssued 6, ConsentGranted 6, FlashcardDeleted 4, PasswordChanged 3, AllAppsDisconnected 2, AppDisconnected 2, FlashcardRestored 2, GenerationQueued 2, GenerationCompleted 2, UserSignedOut 2, OAuthErrorReturned 2, PasswordChangeRefused 2, ProposalsSaved 1, OwnKeyRefused 1, SignInThrottlingStarted 1, and the startup events (TestDatabaseUsed, TestDataSeeded, FakeModelUsed, OwnKeyProtectionTemporary, PreRegisteredClientReady). Without an event name there were only three `Microsoft.Hosting.Lifetime` startup lines, and no Information record about page views or status polling. A `SignInRefused` record (`Throttled`, `bl***@example.com`) opened its trace in Tempo: the `Event onclick` span of the sign-in click.
+  - Expected events that did not appear: none from the areas the browser tests exercise. The MCP server, page errors and OAuth rate limiting are not part of the browser tests; they are covered by the integration tests and the forced failure of task 7.1.
 - [x] 8.3 Run `dotnet test` for `Fiszki.Tests`, `Fiszki.McpServer.Tests` and `Fiszki.ArchitectureTests`, and
   confirm that all pass, the privacy tests of `add-log-export` included
   - Fiszki.Tests 520 passed, Fiszki.McpServer.Tests 65 passed, Fiszki.ArchitectureTests 19 passed, the privacy tests of both hosts included.
