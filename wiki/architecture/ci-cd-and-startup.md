@@ -2,7 +2,7 @@
 title: CI/CD pipeline and application startup
 type: architecture
 summary: What the GitHub Actions workflow really does (jobs and their conditions, browser tests on pull requests only, the required status check decided by event, the website deploy after every push to main whose status check passed, the MCP server deploy only when its inputs changed, manual runs, and why main does not repeat the browser tests) and what the website does at startup (pipeline, OAuth server, local telemetry, database initialization, test-mode seeding, and the Development environment the browser tests actually run in), including what is not there: migrations, a post-deploy health check, rollback, scanning.
-tags: [ci, cd, pipeline, github-actions, workflow, deployment, deploy, azure, app-service, startup, program, database-initialization, migrations, test-mode, seeding, health-check, rollback, functional-tests, e2e, browser-tests, playwright, pull-request, required-status-check, merge-gate, ruleset, up-to-date-branch, coverage, mcp, deploy-mcp, artifacts, manual-run, workflow-dispatch, architecture-tests, archunit, telemetry, metrics, otlp, hosting-environment, dotnet-run, launch-profile]
+tags: [ci, cd, pipeline, github-actions, workflow, deployment, deploy, azure, app-service, startup, program, database-initialization, migrations, test-mode, seeding, health-check, rollback, functional-tests, e2e, browser-tests, playwright, pull-request, required-status-check, merge-gate, ruleset, up-to-date-branch, coverage, mcp, deploy-mcp, artifacts, manual-run, workflow-dispatch, architecture-tests, archunit, telemetry, metrics, otlp, hosting-environment, dotnet-run, launch-profile, logging]
 sources:
   - .github/workflows/ci-cd.yml
   - openspec/specs/ci-cd-pipeline/spec.md
@@ -15,7 +15,9 @@ sources:
   - OAuth/Setup/OAuthServerSetup.cs
   - Observability/TelemetrySetup.cs
   - Properties/launchSettings.json
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - AiGeneration/AiGenerationStartup.cs
+  - Fiszki.Services/Hosting/StartupLog.cs
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -76,9 +78,12 @@ Notes:
 - **Build and unit tests run on every run** (`openspec/specs/ci-cd-pipeline/spec.md`,
   requirement "Build and unit tests run on every pipeline run"), because the build produces the
   deployed artifacts and the unit tests check them.
-- **The functional-test job gives the application a real AI key** taken from a repository secret, so
-  generation can call the real model there, see [[openrouter-integration]]. Since only pull requests run
-  that job, only pull requests call the real model from CI.
+- **The functional-test job gives the application a real AI key** taken from a repository secret and
+  switches the fake model off (`OpenRouter__UseFakeModel=false`), so generation calls the real model there,
+  see [[openrouter-integration]] and [[ai-generation-availability]]. Since only pull requests run that job,
+  only pull requests call the real model from CI. An expired or revoked secret now fails the generation
+  scenarios (the Generate page says AI generation is not available) instead of passing on placeholder cards,
+  as it did until 2026-12-22.
 - **A manual run builds and runs the unit tests, and deploys nothing except, on main with `deploy_mcp`
   set, the MCP server**, for example after its hosting settings changed. It runs no browser tests and no
   status check (the status check job runs for pull requests and pushes only).
@@ -137,8 +142,17 @@ copy their files into its output (`Fiszki.csproj`, `DefaultItemExcludes`).
 3. **Initializes the database.**
    - **Test mode:** creates the in-memory database and **seeds sample users and flashcards** on every
      start (`Fiszki.Services/Services/TestDataSeeder.cs` `SeedAsync`).
-   - **Otherwise:** only checks that the database can be reached and prints whether it could. It
-     **does not apply migrations and does not create the schema**.
+   - Before that, right after the application is built, the website logs its AI setup once: a missing
+     application OpenRouter key, an ignored fake-model setting, a temporary or unusable encryption key for
+     users' keys (`AiGeneration/AiGenerationStartup.cs` `LogAiGenerationSetup`). None of these stops the
+     start, see [[ai-generation-availability]] and [[account-settings]].
+   - **Otherwise:** only checks that the database can be reached and logs whether it could
+     (`DatabaseReachable` or `DatabaseUnreachable` at Error, declared once for both hosts in
+     `Fiszki.Services/Hosting/StartupLog.cs` `StartupLog`). It **does not apply migrations and does not create
+     the schema**.
+   - Test mode logs `TestDatabaseUsed` and the seeder logs `TestDataSeeded` with its counts; an initialization
+     failure is `DatabaseInitializationFailed` at Critical. Until 2026-12-23 these were `Console.WriteLine`
+     lines starting with `[Startup]`; now they are log events like every other, see [[application-logging]].
 4. **Starts.** In test mode a failure in step 3 is ignored; otherwise an exception is rethrown and
    the application does not start. A connection that merely cannot be reached is reported by the
    check as a failure message and, as the code is written, does not stop the application (inferred
@@ -148,9 +162,11 @@ copy their files into its output (`Fiszki.csproj`, `DefaultItemExcludes`).
 `--test-mode` argument is given (`Program.cs` `isTestMode`). `test-mode.sh` starts the application
 that way on port 5000, which is what the functional tests and the CI job (pull requests only) rely on.
 Both run it in the **Development** environment, not `Test`, see "Behavior worth knowing". `test-mode.sh`
-also exports `OTEL_EXPORTER_OTLP_ENDPOINT` (unless already set), so a local browser test run sends its
-traces to the local monitoring stack; the CI job sets no endpoint and records no traces, and the metrics it
-collects in memory are never scraped ([[local-observability]]).
+also switches the fake AI model on (`OpenRouter__UseFakeModel=true`) unless `OPENROUTER_API_KEY` is set, in
+which case it passes that key and uses the real model; and it exports `OTEL_EXPORTER_OTLP_ENDPOINT` and
+`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` (unless already set), so a local browser test run sends its traces and logs to
+the local monitoring stack; the CI job sets neither endpoint, so it records no traces and sends no logs, and the
+metrics it collects in memory are never scraped ([[local-observability]], [[application-logging]]).
 
 ## Interactions
 
@@ -158,7 +174,9 @@ collects in memory are never scraped ([[local-observability]]).
   schema of a real database has to be created some other way (outside the repository's automation).
 - **Test data:** the seeder creates the accounts and flashcards that the browser tests use; their
   details are intentionally not recorded in this wiki. It also creates 31 further active users without
-  flashcards, so the [[leaderboard]] has a second page.
+  flashcards, so the [[leaderboard]] has a second page, and one user whose own OpenRouter key is a made-up
+  key containing "rejected", for the browser test of [[ai-generation-availability]]; the key is encrypted with
+  the protector of that run (`Fiszki.Services/Services/TestDataSeeder.cs` `RejectedSeededKey`).
 
 ## Behavior worth knowing (code reading)
 

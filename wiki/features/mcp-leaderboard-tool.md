@@ -2,7 +2,7 @@
 title: Leaderboard in AI assistants (MCP tool get_leaderboard)
 type: feature
 summary: How a signed-in user sees the leaderboard and their own place in an AI assistant through the MCP tool get_leaderboard: same ranking and masking as the Leaderboard page, an optional page number, the caller's position and gap to the user above, a text form, schema-checked structured content, and the leaderboard view shown by hosts with MCP Apps.
-tags: [mcp, mcp-tool, get_leaderboard, leaderboard, ranking, points, position, rival, gap, masked-email, ai, assistant, claude, vs-code, mcp-apps, view, structured-content]
+tags: [mcp, mcp-tool, get_leaderboard, leaderboard, ranking, points, position, rival, gap, masked-email, ai, assistant, claude, vs-code, mcp-apps, view, structured-content, logging]
 sources:
   - openspec/specs/mcp-leaderboard-tool/spec.md
   - Fiszki.McpServer/Tools/FiszkiTools.cs
@@ -13,7 +13,7 @@ sources:
   - Fiszki.McpServer.Tests/LeaderboardToolTests.cs
   - Fiszki.McpServer.Tests/StructuredContentTests.cs
   - Fiszki.McpServer.Tests/ViewTests.cs
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -93,6 +93,7 @@ For developers.
 
 - Reads only; changes nothing. Uses the ranking of [[leaderboard]] and the access checks of
   [[mcp-server]].
+- **Logs.** A successful call is logged as `McpToolCalled` with the tool, the account id, the client id and the duration; a failure as `McpToolFailed` (`Fiszki.McpServer/Tools/FiszkiTools.cs` `GetLeaderboard`). See [[application-logging]].
 
 ## Related
 

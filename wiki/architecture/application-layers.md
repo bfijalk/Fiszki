@@ -17,7 +17,10 @@ sources:
   - Fiszki.ArchitectureTests/FiszkiArchitecture.cs
   - Fiszki.ArchitectureTests/LayerTests.cs
   - Fiszki.ArchitectureTests/ConventionTests.cs
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - Fiszki.Services/Hosting/FiszkiServicesHostOptions.cs
+  - AiGeneration/AiGenerationStartup.cs
+  - Components/Shared/AiUnavailableReason.razor
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -65,7 +68,20 @@ database for AI assistants; see [[mcp-server]].
   validators and services as scoped, including `IFlashcardService` mapped to `FlashcardService`, `ILeaderboardService` mapped to
   `LeaderboardService` (see [[leaderboard]]) and `IUserFlashcardsService` mapped to `UserFlashcardsService`,
   which only the MCP server calls (see [[mcp-flashcards-tool]]). The login attempt limiter is a singleton (see [[login-throttling]]).
-  `Program.cs` calls it once at startup, and so does `Fiszki.McpServer/Program.cs`.
+  It also decides, once at startup, the encryption of users' OpenRouter keys (`IUserSecretProtector`, a
+  singleton) and whether the fake AI model is used, and registers the AI availability, the proposal
+  generator and the own-key service (see [[ai-generation-availability]] and [[account-settings]]).
+  `Program.cs` calls it once at startup with its host options
+  (`Fiszki.Services/Hosting/FiszkiServicesHostOptions.cs` `FiszkiServicesHostOptions`: test mode,
+  Development), and so does `Fiszki.McpServer/Program.cs` with the defaults. The options record lives in its
+  own namespace `Fiszki.Services.Hosting`, because the root namespace `Fiszki.Services` (the registration)
+  and `Fiszki.Services.Services` would otherwise form a cycle, which the architecture tests forbid.
+- **Startup messages about AI:** `AiGeneration/AiGenerationStartup.cs` `LogAiGenerationSetup` (website only)
+  logs a missing application key, an ignored fake-model setting and an unusable encryption key; it reads
+  status records from `Fiszki.Services.Models` because website code may not depend on
+  `Fiszki.Services.Services`.
+- **Shared UI piece:** `Components/Shared/AiUnavailableReason.razor`, used by the Generate and Flashcards
+  pages.
 - **Database:** `FiszkiDbContext` is registered in `Program.cs`. Entities are mapped by
   configuration classes found in the database assembly.
 - **Telemetry:** each host has its own `Observability/TelemetrySetup.cs` (website, namespace
@@ -89,8 +105,9 @@ database for AI assistants; see [[mcp-server]].
   `AddFiszkiServices`, so the MCP tools apply the same rules as the pages. It is a separate process and
   Azure Web App; it only reads. See [[mcp-server]].
 - **Outbound calls.** The application has no HTTP API for its pages, but it makes outbound HTTP
-  calls: the generation service calls OpenRouter, see [[openrouter-integration]] (generation runs as a
-  background job inside the service, see [[generation-job-flow]]); the OAuth server fetches client
+  calls: the generation service calls OpenRouter, and the AI availability checks keys with OpenRouter, see
+  [[openrouter-integration]] (generation runs as a background job inside the service, see
+  [[generation-job-flow]]); the OAuth server fetches client
   metadata documents, see [[oauth-authorization]]; and in Development or Test, when an OTLP endpoint is
   configured, both applications send their traces to the local monitoring stack, see
   [[local-observability]].

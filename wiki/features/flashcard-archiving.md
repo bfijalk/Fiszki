@@ -2,7 +2,7 @@
 title: Flashcard archiving and learning progress
 type: feature
 summary: How a user marks a flashcard as learned with "I learned it" (archive), the archived view with restore and delete, the learning progress percentage and archived count on the Flashcards page, what counts toward 100%, and what the tests cover.
-tags: [archive, archiving, archived, learned, i-learned-it, restore, learning-progress, progress, percentage, progress-bar, flashcards-page, archived-view, counters, confirmation, dialog, points, gamification]
+tags: [archive, archiving, archived, learned, i-learned-it, restore, learning-progress, progress, percentage, progress-bar, flashcards-page, archived-view, counters, confirmation, dialog, points, gamification, logging]
 sources:
   - openspec/specs/flashcard-archiving/spec.md
   - Components/Pages/Flashcards.razor
@@ -20,7 +20,7 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/FlashcardsPage.cs
   - Fiszki.FunctionalTests/Steps/FlashcardArchivingSteps.cs
   - docs/TEST_SELECTORS.md
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -179,6 +179,7 @@ For developers. Layers and wiring: [[application-layers]].
 - Archived flashcards are still part of the collection: deletion works for them ([[flashcard-deletion]]) and the Total
   counter on [[flashcard-list-and-filters]] includes them.
 - The learning-progress table ([[learning-progress-entity]]) is not read or written by this feature.
+- **Logs.** Archiving and restoring are logged as `FlashcardArchived` and `FlashcardRestored` with the account id and the flashcard id, never the text; a call that finds nothing to change (missing, foreign or already in that state) only at Debug as `FlashcardChangeSkipped` (`Fiszki.Services/Services/FlashcardService.cs` `ArchiveAsync`). See [[application-logging]].
 
 ## Discrepancies
 

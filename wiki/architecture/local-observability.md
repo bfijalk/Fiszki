@@ -1,8 +1,8 @@
 ---
-title: Local observability (metrics, traces and the monitoring stack)
+title: Local observability (metrics, traces, logs and the monitoring stack)
 type: architecture
-summary: How the website and the MCP server collect metrics and traces with OpenTelemetry for local development and test runs only (the /metrics endpoint, the OTLP endpoint switch, the http-telemetry launch profile, test-mode.sh), what the metrics and spans contain and leave out, and the local Prometheus, Tempo and Grafana stack in monitoring/ with its Fiszki dashboard.
-tags: [observability, telemetry, opentelemetry, otel, metrics, prometheus, traces, tracing, spans, tempo, grafana, dashboard, monitoring, local-monitoring, otlp, metrics-endpoint, scrape, blazor-circuits, signalr, http-telemetry, launch-profile, test-mode, browser-tests, traffic, docker, podman, compose]
+summary: How the website and the MCP server collect metrics and traces with OpenTelemetry for local development and test runs only (the /metrics endpoint, the OTLP endpoint switch, the http-telemetry launch profile, test-mode.sh), what the metrics and spans contain and leave out, and the local Prometheus, Tempo, Loki and Grafana stack in monitoring/ with its Fiszki dashboard, the Logs view and the links between traces and logs.
+tags: [observability, telemetry, opentelemetry, otel, metrics, prometheus, traces, tracing, spans, tempo, grafana, dashboard, monitoring, local-monitoring, otlp, logs, loki, logs-view, logs-drilldown, trace-to-logs, metrics-endpoint, scrape, blazor-circuits, signalr, http-telemetry, launch-profile, test-mode, browser-tests, traffic, docker, podman, compose]
 sources:
   - Observability/TelemetrySetup.cs
   - Fiszki.McpServer/Observability/TelemetrySetup.cs
@@ -16,6 +16,7 @@ sources:
   - monitoring/compose.yaml
   - monitoring/prometheus/prometheus.yml
   - monitoring/tempo/tempo.yaml
+  - monitoring/loki/loki.yaml
   - monitoring/grafana/provisioning/datasources/datasources.yaml
   - monitoring/grafana/provisioning/dashboards/dashboards.yaml
   - monitoring/grafana/dashboards/fiszki.json
@@ -25,11 +26,15 @@ sources:
   - openspec/specs/observability/spec.md
   - openspec/changes/archive/2026-12-22-add-local-observability/design.md
   - README.md
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - Fiszki.Tests/Integration/Observability/AccountTracingTests.cs
+  - Observability/LogEventNameProcessor.cs
+  - Fiszki.Tests/Integration/Observability/LoggingTests.cs
+  - openspec/changes/archive/2026-12-23-add-log-export/design.md
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
-# Local observability (metrics, traces and the monitoring stack)
+# Local observability (metrics, traces, logs and the monitoring stack)
 
 ## Responsibility
 
@@ -41,7 +46,10 @@ calls, the .NET runtime, and one trace per request or click. It comes from chang
 It is **not** monitoring of the deployed applications: outside the Development and Test environments
 the applications collect nothing, serve no `/metrics` and send no traces (requirements "No metrics
 outside the Development and Test environments" and "No traces outside the Development and Test
-environments"). Logs are not exported, and there are no custom business metrics.
+environments"). **Logs are the exception**: both applications send their logs wherever a logs endpoint is
+configured, the deployed applications included (to Grafana Cloud), and locally to Loki in this stack; what a
+log may contain and which events exist is in [[application-logging]] (change `add-log-export`, archived on
+2026-12-23). There are no custom business metrics.
 
 ```
  website / MCP server (on the host)                    monitoring/ (containers, 127.0.0.1 only)
@@ -51,7 +59,10 @@ environments"). Logs are not exported, and there are no custom business metrics.
  |                               |   OTLP gRPC :4317  +-----+------+
  | OpenTelemetry tracing         |------------------->|   Tempo    |  7 days
  | (Development and Test, and    |                    +-----+------+
- |  only with an OTLP endpoint)  |                          |
+ |  only with an OTLP endpoint)  |   OTLP HTTP :3100  +-----+------+
+ | OpenTelemetry logs (any       |------------------->|    Loki    |  7 days
+ |  environment, only with a     |                    +-----+------+
+ |  logs endpoint)               |                          |
  +-------------------------------+                    +-----v------+
                                                       |  Grafana   |  :3000, no sign-in
                                                       +------------+
@@ -92,16 +103,23 @@ environments"). Logs are not exported, and there are no custom business metrics.
   `AToolCall_IsTracedWithItsMethodAndToolName_AndNoSpanCarriesTheToken`). The PostgreSQL spans do carry the
   SQL text with parameter placeholders and the connection's host, port, database and user name, never its
   password (observed in a live trace, design D7).
-- **The applications keep working without the stack.** Traces are exported in batches in the background;
-  what cannot be sent is dropped, so no request fails or waits (requirement "Applications keep working
-  without the stack"; checked by hand with browser tests while the stack was down, task 6.3 of the change).
+- **Logs need the logs endpoint.** The logging provider exports over OTLP only when
+  `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` holds an address, in any environment; the `http-telemetry` profiles and
+  `test-mode.sh` point it to Loki (`http://localhost:3100/otlp/v1/logs`). Rules and events: [[application-logging]]
+  (requirement "Logs sent to a configured log destination").
+- **The applications keep working without the stack.** Traces and logs are exported in batches in the
+  background; what cannot be sent is dropped, so no request fails or waits (requirement "Applications keep
+  working without the stack"; checked by hand with browser tests while the stack was down, task 6.3 of the
+  change, and again for logs with both endpoints on a closed port, task 5.4 of `add-log-export`).
 
 ## Structure
 
 - **Website:** `Observability/TelemetrySetup.cs` (namespace `Fiszki.Observability`).
   `AddFiszkiTelemetry` registers OpenTelemetry with the service name `fiszki-website` when `IsEnabled`
-  holds, and tracing when `IsTracingEnabled` holds; `MapFiszkiMetrics` maps `/metrics` with
-  `DisableHttpMetrics()`. `Program.cs` calls both, the second right after the OAuth endpoints.
+  holds, tracing when `IsTracingEnabled` holds, and log export when `IsLogExportEnabled` holds (with
+  `Observability/LogEventNameProcessor.cs` `LogEventNameProcessor` in front of the exporter); the resource also
+  carries `deployment.environment.name`. `MapFiszkiMetrics` maps `/metrics` with `DisableHttpMetrics()`.
+  `Program.cs` calls both, the second right after the OAuth endpoints.
 - **MCP server:** `Fiszki.McpServer/Observability/TelemetrySetup.cs`, the same shape with the service
   name `fiszki-mcp-server`; `/metrics` is mapped without `RequireAuthorization`.
 - **One copy per host on purpose.** The hosts share only `Fiszki.Services` and `Fiszki.Database`, and
@@ -139,15 +157,21 @@ environments"). Logs are not exported, and there are no custom business metrics.
 The spec also expects an OpenRouter call to sit under the click that generated flashcards (requirement
 "What a trace shows", scenario "Click that calls OpenRouter"). This was **not observed directly**, because
 no OpenRouter key was available when the change was checked; the same nesting was observed for SQL spans
-under a click and for an outgoing call under a request.
+under a click and for an outgoing call under a request. Since 2026-12-22 a local browser test run started
+with `test-mode.sh` without `OPENROUTER_API_KEY` uses the fake AI model and makes no OpenRouter call at all
+(see [[ai-generation-availability]]), so such a run shows no OpenRouter span or client metric; the key check
+of a saved own key (`GET key`) is an outgoing call like any other.
+Two integration tests check that saving an own OpenRouter key and changing a password leave neither secret in
+any span (`Fiszki.Tests/Integration/Observability/AccountTracingTests.cs` `SavingAKey_LeavesItInNoSpan`,
+`ChangingThePassword_LeavesNeitherPasswordInAnySpan`).
 
 ## Interactions
 
 - **Who collects:** Prometheus in the local stack pulls `/metrics`; Tempo receives the traces over OTLP;
   Grafana reads both. Nothing outside the developer machine is involved.
-- **Browser tests:** `test-mode.sh` exports `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` (unless
-  it is already set) before starting the website in test mode on port 5000, so a local browser test run
-  sends traces. CI starts the website itself and never sets the endpoint, so CI collects metrics in
+- **Browser tests:** `test-mode.sh` exports `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` and
+  `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://localhost:3100/otlp/v1/logs` (unless they are already set) before
+  starting the website in test mode on port 5000, so a local browser test run sends traces and logs. CI starts the website itself and never sets the endpoint, so CI collects metrics in
   memory (nobody scrapes them) and records no traces; see [[ci-cd-and-startup]].
 - **MCP hosts:** traffic of a real host such as Claude Code or VS Code shows up under `fiszki-mcp-server`
   when the MCP server runs with its `http-telemetry` profile; its in-process tests send nothing; see
@@ -156,8 +180,9 @@ under a click and for an outgoing call under a request.
 ## Configuration and wiring
 
 - **Launch profiles.** `Properties/launchSettings.json` and `Fiszki.McpServer/Properties/launchSettings.json`
-  have `http-telemetry` after `http`: the same port and environment plus the OTLP endpoint. `dotnet run`
-  without `--launch-profile` uses the first profile, `http`, which serves metrics but sends no traces.
+  have `http-telemetry` after `http`: the same port and environment plus the OTLP endpoint and the logs
+  endpoint. `dotnet run` without `--launch-profile` uses the first profile, `http`, which serves metrics but
+  sends no traces or logs.
 - **Packages.** OpenTelemetry 1.22.0 (hosting, ASP.NET Core and `HttpClient` instrumentation, OTLP
   exporter) and the prerelease Prometheus exporter for ASP.NET Core pinned to `1.22.0-beta.1`, in
   `Fiszki.csproj` and `Fiszki.McpServer/Fiszki.McpServer.csproj` (design D9).
@@ -168,9 +193,16 @@ under a click and for an outgoing call under a request.
     series is counted when the selected range covers the application's start.
   - Tempo 3.1.2 as a single binary (`monitoring/tempo/tempo.yaml`): OTLP on 4317 (gRPC) and 4318 (HTTP),
     local storage, 7-day retention.
-  - Grafana 13.4.1: anonymous access as Admin with the login form off; Prometheus and Tempo data sources
+  - Loki 3.7.11 as a single binary (`monitoring/loki/loki.yaml`): OTLP over HTTP under `/otlp` on port 3100,
+    filesystem storage, 7-day retention. Index labels are `service_name`, `deployment_environment_name` and
+    `service_instance_id`; every other value of a record (event name, account id, trace id) is structured
+    metadata, filtered with `| event_name="..."`.
+  - Grafana 13.4.1: anonymous access as Admin with the login form off; Prometheus, Tempo and Loki data sources
     (`monitoring/grafana/provisioning/datasources/datasources.yaml`) and the provisioned **Fiszki** dashboard
-    (`monitoring/grafana/dashboards/fiszki.json`), which is also the home page.
+    (`monitoring/grafana/dashboards/fiszki.json`), which is also the home page. A log record's `trace_id` opens
+    its trace (a derived field of the Loki data source), and a span offers the logs of its trace (the Tempo
+    data source's trace-to-logs query). The Logs view (Drilldown -> Logs, the Logs Drilldown app) lists both
+    applications by level.
   - Every port is published on `127.0.0.1` only. The folder is excluded from the website's build output
     (`Fiszki.csproj` `DefaultItemExcludes`). It is called `monitoring/`, not `observability/`, because on
     case-insensitive file systems that would be the website's `Observability/` code folder (design D10).
@@ -180,8 +212,9 @@ under a click and for an outgoing call under a request.
   named as such; error responses; Kestrel and WebSocket connections; circuits, SignalR connections and UI
   events per second; outgoing calls and their p95 by host without the OTLP export; MCP operations by
   method; memory, CPU, GC and thread pool; and a table of the newest traces without the
-  `ComponentHub/OnRenderCompleted` render acknowledgements. New traces appear after about half a minute.
-- **How to run it:** `README.md`, section "Local Monitoring (metrics and traces)".
+  `ComponentHub/OnRenderCompleted` render acknowledgements. New traces appear after about half a minute. A
+  *Logs* row at the bottom shows the selected application's log volume by level and its latest records.
+- **How to run it:** `README.md`, section "Local Monitoring (metrics, traces and logs)".
 
 ## Behavior worth knowing
 
@@ -197,6 +230,12 @@ under a click and for an outgoing call under a request.
   the same way. `README.md` gives the workaround.
 - **Grafana and an edited dashboard file.** Grafana does not always notice an edited
   `monitoring/grafana/dashboards/fiszki.json` on the bind mount; restarting the `grafana` service reloads it.
+  The same holds for the data source file.
+- **Port 5000 can be taken entirely.** On 2026-12-23 a macOS machine with the AirPlay Receiver on would not let
+  the test-mode website bind `127.0.0.1:5000` at all ("address already in use"); the checks of `add-log-export`
+  and `add-application-logging` therefore ran test mode on another port with `FISZKI_BASE_URL` for the browser
+  tests. Without `--urls`, Kestrel's default is port 5000 too; `--test-mode` must come after `--urls`, or the
+  command line reads `--urls` as the value of `--test-mode`.
 
 ## Related
 
@@ -205,3 +244,4 @@ under a click and for an outgoing call under a request.
 - [[ci-cd-and-startup]]
 - [[information-pages]]
 - [[authentication-session]]
+- [[application-logging]]

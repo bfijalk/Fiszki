@@ -1,8 +1,8 @@
 ---
 title: Connected apps
 type: feature
-summary: The /connected-apps page where a logged-in user sees the outside apps (such as AI assistants) they allowed to read their Fiszki data, with name, publisher, access in plain words and date, and disconnects one, which revokes its consent and refresh tokens while an access token it already holds runs out on its own.
-tags: [connected-apps, apps, authorized-apps, third-party-apps, oauth, consent, disconnect, revoke, revocation, remove-access, ai-assistant, mcp-host, privacy, menu, refresh-token, access-token]
+summary: The /connected-apps page where a logged-in user sees the outside apps (such as AI assistants) they allowed to read their Fiszki data, with name, publisher, access in plain words and date, and disconnects one, which revokes its consent and refresh tokens while an access token it already holds runs out on its own; a password change can disconnect them all at once.
+tags: [connected-apps, apps, authorized-apps, third-party-apps, oauth, consent, disconnect, disconnect-all, revoke, revocation, remove-access, ai-assistant, mcp-host, privacy, menu, refresh-token, access-token, password-change, logging]
 sources:
   - openspec/specs/connected-apps/spec.md
   - openspec/specs/site-navigation/spec.md
@@ -22,8 +22,10 @@ sources:
   - Fiszki.Tests/Integration/OAuth/TokenEndpointTests.cs
   - Fiszki.Tests/Integration/OAuth/AuthorizationFlowTests.cs
   - Fiszki.Tests/Integration/OAuth/OAuthAvailabilityTests.cs
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
-confidence: high
+  - openspec/specs/account-settings/spec.md
+  - Components/Pages/Account.razor
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+confidence: medium
 ---
 
 # Connected apps
@@ -99,6 +101,12 @@ a test.
     be disconnected. Please try again later." when disconnecting fails. The technical error goes to the
     server console. Backed by: code only (`Components/Pages/ConnectedApps.razor` `LoadAsync`,
     `ConfirmDisconnect`).
+11. **A password change can disconnect every app at once.** On the Account page the checkbox "Also
+    disconnect all connected apps" (checked by default) disconnects all of the user's apps after a
+    successful password change, exactly as Disconnect does for one, and none of another user's; see
+    [[account-settings]]. Backed by: integration test
+    (`Fiszki.Tests/Integration/OAuth/ConnectedAppsServiceTests.cs` `DisconnectAll_RevokesEveryAppOfTheUser_AndNoneOfAnotherUser`);
+    OpenSpec (`openspec/specs/account-settings/spec.md`, requirement "Disconnecting connected apps on password change").
 
 ## User flow
 
@@ -117,8 +125,9 @@ For developers. How the consents are created: [[oauth-authorization]].
   user id from the `NameIdentifier` claim through `AuthenticationStateProvider`, as the Flashcards page
   does (see [[authentication-session]]); `LoadAsync` lists; `AskToDisconnect`, `CancelDisconnect` and
   `ConfirmDisconnect` drive the dialog.
-- **Service:** `OAuth/ConnectedApps/ConnectedAppsService.cs` `IConnectedAppsService` with `ListAsync`
-  and `DisconnectAsync`, both taking the user id. `ConnectedAppsService` uses OpenIddict's application,
+- **Service:** `OAuth/ConnectedApps/ConnectedAppsService.cs` `IConnectedAppsService` with `ListAsync`,
+  `DisconnectAsync` and `DisconnectAllAsync` (every app of the user, returns how many; used by the Account
+  page after a password change), all taking the user id. `ConnectedAppsService` uses OpenIddict's application,
   authorization and token managers, so the page never touches OpenIddict and the ownership check sits in
   one place. `ValidConsentsAsync` yields the user's authorizations (subject = user id) that are valid and
   permanent. `DisconnectAsync` revokes each of them for the given app with `TryRevokeAsync`, then each
@@ -129,7 +138,8 @@ For developers. How the consents are created: [[oauth-authorization]].
   because it depends on OpenIddict; registered as scoped in `OAuth/Setup/OAuthServerSetup.cs`
   `AddFiszkiOAuthServer`.
 - **Scope texts:** `OAuth/OAuthScopeDescriptions.cs` `Describe`, shared with the consent page.
-- **Menu:** `Components/Layout/NavMenu.razor`, link `nav-connected-apps` inside the logged-in group.
+- **Menu:** `Components/Layout/NavMenu.razor`, link `nav-connected-apps` inside the logged-in group,
+  followed by Account (see [[site-navigation]]).
 - **Data:** the OpenIddict tables `OpenIddictAuthorizations`, `OpenIddictTokens` and
   `OpenIddictApplications`; see [[oauth-authorization]].
 - **Test selectors:** `connected-apps-page`, `connected-apps-loading`, `connected-apps-empty`,
@@ -168,6 +178,7 @@ For developers. How the consents are created: [[oauth-authorization]].
   consent page appear again on the app's next authorization.
 - The [[mcp-server]] keeps accepting an already issued access token until it expires.
 - Menu order and separators: [[site-navigation]].
+- **Logs.** Disconnecting an app is logged as `AppDisconnected` with the account id, the client id and the number of revoked tokens; disconnecting all of them as `AllAppsDisconnected`; a revocation that did not fully succeed as `AppRevocationIncomplete` (`OAuth/ConnectedApps/ConnectedAppsService.cs` `DisconnectAsync`). See [[application-logging]].
 
 ## Related
 
@@ -176,3 +187,4 @@ For developers. How the consents are created: [[oauth-authorization]].
 - [[site-navigation]]
 - [[authentication-session]]
 - [[login-throttling]]
+- [[account-settings]]

@@ -8,7 +8,7 @@ sources:
   - Fiszki.Database/Configurations/LearningProgressConfiguration.cs
   - Fiszki.Database/Migrations/20251014085238_InitialCreate.cs
   - Fiszki.Services/Services/TestDataSeeder.cs
-verified_commit: fd1cb20e701b61a782cff20bb553b4ebe7f5fcbe
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 

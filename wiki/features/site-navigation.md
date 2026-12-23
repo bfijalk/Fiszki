@@ -1,8 +1,8 @@
 ---
 title: Site navigation and layout
 type: feature
-summary: How users move around the application: the side menu for logged-out and logged-in users (with Connected apps) and its order and separators, the list of open and protected pages and where a visitor of a protected page is sent, the common layout with its leftover "About" link, the menu-less OAuth sign-in and consent pages, what happens on errors and unknown addresses, and how it is tested.
-tags: [navigation, menu, navbar, sidebar, routes, layout, pages, public, protected, login-link, login-redirect, register, error-page, not-found, about-link, home, leaderboard, connected-apps, oauth-pages, oauth-layout, render-mode, order, separator, menu-order]
+summary: How users move around the application: the side menu for logged-out and logged-in users (with Connected apps and Account) and its order and separators, the list of open and protected pages and where a visitor of a protected page is sent, the common layout with its leftover "About" link, the menu-less OAuth sign-in and consent pages, what happens on errors and unknown addresses, and how it is tested.
+tags: [navigation, menu, navbar, sidebar, routes, layout, pages, public, protected, login-link, login-redirect, register, error-page, not-found, about-link, home, leaderboard, connected-apps, account, oauth-pages, oauth-layout, render-mode, order, separator, menu-order]
 sources:
   - Fiszki.FunctionalTests/Features/Navigation.feature
   - Components/Layout/NavMenu.razor
@@ -26,8 +26,9 @@ sources:
   - Components/Layout/NavMenu.razor.css
   - Fiszki.FunctionalTests/PageObjects/NavBar.cs
   - docs/TEST_SELECTORS.md
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
-confidence: high
+  - Components/Pages/Account.razor
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+confidence: medium
 ---
 
 # Site navigation and layout
@@ -36,8 +37,8 @@ confidence: high
 
 Almost every page of the website shares one layout: a menu on the side and the page content next to
 it. The menu shows Home as the first item for everyone. Logged-in users then see **Flashcards**, **Generate**,
-**Leaderboard** and **Connected apps** above the open links, separated from them by a line, and
-**Logout** at the very bottom; logged-out visitors see the open links and then **Login**. Four pages need
+**Leaderboard**, **Connected apps** and **Account** above the open links, separated from them by a line, and
+**Logout** at the very bottom; logged-out visitors see the open links and then **Login**. Five pages need
 a login; the rest are open. The two pages that an outside app sends the user to, the OAuth sign-in and
 consent pages, use their own layout without the menu. The content of the information pages is in
 [[information-pages]]; the login mechanics are in [[user-login-and-logout]] and
@@ -55,8 +56,8 @@ test**, **integration test**, or **code only** (read from the implementation, no
    Login (`/login`), Logout (`/logout`), Register (`/register`), the error page (`/Error`) and the OAuth
    sign-in (`/oauth/signin`) and consent (`/oauth/consent`) pages, which need no website login but only
    work inside an app's authorization (see rule 16).
-   Login required: Flashcards (`/flashcards`), Generate (`/generate`), Leaderboard (`/leaderboard`) and
-   Connected apps (`/connected-apps`).
+   Login required: Flashcards (`/flashcards`), Generate (`/generate`), Leaderboard (`/leaderboard`),
+   Connected apps (`/connected-apps`) and Account (`/account`, see [[account-settings]]).
    Backed by: Gherkin (`Fiszki.FunctionalTests/Features/Leaderboard.feature`, scenario "Leaderboard page requires login") for the leaderboard, integration test
    (`Fiszki.Tests/Integration/OAuth/OAuthAvailabilityTests.cs` `TheWebsiteStillServesItsPages`) for Connected apps, and code only (`@page` and `Authorize` in `Components/Pages/`; see
    [[user-login-and-logout]]) for the rest. The leaderboard itself is in [[leaderboard]], the Connected apps page in [[connected-apps]].
@@ -66,9 +67,11 @@ test**, **integration test**, or **code only** (read from the implementation, no
 3. **A logged-out visitor also sees "Login"**, as the last item. Backed by: Gherkin
    (`Fiszki.FunctionalTests/Features/Navigation.feature`, scenarios "Nav shows Login link when not authenticated"
    and "Menu order for a visitor").
-4. **A logged-in user also sees Flashcards, Generate, Leaderboard, Connected apps and Logout** and no longer sees Login.
+4. **A logged-in user also sees Flashcards, Generate, Leaderboard, Connected apps, Account and Logout** and no longer sees Login.
    "Connected apps" opens `/connected-apps`, where the user sees and disconnects the outside apps that can
-   read their data ([[connected-apps]]).
+   read their data ([[connected-apps]]); "Account" opens `/account`, with the email, the user's own
+   OpenRouter key and the password change ([[account-settings]]). The Generate item stays even when AI
+   generation is not available to the user; the page then says why ([[ai-generation-availability]]).
    Backed by: Gherkin (`Fiszki.FunctionalTests/Features/Navigation.feature`, scenario "Menu order for a logged-in user").
 5. **There is no Register link in the menu.** An account is created from the Register page, which
    the user reaches with the "Create Account" button on the Login page. The buttons on the home page
@@ -82,13 +85,13 @@ test**, **integration test**, or **code only** (read from the implementation, no
 
 ### Order and groups
 
-8. **For a logged-in user the order is** Home, Flashcards, Generate, Leaderboard, Connected apps, separator, How to Start,
+8. **For a logged-in user the order is** Home, Flashcards, Generate, Leaderboard, Connected apps, Account, separator, How to Start,
    Examples, About Technicalities, About Me, separator, Logout. The items available only after login sit
    above the open ones and Logout is last. Backed by: Gherkin (`Fiszki.FunctionalTests/Features/Navigation.feature`,
    scenario "Menu order for a logged-in user") and OpenSpec (`openspec/specs/site-navigation/spec.md`,
    requirements "Logged-in items above public items" and "Logout is the last menu item").
 9. **The two separators are thin horizontal lines shown only to logged-in users:** one between the logged-in
-   items (after Connected apps) and the open ones, one before Logout. Backed by: Gherkin (same scenario) and OpenSpec (requirement
+   items (after Account) and the open ones, one before Logout. Backed by: Gherkin (same scenario) and OpenSpec (requirement
    "Separators between menu groups").
 10. **The visitor menu is Home, How to Start, Examples, About Technicalities, About Me, Login**, with no
     separators, and the menu returns to this after Logout. Backed by: Gherkin (scenario "Menu order for a visitor") and OpenSpec (requirement "Visitor menu order is unchanged"); the return after Logout is code
@@ -138,7 +141,7 @@ test**, **integration test**, or **code only** (read from the implementation, no
 1. A visitor opens the application and sees Home with the menu.
 2. The visitor can read the open pages. To use flashcards the visitor opens Login (and from there
    Create Account).
-3. After login the menu gains Flashcards, Generate, Leaderboard and Connected apps at the top and Logout at
+3. After login the menu gains Flashcards, Generate, Leaderboard, Connected apps and Account at the top and Logout at
    the bottom; Logout returns to the home page.
 4. Opening a protected page's address directly, also after a reload, leads to the Login page, because a
    page load ends the login (see [[authentication-session]]).
@@ -152,7 +155,7 @@ For developers. Layers and wiring: [[application-layers]].
   is the narrow, centered layout of the two OAuth pages: the name "Fiszki" and a card, nothing else.
 - **Menu:** `Components/Layout/NavMenu.razor` is plain Bootstrap links with Bootstrap Icons. The open
   links are always rendered; Home is rendered first, then an `AuthorizeView` whose logged-in
-  part holds Flashcards, Generate, Leaderboard, Connected apps and the first separator, then the open links, then a second
+  part holds Flashcards, Generate, Leaderboard, Connected apps, Account and the first separator, then the open links, then a second
   `AuthorizeView` that shows the second separator and Logout when logged in and Login when logged out. The
   separators are `<hr>` elements, not `div`s, so the `:first-of-type` and `:last-of-type` padding rules in
   `Components/Layout/NavMenu.razor.css` still match Home and the last item. `Logout` clears the login through
@@ -170,8 +173,8 @@ For developers. Layers and wiring: [[application-layers]].
   [[ci-cd-and-startup]] and [[oauth-authorization]].
 - **Test selectors:** `navbar-brand`, `nav-home`, `nav-how-to-start`, `nav-examples`,
   `nav-about-technicalities`, `nav-about`, `nav-flashcards`, `nav-generate`, `nav-leaderboard`,
-  `nav-connected-apps`, `nav-logout`, `nav-login`, `nav-separator-account`, `nav-separator-logout` (listed in
-  `docs/TEST_SELECTORS.md`).
+  `nav-connected-apps`, `nav-account`, `nav-logout`, `nav-login`, `nav-separator-account`, `nav-separator-logout` (listed in
+  `docs/TEST_SELECTORS.md`, except `nav-account`, which that file does not list yet).
 
 ### Test coverage
 
@@ -218,3 +221,4 @@ Older notes and in-app texts disagree with the code. The code wins (see SCHEMA, 
 - [[leaderboard]]
 - [[connected-apps]]
 - [[oauth-authorization]]
+- [[account-settings]]

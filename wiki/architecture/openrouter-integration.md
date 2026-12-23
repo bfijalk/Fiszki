@@ -1,8 +1,8 @@
 ---
 title: OpenRouter integration
 type: architecture
-summary: The minimal OpenRouter chat client Fiszki uses for AI generation: how it is configured and called, which options are actually used, how HTTP errors are mapped, where the API key comes from (CI uses a real key on pull requests only), and that there are no retries or rate limiting.
-tags: [openrouter, ai, llm, client, http, configuration, api-key, structured-output, json-schema, errors, typed-exceptions, retry, rate-limit, token-usage, gpt-4o-mini]
+summary: The minimal OpenRouter chat client Fiszki uses for AI generation and key checks: the API key sent with each request (the user's own or the application's), the key check against OpenRouter's key endpoint, which options are actually used, how HTTP errors (401, 402, 403, 429, 5xx) are mapped, the fake model of test mode, where the keys come from, and that there are no retries or rate limiting.
+tags: [openrouter, ai, llm, client, http, configuration, api-key, own-key, application-key, key-check, structured-output, json-schema, errors, typed-exceptions, unauthorized, insufficient-credits, forbidden, retry, rate-limit, token-usage, gpt-4o-mini, fake-model, logging]
 sources:
   - Fiszki.Services/Interfaces/OpenRouter/IOpenRouterChatService.cs
   - Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs
@@ -17,7 +17,12 @@ sources:
   - .github/workflows/ci-cd.yml
   - README.md
   - Components/Pages/AboutTechnicalities.razor
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - Fiszki.Services/Services/AiGeneration/OpenRouterFlashcardProposalGenerator.cs
+  - Fiszki.Services/Services/AiGeneration/AiGenerationAvailability.cs
+  - Fiszki.Tests/Services/OpenRouter/OpenRouterChatServiceTests.cs
+  - Fiszki.Tests/Integration/AiGeneration/AiAvailabilityIntegrationTests.cs
+  - test-mode.sh
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -26,15 +31,17 @@ confidence: high
 ## Responsibility
 
 A small client that sends chat requests to the OpenRouter API and returns the text or a parsed
-JSON object. It is used by one caller today: the generation service, see
-[[ai-flashcard-generation]]. The code calls itself an "MVP version": it supports
-non-streaming completion and structured (JSON schema) completion, nothing else.
+JSON object, and asks OpenRouter about an API key. It has two callers: the OpenRouter proposal
+generator of [[ai-flashcard-generation]] and the key states of [[ai-generation-availability]]. The
+code calls itself an "MVP version": it supports non-streaming completion, structured (JSON schema)
+completion and the key check, nothing else.
 
 ## Structure
 
 - **Contract:** `Fiszki.Services/Interfaces/OpenRouter/IOpenRouterChatService.cs`
-  `IOpenRouterChatService` has `CreateSession`, `SetSystemMessage`, `AddUserMessage`,
-  `AddAssistantMessage`, `CreateOptions`, `CompleteAsync` and `CompleteStructuredAsync`.
+  `IOpenRouterChatService` has `CreateSession` (model and API key), `SetSystemMessage`,
+  `AddUserMessage`, `AddAssistantMessage`, `CreateOptions`, `CompleteAsync`,
+  `CompleteStructuredAsync` and `CheckKeyAsync`.
 - **Client:** `Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs`
   `OpenRouterChatService` implements it with an `HttpClient`.
 - **Models:** `Fiszki.Services/Models/OpenRouter/ChatModels.cs` (session, messages, options,
@@ -43,10 +50,12 @@ non-streaming completion and structured (JSON schema) completion, nothing else.
 
 ## How a request works
 
-1. The caller creates a session for a model, sets a system message, adds a user message and
-   builds options (temperature, maximum tokens, optional JSON schema).
+1. The caller creates a session for a model **and an API key** (the key resolved for the user,
+   see [[ai-generation-availability]]), sets a system message, adds a user message and builds
+   options (temperature, maximum tokens, optional JSON schema).
 2. `CompleteStructuredAsync` attaches the schema and calls `CompleteAsync`.
-3. The client sends one `POST chat/completions` to the base address with a bearer token, an
+3. The client sends one `POST chat/completions` to the base address with the session's key as
+   bearer token, set on that request only (not on the shared client), an
    application-identifying `User-Agent`, the optional `HTTP-Referer` and `X-Title` headers from
    configuration, and a correlation id. The request asks for a strict JSON-schema response when a
    schema is given. The timeout comes from configuration.
@@ -55,7 +64,24 @@ non-streaming completion and structured (JSON schema) completion, nothing else.
 
 What generation sends: model `openai/gpt-4o-mini`, temperature 0.7, at most 2000 tokens, and a
 schema named `flashcard_generation_response` (see
-`Fiszki.Services/Services/GenerationService.cs` `GenerateFlashcardsWithOpenRouter`).
+`Fiszki.Services/Services/AiGeneration/OpenRouterFlashcardProposalGenerator.cs` `GenerateAsync`).
+
+## Key check
+
+`Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs` `CheckKeyAsync` sends `GET key` (OpenRouter's
+key-information endpoint) with the key as bearer token and a 5-second timeout of its own (`KeyCheckTimeout`),
+and never throws for an OpenRouter or network problem. The result
+(`Fiszki.Services/Models/OpenRouter/ChatModels.cs` `KeyCheckResult`):
+
+| Answer | Outcome |
+|---|---|
+| 200 with a `data` object | accepted, with `limit_remaining` and `expires_at` when present (`ReadKeyDetails`) |
+| 401 | unauthorized |
+| 402 | payment required |
+| anything else, an unreadable body, a timeout, a network error | unknown |
+
+How the outcomes become key states, and how long they are remembered, is in [[ai-generation-availability]].
+The key is never written to the log; only the status code or the outcome is.
 
 ## Errors
 
@@ -64,7 +90,9 @@ Any HTTP error is turned into a typed exception
 
 | HTTP status | Exception |
 |---|---|
-| 401, 403 | `OpenRouterAuthException` |
+| 401 | `OpenRouterAuthException` |
+| 402 | `OpenRouterInsufficientCreditsException` |
+| 403 | `OpenRouterForbiddenException` (a guardrail or budget block, or moderation of one text; not an authentication failure) |
 | 404 | `OpenRouterModelNotFoundException` |
 | 429 | `OpenRouterRateLimitException` (carries `RetryAfter` when the header is present) |
 | 400 | `OpenRouterFatalException` |
@@ -73,16 +101,28 @@ Any HTTP error is turned into a typed exception
 
 Other failures (network, timeout) are wrapped in `OpenRouterTransientException`. An empty or
 unparsable response is `OpenRouterFatalException`; a structured response that does not fit the
-requested type is `OpenRouterSchemaValidationException`. The error body from the API is written
-to the log. The caller in the generation flow does not look at the exception type: it treats
-every failure the same way and falls back to placeholder cards.
+requested type is `OpenRouterSchemaValidationException`. Neither the error body nor the answer is
+written to the log or into an exception message, because an error body can quote the prompt (a moderation
+refusal) and a `JsonException` message quotes the text it could not read: a refused call is logged as
+`OpenRouterCallRefused` with the status, OpenRouter's error code (`error.code`) and the correlation id, an
+unreadable answer by its length and the JSON path and position where reading stopped, and the exception
+messages keep only the status and the error code (`Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs`
+`HandleErrorResponseAsync`, `ReadErrorCode`; change `add-log-export`, see [[application-logging]]). A call the
+caller cancels is not an error: the cancellation is passed on as it is and logged at Debug. Each completed
+call is logged as `OpenRouterCompletionCompleted` with the model, the duration and the token counts. The
+generation flow tells them apart: 401 and 402 end the job with a key failure kind and
+update the key's state, 429 gets its own message, everything else (403 included) the general error; no
+placeholder cards are made, see [[generation-job-flow]]. Until change `add-account-panel-and-ai-availability`
+(archived on 2026-12-22) 401 and 403 were both `OpenRouterAuthException`, 402 was a fatal error, and every
+failure was replaced by placeholder cards.
 
 ## What is not implemented
 
 - **No retries.** The "transient" and "fatal" exception types exist, but nothing retries. The About
-  Technicalities page now claims only what the code does: HTTP errors become typed exceptions and
-  generation falls back to placeholder cards (its earlier "retry logic" claim was removed by change
-  `update-about-technicalities-page`, see [[information-pages]]).
+  Technicalities page claims only what the code does: HTTP errors become typed exceptions and a failed
+  AI call shows an error the user can retry (its earlier "retry logic" claim was removed by change
+  `update-about-technicalities-page`, its "placeholder cards" claim by change
+  `add-account-panel-and-ai-availability`, see [[information-pages]]).
 - **No rate limiting in use.** `Fiszki.Services/Services/OpenRouter/RateLimiters.cs`
   `SemaphoreRateLimiter` exists but is never registered or called.
 - **No streaming**, no model registry, no cost calculation: the result's cost is always 0 (a
@@ -90,8 +130,12 @@ every failure the same way and falls back to placeholder cards.
 - **Some options are never read.** `MaxConcurrentRequests`, `EnableStreaming`,
   `EnableStructuredValidation` and `ModelCacheTtl` are defined and set in the settings files, but
   no code uses them (the limiter that would read `MaxConcurrentRequests` is itself unused).
-- **No tests** for the real client. The only test that touches it mocks the interface
-  (`Fiszki.Tests/Services/GenerationServiceTests.cs`).
+- **No test against the real OpenRouter.** The client is tested against stubbed HTTP answers
+  (`Fiszki.Tests/Services/OpenRouter/OpenRouterChatServiceTests.cs` `EachRequest_CarriesTheKeyOfItsOwnSession`,
+  `ErrorAnswers_BecomeTheirOwnExceptions`, `CheckKey_RefusalsAndOtherAnswers`, `CheckKey_NoAnswerInTime_IsUnknown`,
+  `NoLogEntry_ContainsTheKey`), and the key states against a stubbed handler in the whole website
+  (`Fiszki.Tests/Integration/AiGeneration/AiAvailabilityIntegrationTests.cs` `KeyStates_FromStubbedOpenRouterAnswers`).
+  Only the CI browser tests reach the real OpenRouter.
 
 ## Configuration
 
@@ -100,7 +144,9 @@ Section `OpenRouter`, bound to `Fiszki.Services/Models/OpenRouter/OpenRouterOpti
 
 | Key | Used | Meaning |
 |---|---|---|
-| `ApiKey` | yes | Bearer token. **Required**: the client cannot be created when it is empty |
+| `ApiKey` | yes | The **application's** key, used for every user who has not saved their own. Optional: without it (and without an own key) AI generation is not available, but every page works and the client is still created |
+| `UserKeyEncryptionKey` | yes | 32 bytes in base64 that encrypt the keys users save, see [[account-settings]]; optional in Development and test mode (a temporary key is used) |
+| `UseFakeModel` | yes | In test mode only: generation and key states use the fake model, see [[ai-generation-availability]] |
 | `BaseUri` | yes | API base address, default `https://openrouter.ai/api/v1/` |
 | `Referer` | yes | Optional `HTTP-Referer` header |
 | `Title` | yes | Optional `X-Title` header |
@@ -109,12 +155,15 @@ Section `OpenRouter`, bound to `Fiszki.Services/Models/OpenRouter/OpenRouterOpti
 
 The key is never stored in the repository's main settings: `appsettings.json` has it empty, and
 `README.md` tells developers to set it with user secrets or the environment variable
-`OpenRouter__ApiKey`. The test settings file contains a short value (8 characters) that is not shaped like an
-OpenRouter key. CI starts the application in test mode with the key taken from a repository
-secret (`.github/workflows/ci-cd.yml` job `functional-tests`), so the functional tests there run against an
-application that can call the real model. That job runs for pull requests only, so only pull requests call
-the real model from CI, see [[ci-cd-and-startup]]. A local test-mode run uses the short value instead. The name of the base-address key is `BaseUri`; `README.md` calls
-it `BaseUrl`, which the code does not read.
+`OpenRouter__ApiKey`. A user's own key is stored encrypted in the database instead, see
+[[account-settings]]. The test settings file (`appsettings.Test.json`, loaded by the integration tests)
+contains a short value (8 characters) that is not shaped like an OpenRouter key, and switches the fake
+model on. CI starts the application in test mode with the key taken from a repository secret and
+`OpenRouter__UseFakeModel=false` (`.github/workflows/ci-cd.yml` job `functional-tests`), so the functional
+tests there run against the real model. That job runs for pull requests only, so only pull requests call
+the real model from CI, see [[ci-cd-and-startup]]. A local test-mode run (`test-mode.sh`) uses the fake
+model, or the real one when `OPENROUTER_API_KEY` is set. The name of the base-address key is `BaseUri`;
+`README.md` calls it `BaseUrl`, which the code does not read.
 
 ## Wiring
 
@@ -124,14 +173,20 @@ HTTP client for the class and registers `IOpenRouterChatService` as scoped. See
 
 ## Behavior worth knowing (code reading, no tests)
 
-- **No key, no generation page.** The client constructor throws when the key is empty. The
-  generation service needs the client, so without a key the Generate page cannot create its
-  service. With the short key of the test settings the client is created, the real call is
-  rejected as unauthorized, and generation falls back to placeholder cards. Inferred from the
-  constructor code; not covered by a test.
+- **The client is created without any key.** The constructor checks only the timeout; the key comes
+  with each session. Until 2026-12-22 the constructor threw when `ApiKey` was empty, so without a key the
+  Generate page could not be created and the user's connection ended. Covered now by
+  `Fiszki.Tests/Services/OpenRouter/OpenRouterChatServiceTests.cs` `Constructor_WithoutAnyConfiguredKey_DoesNotThrow`
+  and `Fiszki.Tests/Integration/AiGeneration/AiAvailabilityIntegrationTests.cs`
+  `TestMode_WithoutAnyKey_StartsAndCreatesTheGenerationServices`.
+- **The typed client's configuration is not used (code reading).** `IOpenRouterChatService` is registered
+  as `OpenRouterChatService` directly, so the container builds it with the default `HttpClient`, not the
+  typed client configured by `AddHttpClient<OpenRouterChatService>`. It works because the constructor sets
+  the base address (when missing) and the timeout itself.
 - **Large requests may be cut off (inference, not verified).** The response is limited to 2000
   tokens while up to 50 cards, each with an example, can be requested. A response cut off in the
-  middle would fail to parse and generation would fall back to placeholder cards.
+  middle would fail to parse, and the generation would fail with "AI generation failed. Please try
+  again.".
 
 ## Discrepancies
 
@@ -143,6 +198,8 @@ non-streaming and structured completion described above. The code wins.
 ## Related
 
 - [[ai-flashcard-generation]]
+- [[ai-generation-availability]]
+- [[account-settings]]
 - [[generation-job-flow]]
 - [[application-layers]]
 - [[information-pages]]

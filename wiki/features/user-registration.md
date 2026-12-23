@@ -2,7 +2,7 @@
 title: User registration
 type: feature
 summary: How a visitor creates an account on the Register page: the form that stays disabled until the page is ready so typed text is not lost, the fields, the password mismatch message that does not block registration, the rules for email and password, duplicate emails, automatic login through IUserSession and what is stored.
-tags: [registration, register, sign-up, account, email, password, confirm-password, mismatch, duplicate, bcrypt, auto-login, create-account, disabled, form-disabled, page-ready, interactive, prerendering, lost-input, empty-email, user-session]
+tags: [registration, register, sign-up, account, email, password, confirm-password, mismatch, duplicate, bcrypt, auto-login, create-account, disabled, form-disabled, page-ready, interactive, prerendering, lost-input, empty-email, user-session, logging]
 sources:
   - openspec/specs/user-registration/spec.md
   - Fiszki.FunctionalTests/Features/Register.feature
@@ -20,7 +20,8 @@ sources:
   - Fiszki.FunctionalTests/Steps/RegisterSteps.cs
   - Fiszki.FunctionalTests/Steps/OAuthSteps.cs
   - docs/TEST_SELECTORS.md
-verified_commit: 6b7a568306d9c5b12072571e72813bdfe3642380
+  - Fiszki.Services/Validation/PasswordRules.cs
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: medium
 ---
 
@@ -93,8 +94,11 @@ from the implementation, no automated test).
    maximum lengths come from code only
    (`Fiszki.Services/Validation/RegisterUserCommandValidator.cs` `RegisterUserCommandValidator`).
 7. **An email can be registered only once, ignoring letter case.** A second registration with the
-   same address fails with "User with email {address} already exists", which the page shows as it is;
-   this tells anyone that the address already has an account. Backed by: unit test for the exact
+   same address fails with "An account with this email address already exists.", which the page shows as
+   it is; this tells anyone that the address already has an account. Until 2026-12-23 the message named the
+   address ("User with email {address} already exists"); it no longer does, because exception messages reach
+   the logs (change `add-log-export`). A refused registration is logged as `RegistrationRefused` with the
+   masked address, a successful one as `UserRegistered`, see [[application-logging]]. Backed by: unit test for the exact
    same address (`Fiszki.Tests/Services/UserServiceTests.cs` `RegisterAsync_WithExistingEmail_ShouldThrowConflictException`);
    the case-insensitive comparison comes from code
    (`Fiszki.Services/Services/UserService.cs` `RegisterAsync`) and from the database column, see
@@ -160,7 +164,9 @@ For developers. Layers and wiring: [[application-layers]].
   for an existing user by lower-cased email, throws `ConflictException` if found, hashes the password
   with BCrypt (work factor 12), creates the user and returns a DTO without the hash.
 - **Validator:** `Fiszki.Services/Validation/RegisterUserCommandValidator.cs`
-  `RegisterUserCommandValidator`; the code comment calls the rules "relaxed".
+  `RegisterUserCommandValidator`; the code comment calls the rules "relaxed". The password rule itself is
+  `Fiszki.Services/Validation/PasswordRules.cs` `FiszkiPassword` (since 2026-12-22), shared with the
+  password change on the Account page, see [[account-settings]]; the rules and messages did not change.
 - **Test selectors:** `email-input`, `password-input`, `password-confirm-input`,
   `password-mismatch-message`, `register-button`, `back-to-login-button`, `register-error-alert`,
   `register-success-alert`. `docs/TEST_SELECTORS.md` notes that the first three and `register-button` are
@@ -235,3 +241,4 @@ Older notes disagree with the code. The code wins (see SCHEMA, trust hierarchy).
 - [[oauth-authorization]]
 - [[login-throttling]]
 - [[glossary]]
+- [[account-settings]]

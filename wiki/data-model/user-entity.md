@@ -1,8 +1,8 @@
 ---
 title: User entity
 type: data-model
-summary: The users table and User entity: fields, the case-insensitive unique email, role and active flag, card counters, relations and delete cascade, how the OAuth tables refer to a user, and which fields the application (website, OAuth server, MCP server) actually uses or ever changes.
-tags: [user, users, entity, table, database, email, unique, citext, role, admin, administrator, active, inactive, counters, password-hash, cascade, leaderboard, mcp, oauth, openiddict, subject, authorizations, tokens, connected-apps]
+summary: The users table and User entity: fields, the case-insensitive unique email, role and active flag, card counters, the encrypted own OpenRouter key and its last four characters, relations and delete cascade, how the OAuth tables refer to a user, and which fields the application (website, OAuth server, MCP server, Account page) actually uses or changes.
+tags: [user, users, entity, table, database, email, unique, citext, role, admin, administrator, active, inactive, counters, password-hash, password-change, openrouter-key, own-key, encrypted, last-four, account, cascade, leaderboard, mcp, oauth, openiddict, subject, authorizations, tokens, connected-apps]
 sources:
   - Fiszki.Database/Entities/User.cs
   - Fiszki.Database/Configurations/UserConfiguration.cs
@@ -24,7 +24,12 @@ sources:
   - Fiszki.Database/FiszkiDbContext.cs
   - Fiszki.Database/Migrations/20261203142455_AddOpenIddict.cs
   - README.md
-verified_commit: da311f2b415ca2cecb766920c7cc5c3277efb500
+  - Fiszki.Database/Migrations/20261222140740_AddUserOpenRouterKey.cs
+  - Fiszki.Services/Services/UserOpenRouterKeyService.cs
+  - Fiszki.Services/Services/UserSecretProtector.cs
+  - Fiszki.Services/Services/AiGeneration/AiGenerationAvailability.cs
+  - Components/Pages/Account.razor
+verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
 confidence: high
 ---
 
@@ -49,6 +54,8 @@ records.
 | `TotalCardsAccepted` | `integer` | required | Intended count of AI cards accepted |
 | `CreatedAt` | `timestamp with time zone` | column `created_at` | Creation time (UTC) |
 | `UpdatedAt` | `timestamp with time zone` | column `updated_at` | Last change time (UTC) |
+| `OpenRouterKeyEncrypted` | `text` | nullable | The user's own OpenRouter API key, encrypted (base64 of version, nonce, ciphertext, tag); null when none is saved |
+| `OpenRouterKeyLastFour` | `character varying(4)` | nullable | The last four characters of that key, for showing it as `sk-or-v1-...ab12`; null when none is saved |
 
 The email column is unique through an index
 (`Fiszki.Database/Configurations/UserConfiguration.cs` `Configure`) and its type `citext` is a
@@ -77,8 +84,19 @@ database. The service passes the data to pages as a DTO without the hash
 
 - **Created** by registration, see [[user-registration]]: role `Basic`, active, counters 0, both
   times set to now, email kept as typed.
-- **Never changed by the application afterwards.** No code updates a user: not the role, the active
-  flag, the password or `UpdatedAt`. There is no profile page, password change or account deletion.
+- **Changed only from the Account page** ([[account-settings]], since change
+  `add-account-panel-and-ai-availability`, archived on 2026-12-22): a password change writes a new
+  `PasswordHash` (`Fiszki.Services/Services/UserService.cs` `ChangePasswordAsync`), and saving or removing
+  the user's own OpenRouter key writes `OpenRouterKeyEncrypted` and `OpenRouterKeyLastFour`
+  (`Fiszki.Services/Services/UserOpenRouterKeyService.cs` `SaveAsync`, `RemoveAsync`); each sets
+  `UpdatedAt`. Nothing changes the email, the role or the active flag, and there is no account deletion.
+- **The own OpenRouter key.** `OpenRouterKeyEncrypted` holds the key encrypted with AES-256-GCM and the
+  user id as associated data (`Fiszki.Services/Services/UserSecretProtector.cs` `Protect`), so the value
+  cannot be read without the application's encryption key or under another user's id;
+  `OpenRouterKeyLastFour` keeps the last four characters in clear for the shortened display. Both are null
+  when no key is saved. AI generation reads and decrypts the key for its user
+  (`Fiszki.Services/Services/AiGeneration/AiGenerationAvailability.cs` `ResolveKey`); a value that cannot be
+  decrypted counts as no key. See [[ai-generation-availability]].
 - **`Role` matters in one place only.** On the website the role is put in the login claims but nothing
   checks it, so an `Admin` can do exactly what a `Basic` user can there (see [[authentication-session]]).
   The MCP tool `get_user_flashcards` reads the role from the database on every call and lets an `Admin`
@@ -108,14 +126,16 @@ database. The service passes the data to pages as a DTO without the hash
   attempts changes no field: the count lives in the application's memory, keyed by the email, and works
   the same for an email that has no account (`Fiszki.Services/Services/LoginAttemptLimiter.cs`
   `LoginAttemptLimiter`; see [[login-throttling]]). It is not an account lock and does not touch `IsActive`.
-- **Lookup by id is used only by the OAuth endpoints.** `Fiszki.Services/Services/UserService.cs`
-  `GetByIdAsync` loads the signed-in user in the authorization endpoint and the user of a refresh token
-  in the token endpoint (see above); no page calls it. An unknown id is an error there, so both endpoints
+- **Lookup by id.** `Fiszki.Services/Services/UserService.cs` `GetByIdAsync` loads the signed-in user in
+  the authorization endpoint and the user of a refresh token in the token endpoint (see above), and the
+  Account page uses it to show the email (`Components/Pages/Account.razor` `OnInitializedAsync`). An unknown id is an error there, so both endpoints
   turn it into "not active"; the MCP server's check uses `IsActiveAsync` instead, which answers false.
 - **Read by the leaderboard.** The [[leaderboard]] lists active users by their masked `Email`, using `IsActive` and
   `CreatedAt`; it does not use the two counters (points are counted from the flashcards). In test mode the
   seeder also creates 31 active users without flashcards for it
-  (`Fiszki.Services/Services/TestDataSeeder.cs` `CreateLeaderboardFillerUsers`).
+  (`Fiszki.Services/Services/TestDataSeeder.cs` `CreateLeaderboardFillerUsers`), and the user
+  `rejectedkey@example.com`, whose own key is the made-up `RejectedSeededKey`, for the browser tests of
+  [[ai-generation-availability]].
 
 ## Discrepancies
 
@@ -144,3 +164,5 @@ differs in form. The code wins.
 - [[oauth-authorization]]
 - [[connected-apps]]
 - [[login-throttling]]
+- [[account-settings]]
+- [[ai-generation-availability]]
