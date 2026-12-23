@@ -70,6 +70,10 @@ public interface IFlashcardsPage : INavigable
     Task ClickCreateCardAsync();
     Task CancelCreateCardAsync();
     Task<bool> IsCreateModalVisibleAsync();
+    /// <summary>Waits until the create dialog is shown; false when it is not within the element timeout.</summary>
+    Task<bool> WaitForCreateModalVisibleAsync();
+    /// <summary>Waits until the create dialog is gone; false when it is still shown after the element timeout.</summary>
+    Task<bool> WaitForCreateModalHiddenAsync();
     Task<bool> IsDeleteModalVisibleAsync();
     Task<string?> GetCreateErrorAsync();
 

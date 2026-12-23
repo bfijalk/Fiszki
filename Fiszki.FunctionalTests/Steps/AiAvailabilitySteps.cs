@@ -56,6 +56,8 @@ public class AiAvailabilitySteps : BaseSteps
     {
         (await Page.GetByTestId("question-front-input").InputValueAsync()).Should().BeEmpty();
         (await Page.GetByTestId("answer-back-input").InputValueAsync()).Should().BeEmpty();
+        // The page drops the query after it has opened the dialog, so wait for it rather than read the address once.
+        await Page.WaitForURLAsync(url => !url.Contains("create=manual"), new() { Timeout = TestConstants.Timeouts.ElementWaitMs });
         Page.Url.Should().NotContain("create=manual", "the address drops the query so a reload does not reopen the dialog");
     }
 
