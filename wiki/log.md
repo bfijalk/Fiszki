@@ -516,3 +516,12 @@ Discrepancies: none new. One existing discrepancy on `architecture/ci-cd-and-sta
 database integration tests claim is now true.
 
 Unverified: nothing new. How the deployed database is set up is deliberately not recorded in the wiki.
+
+## [2026-12-23] ingest | Browser test steps wait for the create dialog
+
+Commit efcfb73 changed the Flashcards page object and the steps "I should see the create card modal", "the create
+card modal should be closed" and "the create card form should be blank" so they wait for the dialog and for the
+address instead of reading them once. The application did not change. Reviewed with only the frontmatter refreshed,
+because the pages describe the behavior, not how the steps wait: `features/ai-flashcard-generation.md`,
+`features/flashcard-archiving.md`, `features/flashcard-deletion.md`, `features/flashcard-list-and-filters.md`,
+`features/manual-flashcard-creation.md`. No page created; no discrepancy found; nothing unverified.

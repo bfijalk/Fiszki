@@ -19,7 +19,7 @@ sources:
   - Fiszki.FunctionalTests/Hooks/SeededTestUserHooks.cs
   - Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature
   - Components/Shared/AiUnavailableReason.razor
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+verified_commit: efcfb73e1ebb317f857477da56266bdc060076ca
 confidence: high
 ---
 

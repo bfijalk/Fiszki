@@ -18,7 +18,7 @@ sources:
   - docs/TEST_SELECTORS.md
   - Fiszki.Services/Services/LeaderboardService.cs
   - Fiszki.DatabaseTests/FlashcardQueryTests.cs
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+verified_commit: efcfb73e1ebb317f857477da56266bdc060076ca
 confidence: high
 ---
 
