@@ -127,7 +127,7 @@ public class FlashcardSteps : BaseSteps
     [Then("I should see the create card modal")]
     public async Task ThenIShouldSeeCreateCardModal()
     {
-        var isVisible = await FlashcardsPage.IsCreateModalVisibleAsync();
+        var isVisible = await FlashcardsPage.WaitForCreateModalVisibleAsync();
         isVisible.Should().BeTrue("Create card modal should be visible");
     }
 
@@ -171,8 +171,8 @@ public class FlashcardSteps : BaseSteps
     [Then("the create card modal should be closed")]
     public async Task ThenCreateCardModalShouldBeClosed()
     {
-        var isVisible = await FlashcardsPage.IsCreateModalVisibleAsync();
-        isVisible.Should().BeFalse("Create card modal should be closed");
+        var isHidden = await FlashcardsPage.WaitForCreateModalHiddenAsync();
+        isHidden.Should().BeTrue("Create card modal should be closed");
     }
 
     // Flashcard viewing and interaction steps

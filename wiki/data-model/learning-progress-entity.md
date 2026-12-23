@@ -2,13 +2,14 @@
 title: Learning progress entity
 type: data-model
 summary: The learning_progress table and LearningProgress entity that hold spaced-repetition state per flashcard, and how it is deleted with its flashcard.
-tags: [learning-progress, spaced-repetition, entity, table, database, review, cascade, ease-factor, unrelated-to-archive]
+tags: [client-cascade, learning-progress, spaced-repetition, entity, table, database, review, cascade, ease-factor, unrelated-to-archive]
 sources:
   - Fiszki.Database/Entities/LearningProgress.cs
   - Fiszki.Database/Configurations/LearningProgressConfiguration.cs
-  - Fiszki.Database/Migrations/20251014085238_InitialCreate.cs
+  - Fiszki.Database/Migrations/20261223132210_InitialCreate.cs
+  - Fiszki.DatabaseTests/FlashcardQueryTests.cs
   - Fiszki.Services/Services/TestDataSeeder.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -30,16 +31,21 @@ One record per flashcard holding its review schedule for spaced repetition. Stor
 | `EaseFactor` | double | default 2.5 | Spaced-repetition ease factor |
 | `Interval` | int | | Current review interval |
 | `Repetitions` | int | | Number of successful repetitions |
-| `NextReviewDate` | timestamp | default now (UTC) | When the flashcard is due |
-| `LastReviewDate` | timestamp, nullable | | Last review time |
-| `CreatedAt` / `UpdatedAt` | timestamp | UTC | Bookkeeping |
+| `NextReviewDate` | `datetime2` | default now (UTC) | When the flashcard is due |
+| `LastReviewDate` | `datetime2`, nullable | | Last review time |
+| `CreatedAt` / `UpdatedAt` | `datetime2` | UTC, read back as UTC | Bookkeeping |
 
 ## Relations
 
 - **Flashcard:** one-to-one, `FlashcardId` is unique. Deleting the flashcard deletes this
   record (`DeleteBehavior.Cascade`).
   (`Fiszki.Database/Configurations/LearningProgressConfiguration.cs` `Configure`)
-- **User:** many records to one user. Deleting the user deletes their records.
+- **User:** many records to one user. Deleting the user deletes their records. The foreign key to `users` is
+  `DeleteBehavior.ClientCascade`: SQL Server refuses two cascade paths to one table, so the database cascades only
+  through the flashcard, and EF deletes tracked records directly
+  (`Fiszki.Database/Configurations/LearningProgressConfiguration.cs` `Configure`; see [[database]]). A user
+  deleted in the database still loses their records, through their flashcards
+  (`Fiszki.DatabaseTests/FlashcardQueryTests.cs` `DeletingAUserInTheDatabase_DeletesTheirFlashcardsAndProgress`).
 
 ## Lifecycle
 
@@ -55,6 +61,7 @@ review feature writes these records.
 
 ## Related
 
+- [[database]]
 - [[flashcard-entity]]
 - [[flashcard-deletion]]
 - [[flashcard-archiving]]

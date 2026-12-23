@@ -20,7 +20,8 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/LeaderboardPage.cs
   - Fiszki.FunctionalTests/Steps/LeaderboardSteps.cs
   - docs/TEST_SELECTORS.md
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+  - Fiszki.DatabaseTests/LeaderboardQueryTests.cs
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -208,9 +209,12 @@ For developers. Layers and wiring: [[application-layers]].
 - **Left to unit tests** because the UI cannot set up the data: the tie-break by who reached the score first (including
   archiving as a score event), AI and manual flashcards counting equally, the learning progress never changing the order,
   inactive users, and the banner for the leader.
-- **Not tested at all:** the loading and error states, and running the ranking against PostgreSQL (the automated tests use the
-  in-memory provider). The new query with the archived counts and the two maxima was run once by hand against PostgreSQL 14
-  and gave the expected points, order and percentages; that check is not kept in the repository.
+- **Against the real database engine:** `Fiszki.DatabaseTests/LeaderboardQueryTests.cs`
+  `Points_CountArchivedFlashcards_AndEqualPointsGoToWhoReachedThemFirst` and
+  `UsersWithoutFlashcards_AreRankedAfterThoseWithPoints_OldestAccountFirst` run the ranking query on SQL Server, each
+  on a database of its own. They cover points with archived flashcards, equal points ordered by who reached them
+  first, inactive users left out, users without flashcards after those with points, and the banner (see [[database]]).
+- **Not tested at all:** the loading and error states.
 
 ## Dependencies and side effects
 
@@ -242,6 +246,7 @@ For developers. Layers and wiring: [[application-layers]].
 
 ## Related
 
+- [[database]]
 - [[flashcard-archiving]]
 - [[site-navigation]]
 - [[flashcard-entity]]

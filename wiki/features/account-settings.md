@@ -33,7 +33,7 @@ sources:
   - Fiszki.Tests/Integration/Observability/AccountTracingTests.cs
   - README.md
   - Fiszki.Tests/Integration/Observability/LogPrivacyTests.cs
-verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -206,12 +206,13 @@ For developers. Layers and wiring: [[application-layers]].
 - The own key changes which key AI generation uses and its state, see [[ai-generation-availability]].
 - A password change can revoke every OAuth consent and refresh token of the user, see [[connected-apps]].
 - Writes `users` (password hash, encrypted key, last four, `UpdatedAt`), see [[user-entity]].
-- Before the first deployment, the new columns and `OpenRouter:UserKeyEncryptionKey` must be in place; the
-  idempotent script is `docs/migrations/20261222140740_AddUserOpenRouterKey.sql` and `README.md` explains the
-  setting.
+- The key columns are part of the schema (`docs/migrations/20261223132210_InitialCreate.sql`, see [[database]]), and
+  `OpenRouter:UserKeyEncryptionKey` must be set for the deployed website; `README.md` explains the setting. The columns
+  first came with change `add-account-panel-and-ai-availability` as a PostgreSQL migration of their own.
 
 ## Related
 
+- [[database]]
 - [[ai-generation-availability]]
 - [[connected-apps]]
 - [[credential-rules]]

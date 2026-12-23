@@ -27,7 +27,7 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/NavBar.cs
   - docs/TEST_SELECTORS.md
   - Components/Pages/Account.razor
-verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 

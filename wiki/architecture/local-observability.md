@@ -2,7 +2,7 @@
 title: Local observability (metrics, traces, logs and the monitoring stack)
 type: architecture
 summary: How the website and the MCP server collect metrics and traces with OpenTelemetry for local development and test runs only (the /metrics endpoint, the OTLP endpoint switch, the http-telemetry launch profile, test-mode.sh), what the metrics and spans contain and leave out, and the local Prometheus, Tempo, Loki and Grafana stack in monitoring/ with its Fiszki dashboard, the Logs view and the links between traces and logs.
-tags: [observability, telemetry, opentelemetry, otel, metrics, prometheus, traces, tracing, spans, tempo, grafana, dashboard, monitoring, local-monitoring, otlp, logs, loki, logs-view, logs-drilldown, trace-to-logs, metrics-endpoint, scrape, blazor-circuits, signalr, http-telemetry, launch-profile, test-mode, browser-tests, traffic, docker, podman, compose]
+tags: [observability, telemetry, opentelemetry, otel, sqlclient, database-spans, metrics, prometheus, traces, tracing, spans, tempo, grafana, dashboard, monitoring, local-monitoring, otlp, logs, loki, logs-view, logs-drilldown, trace-to-logs, metrics-endpoint, scrape, blazor-circuits, signalr, http-telemetry, launch-profile, test-mode, browser-tests, traffic, docker, podman, compose]
 sources:
   - Observability/TelemetrySetup.cs
   - Fiszki.McpServer/Observability/TelemetrySetup.cs
@@ -30,7 +30,7 @@ sources:
   - Observability/LogEventNameProcessor.cs
   - Fiszki.Tests/Integration/Observability/LoggingTests.cs
   - openspec/changes/archive/2026-12-23-add-log-export/design.md
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -100,9 +100,13 @@ log may contain and which events exist is in [[application-logging]] (change `ad
   credentials in traces"; `Fiszki.Tests/Integration/Observability/MetricsEndpointTests.cs`
   `OAuthQueryValues_DoNotAppearInTheMetrics`, `Fiszki.Tests/Integration/Observability/TracingTests.cs`
   `OAuthQueryValuesAndPasswords_DoNotAppearInAnySpan`, `Fiszki.McpServer.Tests/ObservabilityTests.cs`
-  `AToolCall_IsTracedWithItsMethodAndToolName_AndNoSpanCarriesTheToken`). The PostgreSQL spans do carry the
-  SQL text with parameter placeholders and the connection's host, port, database and user name, never its
-  password (observed in a live trace, design D7).
+  `AToolCall_IsTracedWithItsMethodAndToolName_AndNoSpanCarriesTheToken`). The database spans carry the
+  SQL text with parameter placeholders (`@userId`, `?`), `db.system.name`, `db.namespace` and
+  `db.query.summary`, never parameter values. The stable SqlClient instrumentation cannot record them at all (its
+  `SetDbQueryParameters` option is not public). This was observed in a live trace of registering, creating a
+  flashcard and opening the list, which held no password, email address or flashcard text (archived change
+  `move-database-to-azure-sql`, task 5.1). Until that change the spans came from Npgsql and carried the
+  connection's host, port, database and user name, never its password.
 - **Logs need the logs endpoint.** The logging provider exports over OTLP only when
   `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` holds an address, in any environment; the `http-telemetry` profiles and
   `test-mode.sh` point it to Loki (`http://localhost:3100/otlp/v1/logs`). Rules and events: [[application-logging]]
@@ -148,9 +152,12 @@ log may contain and which events exist is in [[application-logging]] (change `ad
   request.
 - **Outgoing `HttpClient` calls**, as children of the request or event that made them, with the
   destination host.
-- **PostgreSQL commands** (`Observability/TelemetrySetup.cs` `NpgsqlSource`), as children of the request or
-  event, for example `CONNECT fiszki_dev` and a `SELECT` under a sign-in click (observed, task 6.2). Test
-  mode uses the in-memory database, so browser test runs show no SQL spans.
+- **Database commands** from the OpenTelemetry SqlClient instrumentation (`AddSqlClientInstrumentation` in
+  `Observability/TelemetrySetup.cs` `AddFiszkiTelemetry` and in `Fiszki.McpServer/Observability/TelemetrySetup.cs`
+  `AddFiszkiTelemetry`), as children of the request or event. For example, "Route /flashcards" has
+  `SELECT [flashcards]` and `SELECT [users]` spans, and "onclick Register.HandleRegister" has `SELECT` and
+  `INSERT [users]` (observed against the local SQL Server, archived change `move-database-to-azure-sql`, task 5.1).
+  Test mode uses the in-memory database, so browser test runs show no SQL spans ([[database]]).
 - **MCP requests** (`Fiszki.McpServer/Observability/TelemetrySetup.cs` `McpSdkTelemetry`) with
   `mcp.method.name` and, for a tool call, `gen_ai.tool.name`.
 
@@ -239,6 +246,7 @@ any span (`Fiszki.Tests/Integration/Observability/AccountTracingTests.cs` `Savin
 
 ## Related
 
+- [[database]]
 - [[application-layers]]
 - [[mcp-server]]
 - [[ci-cd-and-startup]]

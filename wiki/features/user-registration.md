@@ -21,7 +21,9 @@ sources:
   - Fiszki.FunctionalTests/Steps/OAuthSteps.cs
   - docs/TEST_SELECTORS.md
   - Fiszki.Services/Validation/PasswordRules.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+  - Fiszki.DatabaseTests/EmailUniquenessTests.cs
+  - Fiszki.Database/Configurations/UserConfiguration.cs
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: medium
 ---
 
@@ -101,8 +103,14 @@ from the implementation, no automated test).
    masked address, a successful one as `UserRegistered`, see [[application-logging]]. Backed by: unit test for the exact
    same address (`Fiszki.Tests/Services/UserServiceTests.cs` `RegisterAsync_WithExistingEmail_ShouldThrowConflictException`);
    the case-insensitive comparison comes from code
-   (`Fiszki.Services/Services/UserService.cs` `RegisterAsync`) and from the database column, see
-   [[user-entity]].
+   (`Fiszki.Services/Services/UserService.cs` `RegisterAsync`) and from the database column's case-insensitive
+   collation, see [[user-entity]]. It is a requirement (`openspec/specs/user-registration/spec.md`, requirement
+   "One account per email address, whatever its letter case", added by change `move-database-to-azure-sql`).
+   It is tested against SQL Server: registering `Anna.Nowak@Example.com` after `anna.nowak@example.com` is
+   refused with that message, a new address keeps its letter case, and the unique index alone refuses an address
+   that differs only in case (`Fiszki.DatabaseTests/EmailUniquenessTests.cs`
+   `RegisteringTheSameAddressInOtherLetterCase_IsRefused`, `NewAddress_KeepsTheLetterCaseItWasRegisteredWith`,
+   `UniqueIndex_RefusesAnAddressThatDiffersOnlyInLetterCase`).
 8. **What the new account looks like.** Role Basic, active, both card counters 0, the email kept
    with the letter case the user typed, and the password stored only as a hash (never the plain
    password, and the hash is not returned to the page). Backed by: unit test
@@ -200,8 +208,9 @@ For developers. Layers and wiring: [[application-layers]].
   `Fiszki.Tests/Services/UserServiceTests.cs` (the validator is mocked there), and the validator
   rules listed in rule 6.
 - **Not tested:** that the mismatch does not block registration, the "Account created" message, Back to Login
-  before the page is ready, trimming, the maximum lengths, letter case in the duplicate check, and the email
-  format (which is not checked at all).
+  before the page is ready, trimming, the maximum lengths, and the email format (which is not checked at all).
+  Letter case in the duplicate check has been tested since 2026-12-23, by the database tests against SQL Server
+  (see rule 7).
 
 ## Dependencies and side effects
 
@@ -233,6 +242,7 @@ Older notes disagree with the code. The code wins (see SCHEMA, trust hierarchy).
 
 ## Related
 
+- [[database]]
 - [[user-login-and-logout]]
 - [[credential-rules]]
 - [[user-entity]]

@@ -192,8 +192,13 @@
   status check
   - In progress (2026-12-23). The step was added after the architecture tests, and the workflow parses. Locally,
     the CI command (`dotnet test ... --configuration Release --no-build --logger trx`) runs the 20 tests and
-    passes. Still to do: the pull request's run, and the failing test on a throwaway branch. Both need a push to
-    GitHub.
+    passes. On pull request #46, run 51361347946 passed every job: in the Unit Tests job, the unit (528), MCP
+    server (65), architecture (19) and database (20) tests, the database tests with SQL Server in a container on
+    the runner; then the functional tests and the required status check. The main run after the merge
+    (51367997110) passed the same way and deployed both applications. Left open when the change was archived: no
+    run with a failing database test on a throwaway branch exists, so it is not shown that a failing database test
+    stops the pipeline. The step has the same `if` and the same place in the job as the MCP server and architecture
+    tests, whose failures do stop it.
 
 ## 7. Documentation
 
@@ -222,18 +227,33 @@
 
 ## 8. Preparing the deployed database
 
-- [ ] 8.1 Outside the repository, prepare the new database and create its schema with the idempotent script of
+- [x] 8.1 Outside the repository, prepare the new database and create its schema with the idempotent script of
   3.4. Verify that the tables of the model and the migrations history table exist
-- [ ] 8.2 Make a trial copy of the deployed data with a one-off program that is not kept in the repository. It
+  - Done on 2026-12-23. The schema was created with `dotnet ef database update` from a developer machine, which
+    applies the same migration that the script holds; `MigrationTests` shows that the two agree. The seven tables
+    of the model and the migrations history table exist, with the migration recorded once. How the database is set
+    up is kept outside the repository.
+- [x] 8.2 Make a trial copy of the deployed data with a one-off program that is not kept in the repository. It
   copies every table in key order with the keys unchanged, the OpenIddict tables included. Verify by row counts per
   table and spot checks of dates, tags and email letter case. Under this task, record only whether the counts
   matched: no numbers and no data
+  - Done on 2026-12-23, as the final copy of the switch rather than a trial. The pull request had already been
+    merged and both applications deployed, so the old database received no more writes. The program copied the
+    seven tables in one transaction with the keys unchanged. Every table's counts matched, and a comparison of
+    every row and every column (tags, UTC dates, email letter case included) found no difference.
 
 ## Workflow follow-up
 
 - Archive the change in its pull request before the merge. As configured, the wiki ingest runs as the last step
   of the archive.
+  - Done otherwise: pull request #46 was merged first, so the archive and the wiki ingest came in a pull request of
+    their own on 2026-12-23.
 - Switch (Migration Plan, step 3): stop both deployed applications, copy the data a last time, change their
   connection settings, merge the pull request so that CI deploys the website and the MCP server, then check every
   page and both MCP tools and look for `DatabaseReachable` without `DatabaseUnreachable` in the logs.
+  - Done on 2026-12-23 in another order. The merge came first, and its deployment left the old database without
+    writes. Then the data was copied (8.2), and the connection settings of both applications were changed, which
+    restarted them, so nothing had to be stopped. Both applications connected to the new database. The home page
+    answered, and an OAuth request that reads the database got the expected error for an unknown client. The user
+    checked the applications and reported that everything works.
 - After the waiting period: take a final backup of the old database and remove it.

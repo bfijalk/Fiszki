@@ -38,8 +38,6 @@ sources:
   - Fiszki.csproj
   - Fiszki.Database/Fiszki.Database.csproj
   - Fiszki.Database/FiszkiDbContext.cs
-  - Fiszki.Database/Migrations/20261203142455_AddOpenIddict.cs
-  - docs/migrations/20261203142455_AddOpenIddict.sql
   - Fiszki.Services/Services/UserService.cs
   - Fiszki.Tests/Integration/OAuth/AuthorizationFlowTests.cs
   - Fiszki.Tests/Integration/OAuth/AuthorizationRateLimitTests.cs
@@ -57,7 +55,10 @@ sources:
   - Fiszki.Tests/OAuth/ClientMetadataDocumentResolverTests.cs
   - Fiszki.Tests/OAuth/OAuthKeysTests.cs
   - OAuth/Handlers/LogOAuthErrorResponses.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+  - Fiszki.Database/Migrations/20261223132210_InitialCreate.cs
+  - docs/migrations/20261223132210_InitialCreate.sql
+  - Fiszki.DatabaseTests/OpenIddictStoreTests.cs
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -319,7 +320,7 @@ For developers. Layers and the architecture rules that place this code: [[applic
   authorization and token endpoints to the app. It also registers the rate limit policy
   `AuthorizationRateLimitPolicy` (fixed window partitioned by `HttpContext.Connection.RemoteIpAddress`,
   `unknown` when there is none), the metadata resolver, `IConnectedAppsService`, the
-  `PreRegisteredClientsSeeder` hosted service and the OAuth sign-in cookie. A `PostConfigure` leaves only
+  `PreRegisteredClientsSeeder` background service (before the start in test mode) and the OAuth sign-in cookie. A `PostConfigure` leaves only
   `S256`, only the client authentication method `none`, and removes the `openid` scope that OpenIddict
   adds by default.
 - **Endpoints:** `OAuth/Setup/OAuthServerSetup.cs` `MapFiszkiOAuthEndpoints` maps the authorization
@@ -385,19 +386,31 @@ For developers. Layers and the architecture rules that place this code: [[applic
   `Components/Layout/OAuthLayout.razor` is a card layout without the app menu, so no link leads away from
   an authorization in progress. Return addresses are checked by `OAuth/OAuthReturnUrl.cs` `IsSafe`; scope
   texts come from `OAuth/OAuthScopeDescriptions.cs` `Describe`.
-- **Pre-registered clients:** `OAuth/PreRegisteredClientsSeeder.cs` `StartAsync` creates or updates the
-  configured clients at startup. When the OpenIddict tables are missing, it logs an error that names the
-  migration, and the website keeps running.
+- **Pre-registered clients:** `OAuth/PreRegisteredClientsSeeder.cs` `PreRegisteredClientsSeeder` creates or updates
+  the configured clients. Outside test mode it is a background service that waits until the website listens
+  (`ExecuteAsync`), so the start never waits for the database. In test mode it runs before the start (`StartAsync`),
+  because the integration tests use the test client on their first request. When the database cannot be reached or
+  has no OpenIddict tables, it logs `PreRegisteredClientFailed`, which names the schema script, and the website
+  keeps running. The client is then stored at the next start. Since 2026-12-23; before, it always ran before the
+  start (archived change `move-database-to-azure-sql`, design D5; see [[database]]).
 - **Data:** `Fiszki.Database/FiszkiDbContext.cs` `OnModelCreating` calls `UseOpenIddict` and widens the
-  applications' client id column to `ClientIdMaxLength`. The migration
-  `Fiszki.Database/Migrations/20261203142455_AddOpenIddict.cs` adds four tables (`OpenIddictApplications`,
-  `OpenIddictAuthorizations`, `OpenIddictScopes`, `OpenIddictTokens`) and changes no existing table;
-  `docs/migrations/20261203142455_AddOpenIddict.sql` is the script for applying it by hand, because the
-  pipeline runs no migrations (see [[ci-cd-and-startup]]). Packages: OpenIddict 7.9.0 in `Fiszki.csproj`
+  applications' client id column to `ClientIdMaxLength`. The single migration
+  `Fiszki.Database/Migrations/20261223132210_InitialCreate.cs` `InitialCreate` creates the four tables
+  (`OpenIddictApplications`, `OpenIddictAuthorizations`, `OpenIddictScopes`, `OpenIddictTokens`) with the rest of the
+  schema. Their filtered unique indexes need `QUOTED_IDENTIFIER` on when
+  `docs/migrations/20261223132210_InitialCreate.sql` is applied by hand, because the pipeline runs no migrations (see
+  [[database]] and [[ci-cd-and-startup]]). The tables first came with change `add-oauth-authorization-server` as a
+  PostgreSQL migration of their own. Packages: OpenIddict 7.9.0 in `Fiszki.csproj`
   and `Fiszki.Database/Fiszki.Database.csproj`.
 
 ### Test coverage
 
+- **Database tests** run the OpenIddict store on SQL Server with the retries the applications use: a pre-registered
+  client created and then updated through `OAuth/OAuthClientDescriptors.cs` `UpsertAsync`, a connected app listed
+  and disconnected with its tokens revoked, a token redeemed, and the store's retrying strategy itself
+  (`Fiszki.DatabaseTests/OpenIddictStoreTests.cs` `PreRegisteredClient_IsCreatedAndThenUpdated`,
+  `ConnectedApp_IsListedWithItsDate_AndDisconnectingRevokesItsTokens`, `RedeemingAToken_MarksItRedeemedOnce`,
+  `TheStore_UsesTheRetryingStrategy`). No operation needed wrapping in an execution strategy.
 - **Integration tests** in `Fiszki.Tests/Integration/OAuth/` run the real website in test mode, with
   metadata documents served from memory instead of the network and a random client address per request
   (`Fiszki.Tests/Integration/OAuth/OAuthWebApplicationFactory.cs` `OAuthWebApplicationFactory`,
@@ -419,7 +432,7 @@ For developers. Layers and the architecture rules that place this code: [[applic
 
 - **Removing a pre-registered client does not remove it.** The seeder only creates and updates; a client
   taken out of the configuration keeps its application row and stays accepted until the row is deleted
-  from the database (`OAuth/PreRegisteredClientsSeeder.cs` `StartAsync`).
+  from the database (`OAuth/PreRegisteredClientsSeeder.cs` `PreRegisteredClientsSeeder`).
 - **The consent page trusts nothing it displays.** It reads the client and redirect address from the
   return address for display only; the decision counts only after OpenIddict validates the whole request
   again on the POST to `/connect/authorize` (`Components/Pages/OAuth/Consent.razor`).
@@ -461,6 +474,7 @@ For developers. Layers and the architecture rules that place this code: [[applic
 
 ## Related
 
+- [[database]]
 - [[connected-apps]]
 - [[login-throttling]]
 - [[mcp-server]]

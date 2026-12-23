@@ -538,8 +538,28 @@ public class FlashcardsPage : BasePage, IFlashcardsPage
 
     public async Task<bool> IsCreateModalVisibleAsync()
     {
-        var modal = Page.Locator(".modal").Filter(new() { HasText = "Create Manual Flashcard" });
-        return await modal.IsVisibleAsync();
+        return await CreateModal.IsVisibleAsync();
+    }
+
+    // The page opens and closes the dialog after asynchronous work (loading the flashcards and the AI availability,
+    // saving the card), so a check right after a click must wait for the state instead of reading it once.
+    public Task<bool> WaitForCreateModalVisibleAsync() => WaitForCreateModalAsync(WaitForSelectorState.Visible);
+
+    public Task<bool> WaitForCreateModalHiddenAsync() => WaitForCreateModalAsync(WaitForSelectorState.Hidden);
+
+    private ILocator CreateModal => Page.Locator(".modal").Filter(new() { HasText = "Create Manual Flashcard" });
+
+    private async Task<bool> WaitForCreateModalAsync(WaitForSelectorState state)
+    {
+        try
+        {
+            await CreateModal.WaitForAsync(new() { State = state, Timeout = TestConstants.Timeouts.ElementWaitMs });
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
     }
 
     public async Task<bool> IsDeleteModalVisibleAsync()
