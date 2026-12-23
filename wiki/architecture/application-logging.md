@@ -13,6 +13,7 @@ sources:
   - .editorconfig
   - Components/PageLog.cs
   - Fiszki.Services/Hosting/StartupLog.cs
+  - Fiszki.Services/Hosting/DatabaseStartupCheck.cs
   - Fiszki.Services/Services/AccountLog.cs
   - Fiszki.Services/Services/EmailMasker.cs
   - Fiszki.Services/Services/UserService.cs
@@ -43,7 +44,7 @@ sources:
   - openspec/changes/archive/2026-12-23-add-log-export/design.md
   - openspec/changes/archive/2026-12-23-add-application-logging/design.md
   - README.md
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -82,8 +83,9 @@ It is **not** an audit trail: logs are diagnostic, and every destination keeps t
   unusable); Debug for reads and details, which are not written by default (requirement "Routine reads are not
   logged above Debug").
 - **Frameworks and libraries only from Warning.** `appsettings.json` of both hosts sets `Microsoft`, `System`,
-  `OpenIddict`, `ModelContextProtocol` and `Npgsql` to Warning (`Microsoft.Hosting.Lifetime` stays at
-  Information for start and stop), for the console and the export alike (requirement "Which logs are sent").
+  `OpenIddict` and `ModelContextProtocol` to Warning (`Microsoft.Hosting.Lifetime` stays at Information for start
+  and stop). Until change `move-database-to-azure-sql` it also set `Npgsql`; SqlClient writes nothing through
+  `ILogger`, and EF Core's own database categories fall under `Microsoft`. These levels apply for the console and the export alike (requirement "Which logs are sent").
   OpenIddict writes the parameters of the requests it handles, `state` and `code_challenge` included, at
   Information, so the console in the Development environment no longer shows EF Core commands either; they are
   in the traces. At Warning and above, OpenIddict, JwtBearer and the MCP SDK were checked to write nothing
@@ -149,7 +151,7 @@ is raised; the fields are in the design.
 
 | Area (ids) | Events | Raised in |
 |---|---|---|
-| Startup (1000) | `TestDatabaseUsed`, `TestDataSeeded`, `DatabaseReachable`, `DatabaseUnreachable` (Error), `DatabaseInitializationFailed` (Critical), the five AI setup messages (`OwnKeyProtectionUnavailable` Critical, `OwnKeyProtectionTemporary`, `FakeModelSettingIgnored`, `FakeModelUsed`, `ApplicationKeyMissing`), `OAuthSwitchedOff` (Critical), `PreRegisteredClientReady`, `PreRegisteredClientFailed` | `Fiszki.Services/Hosting/StartupLog.cs` `StartupLog` (shared by both hosts), `AiGeneration/AiGenerationStartup.cs` `LogAiGenerationSetup`, `OAuth/Setup/OAuthServerSetup.cs` `UseOAuthAvailability` |
+| Startup (1000) | `TestDatabaseUsed`, `TestDataSeeded`, `DatabaseReachable` and `DatabaseUnreachable` (Error), written once by the check after the start (see [[database]]), `DatabaseInitializationFailed` (Critical, test mode only), the five AI setup messages (`OwnKeyProtectionUnavailable` Critical, `OwnKeyProtectionTemporary`, `FakeModelSettingIgnored`, `FakeModelUsed`, `ApplicationKeyMissing`), `OAuthSwitchedOff` (Critical), `PreRegisteredClientReady`, `PreRegisteredClientFailed` | `Fiszki.Services/Hosting/StartupLog.cs` `StartupLog` (shared by both hosts; the database events from `Fiszki.Services/Hosting/DatabaseStartupCheck.cs` `DatabaseStartupCheck`), `OAuth/PreRegisteredClientsSeeder.cs` `PreRegisteredClientsSeeder`, `AiGeneration/AiGenerationStartup.cs` `LogAiGenerationSetup`, `OAuth/Setup/OAuthServerSetup.cs` `UseOAuthAvailability` |
 | Accounts and sign-in (2000) | `UserRegistered`, `RegistrationRefused`, `UserSignedIn`, `SignInRefused` (reasons `InvalidInput`, `UnknownAccount`, `WrongPassword`, `InactiveAccount`, `Throttled`), `SignInThrottlingStarted`, `UserSignedOut`, `PasswordChanged`, `PasswordChangeRefused`, `OwnKeySaved`, `OwnKeyRefused`, `OwnKeyRemoved`, `OwnKeyUnreadable` | `Fiszki.Services/Services/UserService.cs` `LoginAsync` and `RegisterAsync`, `Fiszki.Services/Services/LoginAttemptLimiter.cs` `RecordFailure`, `Authentication/CustomAuthStateProvider.cs` `MarkUserAsLoggedOut`, `Fiszki.Services/Services/UserOpenRouterKeyService.cs` `SaveAsync`, `Fiszki.Services/Services/AccountLog.cs` `OwnKeyUnreadable` |
 | Flashcards (3000) | `FlashcardCreated`, `FlashcardUpdated`, `FlashcardArchived`, `FlashcardRestored`, `FlashcardDeleted`, `FlashcardChangeRefused` (`InvalidInput`, `NotFound`, `Conflict`), `FlashcardChangeSkipped` (Debug: nothing to change) | `Fiszki.Services/Services/FlashcardService.cs` `FlashcardService` |
 | AI generation and OpenRouter (4000) | `GenerationRefused`, `GenerationQueued` (source text length and key source, never the text), `GenerationCompleted`, `GenerationFailed` (Warning: OpenRouter refused), `GenerationFailedUnexpectedly` (Error), `GenerationCancelled`, `ProposalsSaved`, `ProposalsSaveRefused`, `AiKeyStateReported`, `OpenRouterCompletionCompleted` (model, duration, token counts), `OpenRouterCallRefused` (status and OpenRouter's error code, never the body), `OpenRouterCallFailed`, `OpenRouterResponseUnreadable` and `OpenRouterAnswerDoesNotMatchSchema` (path and position only), `OpenRouterKeyCheckFailed`, Debug details | `Fiszki.Services/Services/GenerationService.cs` `StartAsync`, `Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs` `CompleteAsync`, `Fiszki.Services/Services/AiGeneration/AiGenerationAvailability.cs` `Report` |
@@ -187,6 +189,7 @@ client id from the access token's `client_id` claim, which OpenIddict puts in th
 
 ## Related
 
+- [[database]]
 - [[local-observability]]
 - [[ci-cd-and-startup]]
 - [[mcp-server]]

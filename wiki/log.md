@@ -466,3 +466,53 @@ confidence high: `business-rules/ai-generation-availability.md`, `business-rules
 `features/connected-apps.md`, `features/site-navigation.md`. No page created; no discrepancy found; nothing
 unverified.
 
+
+## [2026-12-23] ingest | move-database-to-azure-sql (after archive)
+
+After the archive of `move-database-to-azure-sql` (specs synced into `openspec/specs/observability`, `ci-cd-pipeline`
+and `user-registration`), verified against 859cc48. The change moved both applications from PostgreSQL (Npgsql) to SQL
+Server (Azure SQL Database when deployed). It replaced the five migrations with one `InitialCreate` and one idempotent
+script, moved the database check after the start, and added the Testcontainers database tests and a local SQL Server
+compose file.
+
+Created: `architecture/database.md`. It covers the provider and retries, the model conventions (UTC dates,
+case-insensitive email collation, tags as JSON, the `ClientCascade` foreign key), the migration and its script
+(`QUOTED_IDENTIFIER`), the start check, the local server and the database tests.
+
+Updated:
+- `architecture/application-layers.md`: provider and diagram.
+- `architecture/ci-cd-and-startup.md`: the database tests in the Unit Tests job, startup without waiting for the
+  database, the website's exclusions, and the README discrepancy, whose database integration tests claim is true now.
+- `architecture/local-observability.md`: SqlClient spans replace the `NpgsqlSource` reference.
+- `architecture/application-logging.md`: no `Npgsql` level; the startup events come from the background check.
+- `architecture/mcp-server.md`: provider and start check.
+- `data-model/user-entity.md`: SQL Server types, collation instead of `citext`, sources.
+- `data-model/flashcard-entity.md`: types, tags as JSON, the migration.
+- `data-model/learning-progress-entity.md`: `ClientCascade`.
+- `features/flashcard-archiving.md` and `features/leaderboard.md`: the queries are tested on SQL Server now, which
+  closes the "run once by hand on PostgreSQL" gaps.
+- `features/oauth-authorization.md`: the seeder as a background service, the OpenIddict tables in the single
+  migration, and the database tests of the store.
+- `features/user-registration.md` and `business-rules/credential-rules.md`: the new requirement "One account per
+  email address, whatever its letter case" and its tests.
+- `features/information-pages.md`: the About Technicalities claims now name Azure SQL Database and the database
+  tests.
+- `features/account-settings.md`: the schema script.
+- `features/flashcard-deletion.md`: the cascade test.
+- `glossary.md`: Database, Schema script, Database start check, Database tests; the Test mode and Cascade delete
+  rows.
+- `index.md`.
+
+Reviewed with only the frontmatter refreshed: `architecture/authentication-session.md`,
+`architecture/openrouter-integration.md`, `business-rules/ai-generation-availability.md`,
+`features/ai-flashcard-generation.md`, `features/connected-apps.md`, `features/flashcard-list-and-filters.md`,
+`features/manual-flashcard-creation.md`, `features/mcp-flashcards-tool.md`, `features/site-navigation.md` and
+`features/user-login-and-logout.md`.
+
+Lint before: 20 errors (sources and code references to the removed migrations and scripts, and to `NpgsqlSource`)
+and 26 stale pages. Lint after: 0 errors; 17 warnings, all `discrepancy-open`, as before.
+
+Discrepancies: none new. One existing discrepancy on `architecture/ci-cd-and-startup.md` narrowed: the README's
+database integration tests claim is now true.
+
+Unverified: nothing new. How the deployed database is set up is deliberately not recorded in the wiki.

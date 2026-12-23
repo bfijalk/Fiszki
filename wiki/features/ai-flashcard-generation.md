@@ -44,7 +44,7 @@ sources:
   - Fiszki.Tests/Services/AiGeneration/FlashcardProposalGeneratorTests.cs
   - Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature
   - openspec/specs/ai-generation-availability/spec.md
-verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 

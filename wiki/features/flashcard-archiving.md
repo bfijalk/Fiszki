@@ -13,14 +13,16 @@ sources:
   - Fiszki.Services/Models/FlashcardSummaryDto.cs
   - Fiszki.Database/Entities/Flashcard.cs
   - Fiszki.Database/Configurations/FlashcardConfiguration.cs
-  - Fiszki.Database/Migrations/20261124100000_AddFlashcardArchivedAt.cs
-  - docs/migrations/20261124100000_AddFlashcardArchivedAt.sql
   - Fiszki.Tests/Services/FlashcardArchivingTests.cs
   - Fiszki.FunctionalTests/Features/FlashcardArchiving.feature
   - Fiszki.FunctionalTests/PageObjects/FlashcardsPage.cs
   - Fiszki.FunctionalTests/Steps/FlashcardArchivingSteps.cs
   - docs/TEST_SELECTORS.md
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+  - Fiszki.Database/Migrations/20261223132210_InitialCreate.cs
+  - docs/migrations/20261223132210_InitialCreate.sql
+  - Fiszki.DatabaseTests/FlashcardQueryTests.cs
+  - Fiszki.DatabaseTests/LeaderboardQueryTests.cs
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -133,10 +135,11 @@ For developers. Layers and wiring: [[application-layers]].
 - **Data:** `Fiszki.Database/Entities/Flashcard.cs` `Flashcard` has a nullable `ArchivedAt` (column `archived_at`,
   `Fiszki.Database/Configurations/FlashcardConfiguration.cs` `Configure`). A flashcard is archived when it is not
   null; restoring sets it back to null. There is no history of archive events, only the current value. See
-  [[flashcard-entity]]. Migration: `Fiszki.Database/Migrations/20261124100000_AddFlashcardArchivedAt.cs`
-  (hand-written, because `dotnet ef` is not usable in this repository) and the equivalent idempotent script
-  `docs/migrations/20261124100000_AddFlashcardArchivedAt.sql`. The application does **not** apply migrations, so the
-  column must exist before the new code runs, see [[ci-cd-and-startup]].
+  [[flashcard-entity]]. The column is part of the single migration
+  `Fiszki.Database/Migrations/20261223132210_InitialCreate.cs` and its idempotent script
+  `docs/migrations/20261223132210_InitialCreate.sql`. It first came as a hand-written PostgreSQL migration with
+  change `add-flashcard-archiving` (2026-11-24), which change `move-database-to-azure-sql` replaced. The
+  application does **not** apply migrations, so the schema must exist before the code runs, see [[database]].
 - **Service:** `Fiszki.Services/Interfaces/IFlashcardService.cs` and `Fiszki.Services/Services/FlashcardService.cs`:
   `ArchiveAsync` and `RestoreAsync` look the card up by id **and** user id and quietly do nothing when it is
   missing, foreign or already in the target state (archive keeps the first `ArchivedAt` and both set `UpdatedAt`).
@@ -169,8 +172,11 @@ For developers. Layers and wiring: [[application-layers]].
   lists, the summary, the rounding and the effect of deleting an archived card. They run on the in-memory provider.
 - **Not tested:** the exact percentages 25, 66 and 33 through the UI (the scenarios compare with what they remembered; the
   rounding itself is a unit test), the error states of archive and restore, and the 100-card cap of the Archived view.
-  No automated test runs the queries on PostgreSQL; the migration and the archive, restore, delete and ranking queries
-  were run once by hand against PostgreSQL 14 with a throwaway program that is not kept in the repository.
+- **Database tests** against SQL Server in a container run archive, restore, delete and the counts of the summary and
+  of the MCP flashcards tool (`Fiszki.DatabaseTests/FlashcardQueryTests.cs`
+  `ArchiveRestoreAndDelete_ChangeTheListsAndTheSummary`, `McpFlashcardsTool_CountsAllActiveAndArchived_NewestFirst`)
+  and the ranking with archived flashcards (`Fiszki.DatabaseTests/LeaderboardQueryTests.cs`), on every pipeline run.
+  Before change `move-database-to-azure-sql` these queries had been run only once, by hand, against PostgreSQL.
 
 ## Dependencies and side effects
 
@@ -192,6 +198,7 @@ For developers. Layers and wiring: [[application-layers]].
 
 ## Related
 
+- [[database]]
 - [[leaderboard]]
 - [[flashcard-list-and-filters]]
 - [[flashcard-deletion]]

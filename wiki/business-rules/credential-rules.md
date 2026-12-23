@@ -26,7 +26,9 @@ sources:
   - Fiszki.Services/Exceptions/InvalidCurrentPasswordException.cs
   - Components/Pages/Account.razor
   - Fiszki.Tests/Services/PasswordChangeTests.cs
-verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+  - Fiszki.DatabaseTests/EmailUniquenessTests.cs
+  - openspec/specs/user-registration/spec.md
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -59,7 +61,9 @@ Other rules:
   `NewPasswordBreakingARegistrationRule_IsRefused`, `Fiszki.Tests/Services/Validation/ValidatorTests.cs`
   `RegisterUserCommandValidatorTests`).
 - **Email storage.** The email is kept with the letter case the user typed. The comparison for
-  duplicates and for login ignores case, in the code and in the database column, see [[user-entity]].
+  duplicates and for login ignores case, in the code and in the database column (a case-insensitive collation),
+  see [[user-entity]] (`openspec/specs/user-registration/spec.md`, requirement
+  "One account per email address, whatever its letter case").
 - **Login does not say what was wrong.** An unknown email and a wrong password give the same message,
   on both sign-in pages.
 - **The OAuth sign-in applies the same checks as the Login page.** It accepts the same accounts, gives
@@ -107,9 +111,12 @@ Other rules:
   call in `Components/Pages/Login.razor` `HandleLogin` and the OAuth sign-in in
   `Components/Pages/OAuth/SignIn.razor` `SignInAsync` pass the values as typed.
 - Case-insensitive matching: `Fiszki.Services/Services/UserService.cs` `LoginAsync` and
-  `RegisterAsync` compare lower-cased emails. The duplicate test uses the exact same address, so
-  letter case itself is not tested
+  `RegisterAsync` compare lower-cased emails. The unit test for duplicates uses the exact same address
   (`Fiszki.Tests/Services/UserServiceTests.cs` `RegisterAsync_WithExistingEmail_ShouldThrowConflictException`).
+  Letter case is tested against SQL Server: a duplicate in other letter case is refused by the service and by
+  the unique index, and sign-in finds the account whatever the letter case
+  (`Fiszki.DatabaseTests/EmailUniquenessTests.cs` `RegisteringTheSameAddressInOtherLetterCase_IsRefused`,
+  `UniqueIndex_RefusesAnAddressThatDiffersOnlyInLetterCase`, `SignIn_FindsTheAccountWhateverTheLetterCase`).
   The failed-attempt count also ignores letter case (`Fiszki.Services/Services/LoginAttemptLimiter.cs`
   `LoginAttemptLimiter`).
 - Password change: `Fiszki.Services/Validation/ChangePasswordCommandValidator.cs`
@@ -160,6 +167,7 @@ registration validator calls its rules "relaxed". The code wins.
 
 ## Related
 
+- [[database]]
 - [[user-registration]]
 - [[user-login-and-logout]]
 - [[login-throttling]]

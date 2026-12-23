@@ -17,7 +17,8 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/FlashcardsPage.cs
   - docs/TEST_SELECTORS.md
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+  - Fiszki.DatabaseTests/FlashcardQueryTests.cs
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -62,8 +63,9 @@ For analysts. Each rule says how it is backed: **Gherkin** (a `.feature` scenari
    affected. Backed by: unit test
    (`Fiszki.Tests/Services/FlashcardServiceTests.cs` `DeleteAsync_ShouldOnlyAffectSpecifiedCard`).
 9. **Learning progress is deleted with the flashcard.** The database cascades the delete to
-   the flashcard's learning-progress record, see [[learning-progress-entity]]. Backed by: code only
-   (`Fiszki.Database/Configurations/LearningProgressConfiguration.cs` `OnDelete`).
+   the flashcard's learning-progress record, see [[learning-progress-entity]]. Backed by: code
+   (`Fiszki.Database/Configurations/LearningProgressConfiguration.cs` `OnDelete`) and a test against SQL Server
+   (`Fiszki.DatabaseTests/FlashcardQueryTests.cs` `DeletingAFlashcard_DeletesItsLearningProgress`; see [[database]]).
 10. **The page updates immediately.** After a successful deletion the dialog closes, the
     flashcard disappears from the list, and the three counters ("Total Cards", "AI
     Generated", "Manual"), the archived count and the learning progress are re-read from the database. Deleting an
@@ -176,6 +178,7 @@ Older planning notes disagree with the code. The code wins (see SCHEMA, trust hi
 
 ## Related
 
+- [[database]]
 - [[flashcard-list-and-filters]]
 - [[flashcard-archiving]]
 - [[flashcard-ownership]]

@@ -20,7 +20,7 @@ sources:
   - Fiszki.Services/Services/LeaderboardService.cs
   - Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature
   - Components/Pages/GeneratePage.razor.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 

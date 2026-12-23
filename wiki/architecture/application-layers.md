@@ -2,7 +2,7 @@
 title: Application layers and request flow
 type: architecture
 summary: How the Fiszki Blazor Server app is layered (UI, services, database), how the UI reaches services without an HTTP API, the only HTTP endpoints (OAuth, plus /metrics in development and test), the second host that reuses the services (the MCP server), how the user identity flows, which database provider is used, and which layer rules the architecture tests enforce.
-tags: [architecture, layers, blazor, services, dependency-injection, authentication, claims, database, test-mode, no-api, endpoints, oauth, mcp, hosts, architecture-tests, archunit, archunitnet, layer-rules, dependency-rules, namespace-cycles, user-session, telemetry, metrics, outbound-calls]
+tags: [architecture, layers, blazor, services, dependency-injection, authentication, claims, database, sql-server, azure-sql, test-mode, no-api, endpoints, oauth, mcp, hosts, architecture-tests, archunit, archunitnet, layer-rules, dependency-rules, namespace-cycles, user-session, telemetry, metrics, outbound-calls]
 sources:
   - Program.cs
   - Fiszki.Services/DependencyInjection.cs
@@ -20,7 +20,7 @@ sources:
   - Fiszki.Services/Hosting/FiszkiServicesHostOptions.cs
   - AiGeneration/AiGenerationStartup.cs
   - Components/Shared/AiUnavailableReason.razor
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -58,7 +58,7 @@ database for AI assistants; see [[mcp-server]].
  Fiszki.Database (FiszkiDbContext) entities, configurations, migrations
         |
         v
- PostgreSQL (Npgsql)   or   in-memory provider in test mode
+ SQL Server (Azure SQL Database)   or   in-memory provider in test mode
 ```
 
 - **UI and host:** `Program.cs` registers Razor components with interactive server render mode.
@@ -157,13 +157,16 @@ the project references already enforce it.
 
 - **What happens at startup** (database check, test-mode seeding, no migrations) and how the code is
   built and deployed are in [[ci-cd-and-startup]].
-- **Database provider.** In normal runs the app uses PostgreSQL through Npgsql with the
-  connection string `FiszkiDatabase`. In **test mode** it uses an in-memory database named
-  `FiszkiTestDb`. Test mode is on when the environment is `Test`, the `TestMode` setting is
-  true, or the app is started with `--test-mode`. (`Program.cs` `isTestMode`)
+- **Database provider.** In normal runs the app uses SQL Server (Azure SQL Database when deployed)
+  through the EF Core SQL Server provider, with retries on transient failures and the connection string
+  `FiszkiDatabase`. In **test mode** it uses an in-memory database named `FiszkiTestDb`. Test mode is on when
+  the environment is `Test`, the `TestMode` setting is true, or the app is started with `--test-mode`.
+  (`Program.cs` `isTestMode`) The schema, the model conventions and the database tests are in [[database]].
+  Until 2026-12-23 the provider was PostgreSQL through Npgsql.
 
 ## Related
 
+- [[database]]
 - [[flashcard-deletion]]
 - [[authentication-session]]
 - [[ci-cd-and-startup]]

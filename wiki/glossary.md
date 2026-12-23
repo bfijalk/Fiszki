@@ -2,7 +2,7 @@
 title: Glossary
 type: glossary
 summary: Domain terms of the Fiszki project with English synonyms, so that lexical search finds the right page whichever word is used.
-tags: [glossary, terminology, synonyms, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator, architecture-tests, archunit, user-session, oauth, consent, connected-apps, login-throttling, ci-cd, functional-tests, registration, observability, telemetry, metrics, traces, monitoring, prometheus, grafana, tempo, account, own-key, api-key, key-state, fake-model, password-change, ai-availability, logging]
+tags: [glossary, terminology, synonyms, database, sql-server, database-tests, leaderboard, points, masked-email, archive, learned, learning-progress, mcp, ai-assistant, administrator, architecture-tests, archunit, user-session, oauth, consent, connected-apps, login-throttling, ci-cd, functional-tests, registration, observability, telemetry, metrics, traces, monitoring, prometheus, grafana, tempo, account, own-key, api-key, key-state, fake-model, password-change, ai-availability, logging]
 sources:
   - Fiszki.Database/Entities/Flashcard.cs
   - Fiszki.Database/Entities/LearningProgress.cs
@@ -39,7 +39,11 @@ sources:
   - Components/Pages/Account.razor
   - Fiszki.Services/Services/AiGeneration/AiGenerationAvailability.cs
   - Fiszki.Services/Services/AiGeneration/FakeAiGenerationAvailability.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+  - Fiszki.Services/Hosting/DatabaseStartupCheck.cs
+  - database/compose.yaml
+  - Fiszki.DatabaseTests/SqlServerFixture.cs
+  - Fiszki.Database/Configurations/LearningProgressConfiguration.cs
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -63,8 +67,8 @@ translated by the agent before searching.
 | Delete confirmation dialog | confirm deletion, modal | The "Confirm Deletion" dialog shown before a flashcard is deleted | [[flashcard-deletion]] |
 | Permanent deletion | hard delete, remove | The flashcard row is removed; there is no soft delete, trash or undo | [[flashcard-deletion]] |
 | Idempotent deletion | silent no-op, repeated delete | Deleting an unknown or foreign flashcard id does nothing and raises no error | [[flashcard-deletion]], [[flashcard-ownership]] |
-| Cascade delete | cascading | Deleting a parent row removes dependent rows: user to flashcards, flashcard to learning progress | [[flashcard-entity]], [[learning-progress-entity]] |
-| Test mode | in-memory database | Run with an in-memory database instead of PostgreSQL (`Test` environment, `TestMode` setting or `--test-mode`); `test-mode.sh` and the CI job start the website in the Development environment with test mode on, only the in-process tests use the `Test` environment; only in test mode can the fake AI model be used | [[application-layers]], [[ci-cd-and-startup]], [[ai-generation-availability]] |
+| Cascade delete | cascading, ClientCascade | Deleting a parent row removes dependent rows: user to flashcards, flashcard to learning progress; a user's learning progress goes in the database through their flashcards, because SQL Server refuses a second cascade path | [[flashcard-entity]], [[learning-progress-entity]], [[database]] |
+| Test mode | in-memory database | Run with an in-memory database instead of SQL Server (`Test` environment, `TestMode` setting or `--test-mode`); `test-mode.sh` and the CI job start the website in the Development environment with test mode on, only the in-process tests use the `Test` environment; only in test mode can the fake AI model be used | [[application-layers]], [[ci-cd-and-startup]], [[ai-generation-availability]] |
 | Proposal | suggestion, generated card, candidate | A flashcard suggested by the AI that is not saved until the user accepts and saves it; it has a front, a back, an example and notes | [[ai-flashcard-generation]], [[generation-job-flow]] |
 | Source text | input text, topic text | The text, 50 to 5000 characters, typed on the Generate page; the prompt uses it as a topic | [[ai-flashcard-generation]] |
 | Maximum cards | max cards, card limit | Upper limit of proposals to request, 1 to 50, default 20 | [[ai-flashcard-generation]] |
@@ -148,3 +152,7 @@ translated by the agent before searching.
 | Monitoring stack | Prometheus, Tempo, Loki, Grafana, monitoring/, compose, docker, podman | The local containers in `monitoring/` that collect metrics, traces and logs and show them; started with one compose command, reachable on 127.0.0.1 only | [[local-observability]] |
 | OTLP endpoint | OTEL_EXPORTER_OTLP_ENDPOINT, http-telemetry, telemetry launch profile | Where an application sends its traces; setting it (the `http-telemetry` launch profile, `test-mode.sh`) is also what turns tracing on, so CI and the default `http` profile send none | [[local-observability]] |
 | Fiszki dashboard | Grafana dashboard, home dashboard | The provisioned Grafana dashboard of the local stack: traffic by route, circuits, SignalR, UI events, outgoing calls, MCP operations, runtime and recent traces | [[local-observability]] |
+| Database | SQL Server, Azure SQL, Azure SQL Database, connection string, `FiszkiDatabase` | Where both applications keep their data: Azure SQL Database when deployed, SQL Server in a container locally (`database/compose.yaml`) and in the database tests, the in-memory provider in test mode; PostgreSQL until 2026-12-23 | [[database]], [[application-layers]] |
+| Schema script | idempotent script, migration script, `docs/migrations`, InitialCreate | The idempotent SQL script of every migration, applied by hand because neither the applications nor the pipeline apply migrations; needs `QUOTED_IDENTIFIER` on (`sqlcmd -I`) | [[database]], [[ci-cd-and-startup]] |
+| Database start check | DatabaseReachable, DatabaseUnreachable, startup check | The background check after an application starts: retries for up to two minutes, logs the database as reachable or once as unreachable, and never delays the start | [[database]], [[application-logging]] |
+| Database tests | Fiszki.DatabaseTests, Testcontainers, SQL Server tests, integration tests against the database | Tests that start SQL Server in a container and run the migration and the queries the in-memory provider cannot show; a step of the Unit Tests job | [[database]], [[ci-cd-and-startup]] |

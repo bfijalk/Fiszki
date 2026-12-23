@@ -2,11 +2,14 @@
 title: User entity
 type: data-model
 summary: The users table and User entity: fields, the case-insensitive unique email, role and active flag, card counters, the encrypted own OpenRouter key and its last four characters, relations and delete cascade, how the OAuth tables refer to a user, and which fields the application (website, OAuth server, MCP server, Account page) actually uses or changes.
-tags: [user, users, entity, table, database, email, unique, citext, role, admin, administrator, active, inactive, counters, password-hash, password-change, openrouter-key, own-key, encrypted, last-four, account, cascade, leaderboard, mcp, oauth, openiddict, subject, authorizations, tokens, connected-apps]
+tags: [user, users, entity, table, database, sql-server, email, unique, collation, case-insensitive, citext, role, admin, administrator, active, inactive, counters, password-hash, password-change, openrouter-key, own-key, encrypted, last-four, account, cascade, leaderboard, mcp, oauth, openiddict, subject, authorizations, tokens, connected-apps]
 sources:
   - Fiszki.Database/Entities/User.cs
   - Fiszki.Database/Configurations/UserConfiguration.cs
-  - Fiszki.Database/Migrations/20251014085238_InitialCreate.cs
+  - Fiszki.Database/Migrations/20261223132210_InitialCreate.cs
+  - Fiszki.Database/UtcDateTimeConverter.cs
+  - Fiszki.Database/Configurations/LearningProgressConfiguration.cs
+  - Fiszki.DatabaseTests/EmailUniquenessTests.cs
   - Fiszki.Services/Models/UserDto.cs
   - Fiszki.Services/Interfaces/IUserService.cs
   - Fiszki.Services/Services/UserService.cs
@@ -22,14 +25,12 @@ sources:
   - Components/Pages/OAuth/SignIn.razor
   - Components/Pages/OAuth/Consent.razor
   - Fiszki.Database/FiszkiDbContext.cs
-  - Fiszki.Database/Migrations/20261203142455_AddOpenIddict.cs
   - README.md
-  - Fiszki.Database/Migrations/20261222140740_AddUserOpenRouterKey.cs
   - Fiszki.Services/Services/UserOpenRouterKeyService.cs
   - Fiszki.Services/Services/UserSecretProtector.cs
   - Fiszki.Services/Services/AiGeneration/AiGenerationAvailability.cs
   - Components/Pages/Account.razor
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -45,38 +46,40 @@ records.
 
 | Field | Type | Constraints | Meaning |
 |---|---|---|---|
-| `Id` | GUID (`uuid`) | primary key | User identifier; becomes the user id on every flashcard |
-| `Email` | `citext` | required, **unique** | Login name; compared ignoring letter case by the database |
-| `PasswordHash` | `text` | required | BCrypt hash of the password; never returned by the service |
-| `Role` | enum stored as `text` (`Basic`, `Admin`) | required | Account role; default `Basic` |
-| `IsActive` | `boolean` | required | Whether the account may sign in; default true |
-| `TotalCardsGenerated` | `integer` | required | Intended count of AI cards generated |
-| `TotalCardsAccepted` | `integer` | required | Intended count of AI cards accepted |
-| `CreatedAt` | `timestamp with time zone` | column `created_at` | Creation time (UTC) |
-| `UpdatedAt` | `timestamp with time zone` | column `updated_at` | Last change time (UTC) |
-| `OpenRouterKeyEncrypted` | `text` | nullable | The user's own OpenRouter API key, encrypted (base64 of version, nonce, ciphertext, tag); null when none is saved |
-| `OpenRouterKeyLastFour` | `character varying(4)` | nullable | The last four characters of that key, for showing it as `sk-or-v1-...ab12`; null when none is saved |
+| `Id` | GUID (`uniqueidentifier`) | primary key | User identifier; becomes the user id on every flashcard |
+| `Email` | `nvarchar(255)`, collation `SQL_Latin1_General_CP1_CI_AS` | required, **unique** | Login name; compared ignoring letter case by the database |
+| `PasswordHash` | `nvarchar(max)` | required | BCrypt hash of the password; never returned by the service |
+| `Role` | enum stored as `nvarchar(max)` (`Basic`, `Admin`) | required | Account role; default `Basic` |
+| `IsActive` | `bit` | required | Whether the account may sign in; default true |
+| `TotalCardsGenerated` | `int` | required | Intended count of AI cards generated |
+| `TotalCardsAccepted` | `int` | required | Intended count of AI cards accepted |
+| `CreatedAt` | `datetime2` | column `created_at` | Creation time (UTC; read back as UTC, see [[database]]) |
+| `UpdatedAt` | `datetime2` | column `updated_at` | Last change time (UTC) |
+| `OpenRouterKeyEncrypted` | `nvarchar(max)` | nullable | The user's own OpenRouter API key, encrypted (base64 of version, nonce, ciphertext, tag); null when none is saved |
+| `OpenRouterKeyLastFour` | `nvarchar(4)` | nullable | The last four characters of that key, for showing it as `sk-or-v1-...ab12`; null when none is saved |
 
-The email column is unique through an index
-(`Fiszki.Database/Configurations/UserConfiguration.cs` `Configure`) and its type `citext` is a
-PostgreSQL case-insensitive text type, so "A@x.com" and "a@x.com" are the same address in the
-database. The service passes the data to pages as a DTO without the hash
+The email column is unique through an index and has an explicit case-insensitive collation
+(`Fiszki.Database/Configurations/UserConfiguration.cs` `EmailCollation`, `EmailMaxLength`), so "A@x.com" and
+"a@x.com" are the same address in the database, whatever collation the database was created with. Its length,
+255, is the registration limit; SQL Server cannot index an unlimited column
+(`Fiszki.DatabaseTests/EmailUniquenessTests.cs` `UniqueIndex_RefusesAnAddressThatDiffersOnlyInLetterCase`).
+Until change `move-database-to-azure-sql` (2026-12-23) the column was PostgreSQL's case-insensitive `citext`. The service passes the data to pages as a DTO without the hash
 (`Fiszki.Services/Models/UserDto.cs` `UserDto`).
 
 ## Relations
 
 - **Flashcards:** one user, many flashcards. Deleting the user deletes their flashcards, see
   [[flashcard-entity]].
-- **Learning progress:** one user, many records. Deleting the user deletes them, see
-  [[learning-progress-entity]].
+- **Learning progress:** one user, many records. Deleting the user deletes them. In the database this happens
+  through the user's flashcards, because the direct foreign key is `ClientCascade` (SQL Server refuses a second
+  cascade path), and EF also deletes tracked entries directly. See [[learning-progress-entity]] and [[database]].
 - **OAuth authorizations and tokens (no foreign key).** The OpenIddict tables of the OAuth server
   (`OpenIddictAuthorizations`, `OpenIddictTokens`, next to `OpenIddictApplications` and
   `OpenIddictScopes`) live in the same database (`Fiszki.Database/FiszkiDbContext.cs` `OnModelCreating`,
   `UseOpenIddict`). They name a user only by the user id written as text in their `Subject` column;
-  there is no foreign key to `users` (`Fiszki.Database/Migrations/20261203142455_AddOpenIddict.cs`
+  there is no foreign key to `users` (`Fiszki.Database/Migrations/20261223132210_InitialCreate.cs`
   `Up`). The database therefore does not check that the subject is an existing user, and deleting a
-  user would not remove that user's authorizations and tokens (no code deletes users). The migration
-  does not change the `users` table. The Connected apps page finds a user's apps by this subject
+  user would not remove that user's authorizations and tokens (no code deletes users). The Connected apps page finds a user's apps by this subject
   (`OAuth/ConnectedApps/ConnectedAppsService.cs` `ListAsync`), see [[connected-apps]]; the tables
   themselves are described in [[oauth-authorization]].
 
@@ -152,6 +155,7 @@ differs in form. The code wins.
 
 ## Related
 
+- [[database]]
 - [[user-registration]]
 - [[user-login-and-logout]]
 - [[credential-rules]]

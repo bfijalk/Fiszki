@@ -29,7 +29,7 @@ sources:
   - test-mode.sh
   - appsettings.Test.json
   - .github/workflows/ci-cd.yml
-verified_commit: c01deaa9105adfdcbf984dabd41d409168857174
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 

@@ -17,6 +17,7 @@ sources:
   - Fiszki.McpServer.Tests/AuthenticationTests.cs
   - Fiszki.McpServer.Tests/CallerTests.cs
   - Fiszki.McpServer.Tests/ScopeAndErrorTests.cs
+  - Fiszki.Services/Hosting/DatabaseStartupCheck.cs
   - Fiszki.McpServer.Tests/ConfigurationTests.cs
   - Fiszki.McpServer.Tests/StructuredContentTests.cs
   - Fiszki.McpServer.Tests/ViewTests.cs
@@ -30,7 +31,7 @@ sources:
   - Fiszki.Services/Hosting/FiszkiServicesHostOptions.cs
   - Fiszki.McpServer.Tests/OpenRouterSettingsTests.cs
   - Fiszki.McpServer.Tests/LoggingTests.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
 confidence: high
 ---
 
@@ -61,7 +62,7 @@ own deploy job, and it reads the same database through the same services (see "I
    views (MCP Apps resources)               Tools/FiszkiResources.cs, ui/*.html
         |  direct calls, as the website does
         v
- Fiszki.Services  ->  Fiszki.Database  ->  PostgreSQL (in-memory in the Test environment)
+ Fiszki.Services  ->  Fiszki.Database  ->  SQL Server (in-memory in the Test environment)
 ```
 
 - **Endpoint.** One MCP endpoint at `/mcp`, stateless Streamable HTTP, protected by
@@ -119,8 +120,8 @@ The MCP server only validates them
 
 ### Data: the same services as the website
 
-`Fiszki.McpServer/Program.cs` registers `FiszkiDbContext` (PostgreSQL, or the in-memory database
-`FiszkiMcpTestDb` in the `Test` environment) and calls `AddFiszkiServices`, like the website, so the
+`Fiszki.McpServer/Program.cs` registers `FiszkiDbContext` (SQL Server with retries on transient failures, or
+the in-memory database `FiszkiMcpTestDb` in the `Test` environment; see [[database]]) and calls `AddFiszkiServices`, like the website, so the
 ranking, points, masking and access rules cannot drift apart. It passes the default host options
 (`Fiszki.Services/Hosting/FiszkiServicesHostOptions.cs` `FiszkiServicesHostOptions`), so it never uses the
 fake AI model; the AI and own-key services are registered but never called, and neither a missing OpenRouter
@@ -128,7 +129,8 @@ key nor a missing encryption key stops it from starting
 (`Fiszki.McpServer.Tests/OpenRouterSettingsTests.cs` `InProduction_WithoutOpenRouterKeys_TheServerStartsAndAnswers`). The tools call `ILeaderboardService`
 (see [[leaderboard]]) and `IUserFlashcardsService` (see [[mcp-flashcards-tool]]), and the caller check
 calls `IUserService`. No code of the server queries the database itself; only `Program.cs` registers
-the context and checks the connection at startup. An architecture test enforces this, and also that
+the context and, outside the Test environment, the database check that runs after the start
+(`Fiszki.Services/Hosting/DatabaseStartupCheck.cs` `AddDatabaseStartupCheck`). An architecture test enforces this, and also that
 the server never uses the website's code (`Fiszki.ArchitectureTests/LayerTests.cs`
 `Hosts_do_not_read_or_write_data_themselves`, `MCP_server_does_not_depend_on_the_website`; see
 [[application-layers]]). The server never adds migrations; a schema change must reach the database
@@ -203,6 +205,7 @@ content against the schema from `tools/list` with a small checker (required prop
 
 ## Related
 
+- [[database]]
 - [[mcp-leaderboard-tool]]
 - [[mcp-flashcards-tool]]
 - [[application-layers]]
