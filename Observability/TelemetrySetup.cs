@@ -64,9 +64,6 @@ public static class TelemetrySetup
     public static readonly string[] BlazorSources =
         ["Microsoft.AspNetCore.Components", "Microsoft.AspNetCore.Components.Server.Circuits"];
 
-    /// <summary>PostgreSQL commands, with the SQL text and parameter placeholders but no parameter values.</summary>
-    public const string NpgsqlSource = "Npgsql";
-
     public static bool IsEnabled(IHostEnvironment environment) =>
         environment.IsDevelopment() || environment.IsEnvironment("Test");
 
@@ -137,7 +134,9 @@ public static class TelemetrySetup
                     options.Filter = context => !context.Request.Path.StartsWithSegments(MetricsPath))
                 .AddHttpClientInstrumentation()
                 .AddSource(BlazorSources)
-                .AddSource(NpgsqlSource)
+                // Database commands with their SQL text and parameter placeholders, never the parameter values: the
+                // stable package cannot record them (change move-database-to-azure-sql, design D6).
+                .AddSqlClientInstrumentation()
                 // Batched in the background: a request never waits for the exporter, and what cannot be sent
                 // (stack not running) is dropped. No enrichment: query values stay redacted, no headers or bodies.
                 .AddOtlpExporter());

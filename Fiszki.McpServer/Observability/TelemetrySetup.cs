@@ -53,9 +53,6 @@ public static class TelemetrySetup
     /// </summary>
     public const string McpSdkTelemetry = "Experimental.ModelContextProtocol";
 
-    /// <summary>PostgreSQL commands, with the SQL text and parameter placeholders but no parameter values.</summary>
-    public const string NpgsqlSource = "Npgsql";
-
     /// <summary>
     /// The standard OpenTelemetry setting for where to send traces. The OTLP exporter reads it from configuration;
     /// here its presence also switches tracing on.
@@ -128,7 +125,10 @@ public static class TelemetrySetup
                 .AddAspNetCoreInstrumentation(options =>
                     options.Filter = context => !context.Request.Path.StartsWithSegments(MetricsPath))
                 .AddHttpClientInstrumentation()
-                .AddSource(McpSdkTelemetry, NpgsqlSource)
+                .AddSource(McpSdkTelemetry)
+                // Database commands with their SQL text and parameter placeholders, never the parameter values: the
+                // stable package cannot record them (change move-database-to-azure-sql, design D6).
+                .AddSqlClientInstrumentation()
                 // Batched in the background: a request never waits for the exporter, and what cannot be sent
                 // (stack not running) is dropped. No enrichment: no headers (so no access token) and no bodies.
                 .AddOtlpExporter());

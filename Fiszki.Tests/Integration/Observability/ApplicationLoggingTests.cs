@@ -50,8 +50,12 @@ public class StartupLoggingTests : IClassFixture<BrokenKeysLoggingWebApplication
         log.Attribute("Problem").Should().NotBeNullOrEmpty("the reason is logged");
         _factory.Logs.Snapshot().Select(l => l.Describe()).Should()
             .NotContain(text => text.Contains("not a key") || text.Contains("too-short"), "no key material is logged");
-        _factory.Logs.Snapshot().Should().Contain(l => l.EventName == "DatabaseReachable" && l.Level == LogLevel.Information,
-            "the database check at startup is logged (the factory's in-memory database can be reached)");
+        // The check runs in the background once the website listens (spec observability, "Start does not wait for
+        // the database"), so its event comes after the start.
+        var reachable = await LogCaptureSetup.WaitForAsync(_factory.Logs, l => l.EventName == "DatabaseReachable");
+        reachable.Should().NotBeNull("the database check at startup is logged (the factory's in-memory database can be reached)");
+        reachable!.Level.Should().Be(LogLevel.Information);
+        _factory.Logs.Snapshot().Should().NotContain(l => l.EventName == "DatabaseUnreachable");
     }
 }
 

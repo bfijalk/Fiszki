@@ -18,8 +18,12 @@ if (isTestEnvironment)
 }
 else
 {
+    // Retries as in the website (change move-database-to-azure-sql, design D1).
     builder.Services.AddDbContext<FiszkiDbContext>(options =>
-        options.UseNpgsql(builder.Configuration.GetConnectionString("FiszkiDatabase")));
+        options.UseSqlServer(builder.Configuration.GetConnectionString("FiszkiDatabase"),
+            sql => sql.EnableRetryOnFailure()));
+    // The same start check and events as the website's, in the background once the server listens (design D5).
+    builder.Services.AddDatabaseStartupCheck();
 }
 // The MCP server never generates flashcards or stores OpenRouter keys, so it passes the default host options.
 builder.Services.AddFiszkiServices(builder.Configuration, new FiszkiServicesHostOptions());
@@ -53,21 +57,6 @@ app.UseMiddleware<ScopeCheckMiddleware>();
 // the MCP authentication handler at /.well-known/oauth-protected-resource/mcp.
 app.MapMcp("/mcp").RequireAuthorization();
 app.MapFiszkiMetrics();
-
-if (!isTestEnvironment)
-{
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<FiszkiDbContext>();
-    // The same startup events as the website's (change add-application-logging, design D7).
-    if (await db.Database.CanConnectAsync())
-    {
-        StartupLog.DatabaseReachable(app.Logger);
-    }
-    else
-    {
-        StartupLog.DatabaseUnreachable(app.Logger);
-    }
-}
 
 app.Run();
 

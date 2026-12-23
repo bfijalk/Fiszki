@@ -95,7 +95,7 @@
                                 <ul class="list-unstyled">
                                     <li class="mb-2"><strong>.NET 10</strong> - Runtime platform</li>
                                     <li class="mb-2"><strong>Entity Framework Core</strong> - ORM</li>
-                                    <li class="mb-2"><strong>PostgreSQL</strong> - Primary database</li>
+                                    <li class="mb-2"><strong>Azure SQL Database</strong> - Primary database</li>
                                     <li class="mb-2"><strong>FluentValidation</strong> - Input validation</li>
                                     <li class="mb-2"><strong>BCrypt</strong> - Password hashing</li>
                                     <li class="mb-2"><strong>Dependency Injection</strong> - IoC container</li>
@@ -173,7 +173,7 @@
                             <div class="mb-4">
                                 <h6 class="fw-bold">3. Data Access Layer (EF Core)</h6>
                                 <p class="ms-3 text-muted">
-                                    <code>Fiszki.Database</code> manages PostgreSQL database interactions through Entity Framework Core with
+                                    <code>Fiszki.Database</code> manages SQL Server database interactions through Entity Framework Core with
                                     code-first migrations and fluent configuration.
                                 </p>
                             </div>
@@ -317,6 +317,7 @@
                                     <li class="mb-1">🔍 <strong>Unit Tests:</strong> Services and validation with xUnit, Moq, and FluentAssertions</li>
                                     <li class="mb-1">🔍 <strong>Integration Tests:</strong> Both applications hosted in memory with an in-memory database</li>
                                     <li class="mb-1">🏛️ <strong>Architecture Tests:</strong> Layer, dependency, and naming rules with ArchUnitNET</li>
+                                    <li class="mb-1">🗄️ <strong>Database Tests:</strong> Migrations and queries against SQL Server in a container</li>
                                     <li class="mb-1">🎭 <strong>E2E Tests (Playwright):</strong> Full application workflows</li>
                                     <li class="mb-1">🧪 <strong>Test Environment:</strong> Isolated test mode with in-memory database</li>
                                     <li class="mb-1">🤖 <strong>Browser Automation:</strong> Real user interaction simulation</li>
@@ -374,13 +375,13 @@
                             <div class="card bg-light border-0">
                                 <div class="card-body">
                                     <h5 class="text-primary mb-3">
-                                        <i class="bi bi-database-fill me-2"></i>PostgreSQL Database
+                                        <i class="bi bi-database-fill me-2"></i>SQL Database
                                     </h5>
                                     <table class="table table-sm table-borderless">
                                         <tbody>
                                             <tr>
                                                 <td class="fw-bold">Service Type:</td>
-                                                <td>Azure Database for PostgreSQL</td>
+                                                <td>Azure SQL Database</td>
                                             </tr>
                                             <tr>
                                                 <td class="fw-bold">Used By:</td>

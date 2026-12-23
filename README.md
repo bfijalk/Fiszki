@@ -4,7 +4,7 @@
 [![Status](https://img.shields.io/badge/status-beta-green)](#project-status)
 [![License](https://img.shields.io/badge/license-MIT-blue)](#license)
 
-> AI-powered flashcard creation and spaced-repetition learning platform built with Blazor Server, PostgreSQL, and OpenRouter integration.
+> AI-powered flashcard creation and spaced-repetition learning platform built with Blazor Server, Azure SQL Database, and OpenRouter integration.
 
 A modern web application that revolutionizes flashcard creation by combining AI assistance with proven spaced repetition techniques. Generate high-quality study materials from your content in seconds, then master them through scientifically-backed learning sessions.
 
@@ -69,8 +69,8 @@ A modern web application that revolutionizes flashcard creation by combining AI 
 ### Backend
 - **.NET 10**: Latest version with modern C# features
 - **Blazor Server**: Server-side rendering with real-time UI updates
-- **Entity Framework Core**: ORM with PostgreSQL provider
-- **PostgreSQL**: Robust, scalable database solution
+- **Entity Framework Core**: ORM with the SQL Server provider
+- **Azure SQL Database**: the database of the deployed applications; SQL Server in a container locally and in the database tests
 - **BCrypt.Net**: Secure password hashing
 
 ### Frontend
@@ -97,7 +97,10 @@ A modern web application that revolutionizes flashcard creation by combining AI 
 
 ### Prerequisites
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- [PostgreSQL 16+](https://www.postgresql.org/download/)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) or Podman, for the local SQL Server. The SQL
+  Server image is published for amd64 only: on Apple Silicon, turn on *Settings* → *General* → *Use Rosetta for
+  x86_64/amd64 emulation on Apple Silicon* in Docker Desktop.
+- The Entity Framework Core tools: `dotnet tool install --global dotnet-ef`
 - [Git](https://git-scm.com/)
 
 ### Installation
@@ -110,24 +113,28 @@ cd Fiszki
 
 2. **Install dependencies**
 ```bash
-dotnet restore
+dotnet restore Fiszki.sln
 ```
 
 3. **Set up the database**
 ```bash
-# Install PostgreSQL (macOS with Homebrew)
-brew install postgresql@16
-brew services start postgresql@16
+# Start SQL Server in a container (localhost:1433, data kept in a named volume)
+docker compose -f database/compose.yaml up -d
 
-# Create database
-createdb fiszki_dev
+# Create the schema of the fiszki_dev database
+dotnet ef database update --project Fiszki.Database/Fiszki.Database.csproj --startup-project Fiszki.csproj
 ```
+
+   The `appsettings.Development.json` files of the website and the MCP server point to this server, with a
+   password used only by this local container. Start the database before the applications: started without it,
+   they run and log that the database cannot be reached, and the website stores its pre-registered OAuth test client
+   only at its next start. Stop the server with `docker compose -f database/compose.yaml stop`; add `down -v` instead
+   to delete its data.
 
 4. **Configure environment variables**
 ```bash
 # Set up user secrets for development
 dotnet user-secrets init
-dotnet user-secrets set "ConnectionStrings:FiszkiDatabase" "Host=localhost;Database=fiszki_dev;Username=your_username"
 
 # Optional: the application's OpenRouter key, used by every user who has not saved their own key
 dotnet user-secrets set "OpenRouter:ApiKey" "your-openrouter-api-key"
@@ -179,7 +186,10 @@ Fiszki/
 │   └── Validation/            # FluentValidation
 ├── Fiszki.Tests/              # Unit tests
 ├── Fiszki.ArchitectureTests/  # Architecture rules (ArchUnitNET)
+├── Fiszki.DatabaseTests/      # Tests against SQL Server in a container (Testcontainers)
 ├── Fiszki.FunctionalTests/    # Integration & E2E tests
+├── database/                  # Local SQL Server (compose file)
+├── docs/migrations/           # Idempotent SQL script of the migrations
 ├── monitoring/                # Local Prometheus, Tempo and Grafana (see Local Monitoring)
 └── wwwroot/                   # Static assets
 ```
@@ -190,15 +200,18 @@ Fiszki/
 
 ### Running Tests
 ```bash
-# Run all tests
-dotnet test
+# Run all tests (the database tests need Docker, see below)
+dotnet test Fiszki.sln
 
 # Run with coverage
-dotnet test --collect:"XPlat Code Coverage"
+dotnet test Fiszki.sln --collect:"XPlat Code Coverage"
 
 # Run specific test categories
-dotnet test --filter "Category=Unit"
-dotnet test --filter "Category=Integration"
+dotnet test Fiszki.sln --filter "Category=Unit"
+dotnet test Fiszki.sln --filter "Category=Integration"
+
+# Database tests: start SQL Server in a container themselves (Docker must be running)
+dotnet test Fiszki.DatabaseTests
 ```
 
 **Browser tests and AI generation.** Start the website with `./test-mode.sh` (test mode, in-memory database,
@@ -220,8 +233,18 @@ dotnet ef database update --project Fiszki.Database/Fiszki.Database.csproj --sta
 ```
 
 The application does not apply migrations when it starts, and the deployment pipeline does not either.
-Each migration has an idempotent SQL script in `docs/migrations/` that is run by hand against the
-production database **before** the version that needs it is deployed.
+`docs/migrations/` holds one idempotent SQL script of every migration, named after the newest one. It is run by
+hand against the production database **before** the version that needs it is deployed. After adding a migration,
+generate the script again and remove the previous one:
+
+```bash
+dotnet ef migrations script --idempotent --project Fiszki.Database/Fiszki.Database.csproj --startup-project Fiszki.csproj \
+  --output docs/migrations/<newest migration>.sql
+```
+
+Run the script in a tool that has `QUOTED_IDENTIFIER` on, such as the Azure portal's query editor or SSMS; with
+`sqlcmd`, add `-I`. The OAuth tables have filtered indexes, which need it. The database tests check that the
+newest script runs twice on an empty database.
 
 ### Code Quality
 ```bash
@@ -281,7 +304,8 @@ Good to know:
 - In Blazor Server, most of what a test does (clicks, typing, navigation) travels over one SignalR connection,
   not as HTTP requests. Watch the *UI events handled*, *Circuits* and *SignalR* panels; every handled click is
   its own trace (`Event onclick -> ...`).
-- PostgreSQL query spans appear only in local development: test mode uses the in-memory database.
+- Database query spans appear only in local development against the local SQL Server: test mode uses the
+  in-memory database. They show the SQL text with parameter placeholders, never the parameter values.
 - The applications keep working when the stack is not running; the traces and logs they cannot send are dropped.
 - Logs never contain passwords, tokens, codes, keys, flashcard text, source text or AI answers. A user appears
   only by account id and masked email address (`ja***@example.com`).
@@ -317,7 +341,9 @@ destination cannot be reached, the logs are dropped and the application keeps wo
 - **Coverage**: 80%+ for core business logic
 
 ### Integration Tests
-- **Database**: EF Core operations with real PostgreSQL
+- **Database**: `Fiszki.DatabaseTests` runs the migration, the leaderboard and flashcard queries, email uniqueness,
+  dates and the OAuth store against SQL Server in a container that the tests start themselves (Testcontainers),
+  from the same image as `database/compose.yaml`, locally and in CI
 - **API**: Service layer integration
 - **Authentication**: Login/logout workflows
 
@@ -407,6 +433,7 @@ code the pull request's browser tests ran on. If that ruleset is ever relaxed, t
 - **Execution**: Independent job running in parallel after build
 - **Coverage**: 80%+ target for core business logic
 - **Results**: TRX reports and code coverage analysis
+- **Database tests**: the same job runs `Fiszki.DatabaseTests` against SQL Server in a container
 
 ##### 🎭 E2E Testing Stage (Playwright)
 - **Purpose**: Full application workflow validation with real browser automation
@@ -448,7 +475,7 @@ code the pull request's browser tests ran on. If that ruleset is ever relaxed, t
 - **Trigger Strategy**: 
   - **Pull Requests**: Build + unit tests + E2E tests (merge gate), plus an advisory GitHub Copilot code review
   - **Main Branch Merge**: Build + unit tests + deployment to production (E2E tests already passed on the pull request)
-- **Platform**: Azure App Services hosting with PostgreSQL managed database
+- **Platform**: Azure App Services hosting with Azure SQL Database
 - **Testing Framework**: xUnit + Playwright + EF Core InMemory for comprehensive coverage
 - **Monitoring**: Azure Application Insights integration with custom dashboards
 
@@ -468,13 +495,13 @@ The application uses a fully automated CI/CD pipeline:
 
 ### Live Application
 - **Production URL**: Available on Azure App Services
-- **Database**: Azure PostgreSQL managed database
+- **Database**: Azure SQL Database
 - **SSL/TLS**: Automatic HTTPS certificate management
 - **Scaling**: Auto-scaling based on demand
 
 ### Deployment Architecture
 - **App Service**: Blazor Server application hosting
-- **Database**: Azure Database for PostgreSQL
+- **Database**: Azure SQL Database
 - **Storage**: Azure Blob Storage for static assets (planned)
 - **CDN**: Azure CDN for performance optimization (planned)
 
@@ -551,10 +578,9 @@ HTTPS address (for example on `claude.ai` or `vscode.dev`) that the app fetches,
 5 KB limit, no redirects and no connections to private networks. The app must be able to make outbound
 HTTPS requests.
 
-**Migration.** Apply `docs/migrations/20261203142455_AddOpenIddict.sql` to the production database before
-deploying this version. For local development against your own PostgreSQL, apply the migration once
-(`dotnet ef database update ...` as above); without it the website still runs, but the OAuth pages fail
-and the log says which migration is missing.
+**Migration.** The OAuth tables are part of the schema that `docs/migrations/` creates (see Database
+Migrations). Locally, `dotnet ef database update ...` as above creates them; without them the website still
+runs, but the OAuth pages fail and the log points to the migrations.
 
 **Local development.** `appsettings.Development.json` pre-registers the client `fiszki-test-client` with
 the redirect address `http://127.0.0.1/callback` and the resource `http://localhost:5300/mcp`. The
@@ -665,7 +691,7 @@ Tests: `dotnet test Fiszki.McpServer.Tests` (the server in memory with test toke
 ### Data Flow
 1. **UI Layer**: Blazor components handle user interactions
 2. **Service Layer**: Business logic and validation
-3. **Data Layer**: Entity Framework and PostgreSQL
+3. **Data Layer**: Entity Framework Core and SQL Server (Azure SQL Database)
 4. **External APIs**: OpenRouter for AI generation
 
 ### Security Model

@@ -68,7 +68,7 @@ public sealed class FailingLeaderboardFactory : McpServerFactory
     private sealed class ThrowingLeaderboard : ILeaderboardService
     {
         public Task<LeaderboardPageDto> GetAsync(Guid currentUserId, int page = 1, CancellationToken ct = default) =>
-            throw new InvalidOperationException("Npgsql: connection refused to secret-db-host:5432");
+            throw new InvalidOperationException("Microsoft.Data.SqlClient: connection refused to secret-db-host,1433");
     }
 }
 
@@ -88,7 +88,7 @@ public class ErrorTests : IClassFixture<FailingLeaderboardFactory>
         var response = await McpHttp.PostAsync(client, McpServerFactory.Token(me), "tools/call", new { name = "get_leaderboard", arguments = new { } });
 
         var body = await response.Content.ReadAsStringAsync();
-        body.Should().NotContain("Npgsql").And.NotContain("secret-db-host").And.NotContain("InvalidOperationException");
+        body.Should().NotContain("SqlClient").And.NotContain("secret-db-host").And.NotContain("InvalidOperationException");
         var result = (await McpHttp.MessageAsync(response)).GetProperty("result");
         result.GetProperty("isError").GetBoolean().Should().BeTrue();
         result.GetProperty("content")[0].GetProperty("text").GetString()

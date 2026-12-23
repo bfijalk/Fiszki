@@ -16,10 +16,15 @@ public class FiszkiDbContext : DbContext
     public DbSet<Entities.Flashcard> Flashcards => Set<Entities.Flashcard>();
     public DbSet<Entities.LearningProgress> LearningProgress => Set<Entities.LearningProgress>();
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // Every date is UTC in the code, and comes back as UTC from the database (design D3).
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        configurationBuilder.Properties<DateTime?>().HaveConversion<UtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasPostgresExtension("citext");
-        modelBuilder.HasPostgresExtension("pgcrypto"); // enable later if needed for db-generated UUIDs
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FiszkiDbContext).Assembly);
         // OAuth clients, authorizations, scopes and tokens of the OpenIddict authorization server.
         modelBuilder.UseOpenIddict();

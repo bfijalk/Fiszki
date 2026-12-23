@@ -54,8 +54,13 @@ if (isTestMode)
 }
 else
 {
+    // Retries cover a database that takes a while to accept its first connection and transient cloud errors
+    // (change move-database-to-azure-sql, design D1).
     builder.Services.AddDbContext<FiszkiDbContext>(options =>
-        options.UseNpgsql(builder.Configuration.GetConnectionString("FiszkiDatabase")));
+        options.UseSqlServer(builder.Configuration.GetConnectionString("FiszkiDatabase"),
+            sql => sql.EnableRetryOnFailure()));
+    // Checked in the background once the website listens, so the start never waits for the database (design D5).
+    builder.Services.AddDatabaseStartupCheck();
 }
 
 // Register domain services
@@ -99,15 +104,14 @@ app.MapRazorComponents<App>()
 app.MapFiszkiOAuthEndpoints();
 app.MapFiszkiMetrics();
 
-// Database initialization
-try
+// Test mode: the in-memory database is created and seeded before the start, because the browser tests expect the
+// seeded data on their first request. Outside test mode the database is checked in the background (design D5).
+if (isTestMode)
 {
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<FiszkiDbContext>();
-    
-    if (isTestMode)
+    try
     {
-        // For in-memory database, ensure the database is created
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FiszkiDbContext>();
         await db.Database.EnsureCreatedAsync();
         StartupLog.TestDatabaseUsed(app.Logger);
 
@@ -115,25 +119,9 @@ try
         var testDataSeeder = scope.ServiceProvider.GetRequiredService<TestDataSeeder>();
         await testDataSeeder.SeedAsync();
     }
-    else
+    catch (Exception ex)
     {
-        // For PostgreSQL, just check connectivity
-        if (db.Database.CanConnect())
-        {
-            StartupLog.DatabaseReachable(app.Logger);
-        }
-        else
-        {
-            StartupLog.DatabaseUnreachable(app.Logger);
-        }
-    }
-}
-catch (Exception ex)
-{
-    StartupLog.DatabaseInitializationFailed(app.Logger, ex);
-    if (!isTestMode)
-    {
-        throw; // Re-throw for production/development environments
+        StartupLog.DatabaseInitializationFailed(app.Logger, ex);
     }
 }
 
