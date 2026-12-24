@@ -1,0 +1,34 @@
+@* The single confirmation before a running generation or selected proposals are lost (spec ai-flashcard-generation,
+   "Confirmation before unsaved work is lost"; change refresh-generate-page-with-live-progress, design D7). "Stay" is
+   the primary button, so an accidental Enter loses nothing. *@
+
+<div class="modal d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" role="dialog" aria-modal="true"
+     aria-labelledby="confirm-loss-title" data-testid="confirm-loss-dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="confirm-loss-title">
+                    <i class="bi bi-exclamation-triangle text-warning me-2" aria-hidden="true"></i>@Title
+                </h5>
+                <button type="button" class="btn-close" aria-label="Close" @onclick="() => OnStay.InvokeAsync()"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0" data-testid="confirm-loss-message">@Text.Message</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger" @onclick="() => OnConfirm.InvokeAsync()"
+                        data-testid="confirm-loss-confirm">@Text.ConfirmLabel</button>
+                <button type="button" class="btn btn-primary" @onclick="() => OnStay.InvokeAsync()" autofocus
+                        data-testid="confirm-loss-stay">Stay</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ConfirmLossText Text { get; set; } = null!;
+    [Parameter] public EventCallback OnStay { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+
+    private string Title => Text.ConfirmLabel == "Leave page" ? "Leave this page?" : "Discard the flashcards?";
+}

@@ -1,47 +1,50 @@
+@* Editing a proposal (spec ai-flashcard-generation, "Editing a proposal"): a Bootstrap modal like the confirmation
+   dialogs of the Flashcards page. Front and back are required; saving the edit selects the proposal. *@
+
 @if (Proposal != null)
 {
-    <div class="proposal-edit-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;z-index:1050;overflow:auto;">
-        <div class="card shadow-sm mt-5 mb-5" style="min-width:320px;max-width:640px;width:90%;">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <strong>Edit Flashcard</strong>
-                <button type="button" class="btn-close" aria-label="Close" @onclick="Cancel"></button>
-            </div>
-            <div class="card-body">
+    <div class="modal d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" role="dialog" aria-modal="true"
+         aria-labelledby="proposal-edit-title" data-testid="proposal-edit-dialog">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
                 <EditForm Model="_model" OnValidSubmit="Save">
-                    <DataAnnotationsValidator />
-                    <ValidationSummary />
-
-                    <div class="mb-3">
-                        <label class="form-label">Front Side *</label>
-                        <textarea class="form-control" @bind="_model.Front" rows="2"></textarea>
-                        @if (string.IsNullOrWhiteSpace(_model.Front))
-                        {
-                            <div class="text-danger small">Front side is required</div>
-                        }
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="proposal-edit-title">Edit flashcard</h5>
+                        <button type="button" class="btn-close" aria-label="Close" @onclick="Cancel"></button>
                     </div>
-
-                    <div class="mb-3">
-                        <label class="form-label">Back Side *</label>
-                        <textarea class="form-control" @bind="_model.Back" rows="2"></textarea>
-                        @if (string.IsNullOrWhiteSpace(_model.Back))
-                        {
-                            <div class="text-danger small">Back side is required</div>
-                        }
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="edit-front" class="form-label">Front Side *</label>
+                            <textarea id="edit-front" class="form-control" @bind="_model.Front" @bind:event="oninput" rows="2"
+                                      data-testid="edit-front-input"></textarea>
+                            @if (string.IsNullOrWhiteSpace(_model.Front))
+                            {
+                                <div class="text-danger small mt-1">Front side is required</div>
+                            }
+                        </div>
+                        <div class="mb-3">
+                            <label for="edit-back" class="form-label">Back Side *</label>
+                            <textarea id="edit-back" class="form-control" @bind="_model.Back" @bind:event="oninput" rows="2"
+                                      data-testid="edit-back-input"></textarea>
+                            @if (string.IsNullOrWhiteSpace(_model.Back))
+                            {
+                                <div class="text-danger small mt-1">Back side is required</div>
+                            }
+                        </div>
+                        <div class="mb-3">
+                            <label for="edit-example" class="form-label">Example (Optional)</label>
+                            <textarea id="edit-example" class="form-control" @bind="_model.Example" rows="2"></textarea>
+                        </div>
+                        <div class="mb-0">
+                            <label for="edit-notes" class="form-label">Notes (Optional)</label>
+                            <textarea id="edit-notes" class="form-control" @bind="_model.Notes" rows="2"></textarea>
+                        </div>
                     </div>
-
-                    <div class="mb-3">
-                        <label class="form-label">Example (Optional)</label>
-                        <textarea class="form-control" @bind="_model.Example" rows="2"></textarea>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label">Notes (Optional)</label>
-                        <textarea class="form-control" @bind="_model.Notes" rows="2"></textarea>
-                    </div>
-
-                    <div class="d-flex gap-2 justify-content-end">
+                    <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary" @onclick="Cancel">Cancel</button>
-                        <button type="submit" class="btn btn-primary" disabled="@(!CanSave)">Save Changes</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(!CanSave)" data-testid="edit-save-button">
+                            Save Changes
+                        </button>
                     </div>
                 </EditForm>
             </div>
@@ -50,17 +53,20 @@
 }
 
 @code {
-    [Parameter] public FlashcardProposalViewModel Proposal { get; set; } = null!;
+    [Parameter] public FlashcardProposalViewModel? Proposal { get; set; }
     [Parameter] public EventCallback<FlashcardProposalViewModel> OnSave { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
     private FlashcardProposalViewModel _model = new();
+    private Guid? _editedId;
 
     protected override void OnParametersSet()
     {
-        if (Proposal != null)
+        // A copy is taken once per proposal, so a render of the page does not undo what the user typed.
+        if (Proposal != null && Proposal.Id != _editedId)
         {
-            _model = Proposal with { }; // clone
+            _model = Proposal with { };
+            _editedId = Proposal.Id;
         }
     }
 

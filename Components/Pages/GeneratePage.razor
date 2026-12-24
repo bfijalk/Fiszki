@@ -6,99 +6,118 @@
 
 <PageTitle>Generate Flashcards - Fiszki</PageTitle>
 
-<div class="container mt-4">
-    <h4 class="mb-4">Generate Flashcards</h4>
+@* Leaving with a running generation or selected proposals asks first; the browser asks on a reload or a close (spec
+   ai-flashcard-generation, "Confirmation before unsaved work is lost", "Leaving the website with unsaved work"). The
+   lock exists only while there is work to lose, so any other navigation goes on exactly as on the other pages. *@
+@if (_state.HasWorkToLose || _pendingConfirmation is not null)
+{
+    <NavigationLock OnBeforeInternalNavigation="ConfirmLeaveAsync" ConfirmExternalNavigation="true" />
+}
+
+<div class="container mt-4" data-testid="generate-page">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h2 class="text-primary mb-2">
+                <i class="bi bi-stars me-2" aria-hidden="true"></i>Generate Flashcards
+            </h2>
+            <p class="text-muted mb-4">
+                Paste a text and let AI propose flashcards. Pick the ones you like, edit them if needed, and save them to
+                your collection.
+            </p>
+            <hr />
+        </div>
+    </div>
 
     @if (_isCheckingAvailability)
     {
-        <div class="p-4 border rounded bg-light d-flex align-items-center gap-2" data-testid="ai-availability-loading">
-            <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
-            <span>Checking AI generation...</span>
+        <div class="text-center py-5" data-testid="ai-availability-loading">
+            <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
+            <p class="mt-2 mb-0 text-muted">Checking AI generation...</p>
         </div>
     }
     else if (AiUnavailable)
     {
         @* Spec ai-generation-availability, "Generate page when AI generation is not available": no form, only why
            and the way to manual creation. *@
-        <div class="p-4 border rounded bg-light" data-testid="ai-unavailable-notice">
-            <h5 class="mb-2" data-testid="ai-unavailable-heading">AI generation is not available</h5>
-            <p class="mb-2"><AiUnavailableReason Availability="_availability!" /></p>
-            <p class="mb-3" data-testid="ai-unavailable-manual-hint">You can still create flashcards manually.</p>
-            <button type="button" class="btn btn-primary" @onclick="HandleCreateManually" data-testid="create-manually-from-generate-button">
-                <i class="bi bi-plus-circle me-2"></i>Create flashcard manually
-            </button>
+        <div class="card border-warning shadow-sm" data-testid="ai-unavailable-notice">
+            <div class="card-body d-flex gap-3">
+                <i class="bi bi-exclamation-circle text-warning fs-3" aria-hidden="true"></i>
+                <div>
+                    <h5 class="mb-2" data-testid="ai-unavailable-heading">AI generation is not available</h5>
+                    <p class="mb-2"><AiUnavailableReason Availability="_availability!" /></p>
+                    <p class="mb-3 text-muted" data-testid="ai-unavailable-manual-hint">You can still create flashcards manually.</p>
+                    <button type="button" class="btn btn-primary" @onclick="HandleCreateManually" data-testid="create-manually-from-generate-button">
+                        <i class="bi bi-plus-circle me-2" aria-hidden="true"></i>Create flashcard manually
+                    </button>
+                </div>
+            </div>
         </div>
     }
     else
     {
-    <div class="d-flex flex-column gap-4">
-        <SourceInputForm 
-            Value="@_state.Source" 
-            OnChange="HandleSourceChange"
-            OnSubmit="HandleGenerateSubmit"
-            IsGenerating="@(_state.Status == GenerationStatusEnum.Generating)" />
-        
-        @if (_state.Status == GenerationStatusEnum.Idle)
-        {
-            <EmptyState />
-        }
-        else if (_state.ErrorMessage != null)
-        {
-            <ErrorState Message="@_state.ErrorMessage" OnRetry="HandleRetry" OnCreateManually="HandleCreateManually" />
-        }
-        else
-        {
-            <div class="p-4 border rounded bg-light">
-                <p class="mb-0">@GetStatusMessage()</p>
-                @if (_state.Status == GenerationStatusEnum.Generating)
-                {
-                    <div class="progress mt-2" role="progressbar" aria-label="Generating" aria-valuemin="0" aria-valuemax="100">
-                        <div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%"></div>
-                    </div>
-                }
-            </div>
+        <div class="vstack gap-4">
+            <SourceInputForm
+                Value="@_state.Source"
+                OnChange="HandleSourceChange"
+                OnSubmit="HandleGenerateSubmit"
+                IsGenerating="@_state.IsRunning" />
 
-            @if (_state.Proposals.Any())
+            @if (_state.IsRunning)
             {
-                <ProposalsSection 
+                <GenerationProgress
+                    Arrived="@_state.Proposals.Count"
+                    Requested="@_state.RequestedCount"
+                    Elapsed="@_elapsed.Elapsed"
+                    OnCancel="HandleCancelGeneration" />
+            }
+            else if (_state.ErrorMessage != null)
+            {
+                <ErrorState Message="@_state.ErrorMessage" OnRetry="HandleRetry" OnCreateManually="HandleCreateManually" />
+            }
+            else if (GenerationOutcome.HasContent(_state))
+            {
+                <GenerationOutcome
+                    Status="@_state.Status"
+                    BrokeOff="@_state.BrokeOff"
+                    Arrived="@_state.Proposals.Count"
+                    Requested="@_state.RequestedCount"
+                    SavedCount="@_state.SavedCount"
+                    SaveError="@_state.SaveError"
+                    OnRetry="HandleRetry" />
+            }
+            else if (_state.Proposals.Count == 0)
+            {
+                <EmptyState />
+            }
+
+            @if (_state.Proposals.Count > 0)
+            {
+                <ProposalsSection
                     Proposals="@_state.Proposals"
-                    SelectionStats="@GetSelectionStats()"
-                    Disabled="@_state.IsSaving"
+                    SelectionStats="@(new SelectionStats(_state.Proposals.Count, _state.SelectedCount))"
+                    Disabled="@(_state.IsRunning || _state.IsSaving)"
+                    IsSaving="@_state.IsSaving"
                     OnBulkAccept="HandleBulkAccept"
-                    OnBulkReject="HandleBulkReject"
                     OnSaveSelected="HandleSaveSelected"
+                    OnToggleSelected="HandleToggleSelected"
                     OnEdit="HandleProposalEdit" />
             }
-        }
-    </div>
+        </div>
     }
 </div>
 
-@if (_state.Status == GenerationStatusEnum.Generating)
+@if (_pendingConfirmation is { } confirmation)
 {
-    <LoadingOverlay 
-        Visible="true"
-        OnCancel="HandleCancelGeneration" />
+    <ConfirmLossDialog
+        Text="@ConfirmationText(confirmation.Action)"
+        OnStay="() => ResolveConfirmation(false)"
+        OnConfirm="() => ResolveConfirmation(true)" />
 }
 
 @if (_state.ActiveProposalId != null)
 {
-    <ProposalReviewDialog 
+    <ProposalReviewDialog
         Proposal="@_state.Proposals.FirstOrDefault(p => p.Id == _state.ActiveProposalId)"
         OnSave="HandleProposalSave"
         OnCancel="HandleCloseEditDialog" />
-}
-
-@code {
-    private string GetStatusMessage() => _state.Status switch
-    {
-        GenerationStatusEnum.Queued => "Preparing to generate flashcards...",
-        GenerationStatusEnum.Generating => "Generating flashcards...",
-        GenerationStatusEnum.Completed => "Generation completed",
-        GenerationStatusEnum.Failed => "Generation failed",
-        GenerationStatusEnum.Canceled => "Generation canceled",
-        _ => string.Empty
-    };
-    
-    // ...existing code...
 }

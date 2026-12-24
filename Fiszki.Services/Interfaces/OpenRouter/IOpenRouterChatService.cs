@@ -25,6 +25,19 @@ public interface IOpenRouterChatService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Performs a streamed chat completion and returns the parts of the answer as they arrive (change
+    /// refresh-generate-page-with-live-progress, design D1). A refusal before the answer starts throws the same
+    /// exceptions as <see cref="CompleteAsync"/>; an error inside the answer throws
+    /// <see cref="Fiszki.Services.Exceptions.OpenRouter.OpenRouterStreamException"/>; an answer that stalls or breaks
+    /// off throws <see cref="Fiszki.Services.Exceptions.OpenRouter.OpenRouterTransientException"/>. Stopping the
+    /// enumeration or cancelling closes the request, which stops the model.
+    /// </summary>
+    IAsyncEnumerable<ChatStreamChunk> StreamAsync(
+        ChatSession session,
+        ChatCompletionOptions? options = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Asks OpenRouter about an API key through its key-information endpoint, with a short timeout of its own.
     /// Never throws for an OpenRouter or network problem: those give <see cref="KeyCheckOutcome.Unknown"/>.
     /// </summary>

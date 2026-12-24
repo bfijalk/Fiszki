@@ -1,0 +1,13 @@
+.proposals-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: #fff;
+}
+
+@media (min-width: 641px) {
+    /* Below the layout's sticky top row. */
+    .proposals-toolbar {
+        top: 3.5rem;
+    }
+}

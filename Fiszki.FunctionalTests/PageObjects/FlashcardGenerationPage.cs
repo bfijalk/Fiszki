@@ -26,8 +26,7 @@ public class FlashcardGenerationPage : BasePage, IFlashcardGenerationPage
             "textarea", // Most likely match - there should only be one textarea on the page
             "textarea[placeholder*='text']",
             "textarea[rows]",
-            ".form-control textarea",
-            ".mud-input-slot textarea"
+            ".form-control textarea"
         };
 
         ILocator? sourceTextElement = null;
@@ -85,7 +84,8 @@ public class FlashcardGenerationPage : BasePage, IFlashcardGenerationPage
         await maxCardsElement.FillAsync(maxCards.ToString()); // Use FillAsync instead of TypeAsync
     }
 
-    public async Task ClickGenerateFlashcardsAsync()
+    /// <summary>Clicks Generate Flashcards; the flashcards then stream in (see <see cref="WaitForGenerationEndAsync"/>).</summary>
+    public async Task StartGenerationAsync()
     {
         // Look for the Generate Flashcards button
         var selectors = new[]
@@ -111,32 +111,31 @@ public class FlashcardGenerationPage : BasePage, IFlashcardGenerationPage
         generateButton ??= Page.GetByRole(AriaRole.Button, new() { Name = TestConstants.Labels.GenerateFlashcards });
 
         await generateButton.ClickAsync();
-        
-        // Instead of a fixed 30-second wait, wait for generation to actually complete
-        // Look for indicators that generation has finished
-        var generationCompleteSelectors = new[]
-        {
-            "text=/Generated Flashcards \\([0-9]+ of [0-9]+ selected\\)/", // Header showing results
-            "button:has-text('Accept All')", // Accept All button appears
-            "button:has-text('Save Selected')", // Save button appears
-            ".mud-paper:has-text('Example:')" // Actual flashcard content appears
-        };
+    }
 
-        // Wait for any of these indicators with a reasonable timeout
-        var waitTasks = generationCompleteSelectors.Select(selector => 
-            Page.Locator(selector).WaitForAsync(new() { Timeout = TestConstants.Timeouts.FlashcardGenerationWaitMs }));
-        
+    public async Task ClickGenerateFlashcardsAsync()
+    {
+        await StartGenerationAsync();
+        await WaitForGenerationEndAsync();
+    }
+
+    /// <summary>
+    /// The end of a generation is its outcome message, its error or the notice that AI generation is not available.
+    /// The proposals and their header appear while the flashcards stream in, so they do not mark the end (change
+    /// refresh-generate-page-with-live-progress, task 4.5).
+    /// </summary>
+    public async Task WaitForGenerationEndAsync()
+    {
+        var end = Page.Locator(
+            "[data-testid='generation-outcome-message'], [data-testid='generation-error'], [data-testid='ai-unavailable-notice']");
         try
         {
-            // Wait for the first indicator to appear (race condition - whichever comes first)
-            await Task.WhenAny(waitTasks);
-            Console.WriteLine("[FlashcardGeneration] Generation completed - indicators found");
+            await end.First.WaitForAsync(new() { Timeout = TestConstants.Timeouts.FlashcardGenerationWaitMs });
+            Console.WriteLine("[FlashcardGeneration] Generation ended");
         }
         catch (TimeoutException)
         {
-            Console.WriteLine("[FlashcardGeneration] Warning: Generation indicators not found within timeout, proceeding anyway");
-            // Fallback: wait a shorter time to ensure generation has a chance to complete
-            await Page.WaitForTimeoutAsync(5000); // 5 seconds fallback
+            Console.WriteLine("[FlashcardGeneration] Warning: the generation did not end within the timeout");
         }
     }
 

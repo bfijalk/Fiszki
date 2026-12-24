@@ -12,6 +12,15 @@ public enum GenerationFailureKind
     /// <summary>OpenRouter limited the requests.</summary>
     RateLimited,
 
-    /// <summary>Anything else: OpenRouter down, a timeout, a forbidden text, a response that cannot be read.</summary>
+    /// <summary>
+    /// The answer reached its token limit before it was complete (change refresh-generate-page-with-live-progress,
+    /// design D4); the cards completed before it are kept.
+    /// </summary>
+    AnswerCutShort,
+
+    /// <summary>
+    /// Anything else: OpenRouter down, a timeout, a forbidden text, a response that cannot be read, an answer that
+    /// broke off or stalled.
+    /// </summary>
     Other
 }

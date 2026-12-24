@@ -1,31 +1,24 @@
-@using MudBlazor
-
 @* Spec ai-generation-availability, "Failed generation shows an error": the job's error, Try Again, and the way to
-   manual creation. *@
+   manual creation, for a generation that failed before its first flashcard arrived. *@
 
-<MudPaper Class="pa-8 d-flex flex-column align-center gap-4" data-testid="generation-error">
-    <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Large" Color="Color.Error" />
-    <MudText Typo="Typo.h6" Align="Align.Center">Generation Failed</MudText>
-    <MudText Typo="Typo.body1" Align="Align.Center" Color="Color.Error" data-testid="generation-error-message">
-        @Message
-    </MudText>
-    <div class="d-flex flex-wrap gap-2 justify-content-center">
-        <MudButton 
-            Variant="Variant.Outlined" 
-            Color="Color.Primary"
-            OnClick="@(() => OnRetry.InvokeAsync())"
-            data-testid="try-again-button">
-            Try Again
-        </MudButton>
-        <MudButton
-            Variant="Variant.Outlined"
-            Color="Color.Secondary"
-            OnClick="@(() => OnCreateManually.InvokeAsync())"
-            data-testid="error-create-manually-button">
-            Create flashcard manually
-        </MudButton>
+<div class="alert alert-danger mb-0" role="alert" data-testid="generation-error">
+    <div class="d-flex gap-3">
+        <i class="bi bi-exclamation-triangle-fill fs-4" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+            <h5 class="alert-heading">Generation failed</h5>
+            <p class="mb-3" data-testid="generation-error-message">@Message</p>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary" @onclick="() => OnRetry.InvokeAsync()" data-testid="try-again-button">
+                    <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Try Again
+                </button>
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => OnCreateManually.InvokeAsync()"
+                        data-testid="error-create-manually-button">
+                    <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Create flashcard manually
+                </button>
+            </div>
+        </div>
     </div>
-</MudPaper>
+</div>
 
 @code {
     [Parameter, EditorRequired] public string Message { get; set; } = null!;

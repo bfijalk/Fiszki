@@ -1,27 +1,29 @@
-@using Fiszki.Components.Pages.Generate
+@* The source form (spec ai-flashcard-generation, "Source form"): the text with its character count, the language and
+   the maximum number of cards; locked while a generation runs. *@
 
-<!-- Plain HTML version of the source input form (MudBlazor removed) -->
-<div class="p-4 border rounded bg-white" id="source-input-form" data-testid="source-input-form">
-    <div class="d-flex flex-column gap-4">
-        <div>
-            <label for="sourceText" class="form-label">Source Text</label>
-            <textarea id="source-text-input"
-                      class="form-control"
-                      rows="5"
-                      maxlength="5000"
-                      value="@_model.Text"
-                      @oninput="HandleTextInput"
-                      disabled="@IsGenerating"
-                      data-testid="source-text-input"></textarea>
-            <div class="form-text">
-                Enter at least 50 characters of text to generate flashcards from (current: @_model.Text.Length).
-            </div>
+<div class="card shadow-sm" id="source-input-form" data-testid="source-input-form">
+    <div class="card-body">
+        <label for="source-text-input" class="form-label fw-semibold">Source text</label>
+        <textarea id="source-text-input"
+                  class="form-control"
+                  rows="6"
+                  maxlength="@GenerationValidation.MaxSourceLength"
+                  placeholder="Paste a text, an article or your notes: at least @GenerationValidation.MinSourceLength characters"
+                  value="@_model.Text"
+                  @oninput="HandleTextInput"
+                  disabled="@IsGenerating"
+                  data-testid="source-text-input"></textarea>
+        <div class="d-flex flex-column flex-sm-row justify-content-between gap-1 form-text">
+            <span>The AI proposes flashcards from this text; you choose which ones to keep.</span>
+            <span class="@(TextLength < GenerationValidation.MinSourceLength ? "text-danger" : "text-muted") text-nowrap"
+                  data-testid="source-text-counter">@TextLength / @GenerationValidation.MaxSourceLength characters</span>
         </div>
 
-        <div class="d-flex gap-4">
-            <div class="flex-grow-1">
-                <label for="language" class="form-label">Language</label>
-                <select id="language-select" class="form-select" value="@_model.Language" @onchange="HandleLanguageChange" disabled="@IsGenerating" data-testid="language-select">
+        <div class="row g-3 align-items-end mt-1">
+            <div class="col-sm-6 col-lg-4">
+                <label for="language-select" class="form-label">Language</label>
+                <select id="language-select" class="form-select" value="@_model.Language" @onchange="HandleLanguageChange"
+                        disabled="@IsGenerating" data-testid="language-select">
                     <option value="en">English</option>
                     <option value="pl">Polish</option>
                     <option value="es">Spanish</option>
@@ -29,21 +31,22 @@
                     <option value="fr">French</option>
                 </select>
             </div>
-            <div style="width: 180px;">
-                <label for="maxCards" class="form-label">Maximum Cards</label>
-                <input id="max-cards-input" type="number" min="1" max="50" class="form-control" value="@_model.MaxCards" @onchange="HandleMaxCardsChange" disabled="@IsGenerating" data-testid="max-cards-input" />
+            <div class="col-sm-6 col-lg-3">
+                <label for="max-cards-input" class="form-label">Maximum Cards</label>
+                <input id="max-cards-input" type="number" min="1" max="@GenerationValidation.MaxAllowedCards" class="form-control"
+                       value="@_model.MaxCards" @onchange="HandleMaxCardsChange" disabled="@IsGenerating"
+                       data-testid="max-cards-input" />
             </div>
-        </div>
-
-        <div class="d-flex justify-content-end">
-            <button type="button"
-                    class="btn btn-primary"
-                    @onclick="HandleSubmit"
-                    disabled="@(IsGenerating || string.IsNullOrEmpty(_model.Text) || _model.Text.Length < 50)"
-                    id="generate-flashcards-button"
-                    data-testid="generate-flashcards-button">
-                Generate Flashcards
-            </button>
+            <div class="col-lg-5 text-lg-end">
+                <button type="button"
+                        class="btn btn-primary"
+                        @onclick="HandleSubmit"
+                        disabled="@(IsGenerating || TextLength < GenerationValidation.MinSourceLength)"
+                        id="generate-flashcards-button"
+                        data-testid="generate-flashcards-button">
+                    <i class="bi bi-stars me-2" aria-hidden="true"></i>Generate Flashcards
+                </button>
+            </div>
         </div>
     </div>
 </div>
