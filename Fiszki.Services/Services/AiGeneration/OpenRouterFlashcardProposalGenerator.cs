@@ -1,4 +1,8 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Fiszki.Services.Commands;
+using Fiszki.Services.Exceptions;
+using Fiszki.Services.Exceptions.OpenRouter;
 using Fiszki.Services.Interfaces;
 using Fiszki.Services.Interfaces.OpenRouter;
 using Fiszki.Services.Models.Generation;
@@ -9,11 +13,22 @@ namespace Fiszki.Services.Services.AiGeneration;
 
 /// <summary>
 /// Generates flashcard proposals with OpenRouter: the prompt, schema, model and options that generation has always
-/// used, now with the key resolved for the user (design D6). OpenRouter's exceptions are not caught here.
+/// used, with the key resolved for the user (design D6). The answer is streamed and each card is returned as soon as
+/// it is complete (change refresh-generate-page-with-live-progress, design D3). OpenRouter's exceptions are not
+/// caught here.
 /// </summary>
 public sealed partial class OpenRouterFlashcardProposalGenerator : IFlashcardProposalGenerator
 {
     public const string Model = "openai/gpt-4o-mini";
+
+    /// <summary>Tokens allowed for the JSON around the cards (change refresh-generate-page-with-live-progress, D3).</summary>
+    internal const int EnvelopeTokens = 200;
+
+    /// <summary>Tokens allowed per requested card: a card with its example and the JSON around it, with a margin.</summary>
+    internal const int TokensPerCard = 120;
+
+    /// <summary>The answer's token limit for a number of cards, so that a large request is not cut short by it.</summary>
+    internal static int MaxTokensFor(int cards) => EnvelopeTokens + TokensPerCard * cards;
 
     private readonly IOpenRouterChatService _openRouter;
     private readonly ILogger<OpenRouterFlashcardProposalGenerator> _logger;
@@ -24,8 +39,8 @@ public sealed partial class OpenRouterFlashcardProposalGenerator : IFlashcardPro
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<FlashcardProposalDto>> GenerateAsync(
-        StartGenerationCommand command, string? apiKey, CancellationToken ct = default)
+    public async IAsyncEnumerable<FlashcardProposalDto> StreamAsync(
+        StartGenerationCommand command, string? apiKey, [EnumeratorCancellation] CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -89,23 +104,66 @@ public sealed partial class OpenRouterFlashcardProposalGenerator : IFlashcardPro
 
         var options = _openRouter.CreateOptions(builder =>
             builder.WithTemperature(0.7)
-                   .WithMaxTokens(2000)
+                   .WithMaxTokens(MaxTokensFor(command.MaxCards))
                    .WithStructuredSchema(schema));
 
-        var result = await _openRouter.CompleteStructuredAsync<FlashcardGenerationResponse>(session, schema, options, ct);
+        var parser = new FlashcardStreamParser(command.MaxCards);
+        string? finishReason = null;
+        await foreach (var chunk in _openRouter.StreamAsync(session, options, ct))
+        {
+            finishReason = chunk.FinishReason ?? finishReason;
+            foreach (var card in Read(parser, chunk.TextDelta, schema.Name))
+            {
+                yield return new FlashcardProposalDto(Guid.NewGuid(), card.Front, card.Back, card.Example, null);
+            }
+        }
 
-        var proposals = result.Data.Flashcards.Select(fc => new FlashcardProposalDto(
-            Guid.NewGuid(),
-            fc.Front,
-            fc.Back,
-            fc.Example,
-            null
-        )).ToList();
+        if (finishReason == "length")
+        {
+            throw new AiAnswerCutShortException(parser.Count);
+        }
+
+        Complete(parser, schema.Name);
 
         // The length of the source text, never the text: it is user content (change add-log-export, design D7).
-        Log.ProposalsGenerated(_logger, proposals.Count, command.SourceText.Length);
+        Log.ProposalsGenerated(_logger, parser.Count, command.SourceText.Length);
+    }
 
-        return proposals;
+    /// <summary>The cards a part of the answer completed; a part that cannot be read makes the answer unreadable.</summary>
+    private IReadOnlyList<GeneratedFlashcard> Read(FlashcardStreamParser parser, string text, string schemaName)
+    {
+        try
+        {
+            return parser.Append(text);
+        }
+        catch (JsonException ex)
+        {
+            throw Unreadable(ex, schemaName);
+        }
+    }
+
+    private void Complete(FlashcardStreamParser parser, string schemaName)
+    {
+        try
+        {
+            parser.Complete();
+        }
+        catch (JsonException ex)
+        {
+            throw Unreadable(ex, schemaName);
+        }
+    }
+
+    /// <summary>
+    /// A JsonException's message can quote the answer, here the generated flashcards: only where reading stopped goes
+    /// on, never the message or the exception itself (change add-log-export, design D7).
+    /// </summary>
+    private OpenRouterSchemaValidationException Unreadable(JsonException ex, string schemaName)
+    {
+        Log.StreamedAnswerUnreadable(_logger, schemaName, ex.Path, ex.LineNumber, ex.BytePositionInLine);
+        return new OpenRouterSchemaValidationException(
+            $"Failed to read the streamed answer according to schema '{schemaName}'",
+            new[] { $"The answer does not match the schema at {ex.Path ?? "$"}" });
     }
 
     /// <summary>Log events of AI generation (4000 range; change add-log-export, design D5 and D7).</summary>
@@ -115,15 +173,16 @@ public sealed partial class OpenRouterFlashcardProposalGenerator : IFlashcardPro
         [LoggerMessage(EventId = 4009, Level = LogLevel.Debug,
             Message = "OpenRouter generated {Count} proposals from {SourceLength} characters of source text")]
         public static partial void ProposalsGenerated(ILogger logger, int count, int sourceLength);
-    }
-}
 
-/// <summary>
-/// Response model for structured flashcard generation from OpenRouter
-/// </summary>
-public class FlashcardGenerationResponse
-{
-    public required IReadOnlyList<GeneratedFlashcard> Flashcards { get; init; }
+        /// <summary>
+        /// The streamed answer could not be read as flashcards: only where reading stopped, never the answer (change
+        /// refresh-generate-page-with-live-progress, design D8).
+        /// </summary>
+        [LoggerMessage(EventId = 4030, Level = LogLevel.Error,
+            Message = "The streamed answer does not match the schema {SchemaName} at {JsonPath} (line {LineNumber}, byte {BytePosition})")]
+        public static partial void StreamedAnswerUnreadable(ILogger logger, string schemaName, string? jsonPath,
+            long? lineNumber, long? bytePosition);
+    }
 }
 
 /// <summary>

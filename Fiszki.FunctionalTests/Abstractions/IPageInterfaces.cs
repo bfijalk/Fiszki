@@ -31,6 +31,13 @@ public interface IFlashcardGenerationPage : INavigable
     Task EnterSourceTextAsync(string text);
     Task SetMaximumCardsAsync(int maxCards);
     Task ClickGenerateFlashcardsAsync();
+
+    /// <summary>Clicks Generate Flashcards without waiting for the generation to end.</summary>
+    Task StartGenerationAsync();
+
+    /// <summary>Waits until the generation has ended: completed, canceled, broken off, failed or refused.</summary>
+    Task WaitForGenerationEndAsync();
+
     Task ClickAcceptAllAsync();
     Task ClickSaveSelectedAsync();
 }

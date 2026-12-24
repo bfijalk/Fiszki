@@ -172,15 +172,19 @@ public sealed class StructuredResult<T>
 }
 
 /// <summary>
-/// Streaming chunk containing incremental content
+/// One part of a streamed answer (change refresh-generate-page-with-live-progress, design D1): the text it adds, the
+/// reason the answer ended when this is its last part, and the token usage that OpenRouter sends in the last part.
 /// </summary>
 public sealed class ChatStreamChunk
 {
-    public string? TextDelta { get; init; }
-    public string? Role { get; init; }
-    public bool IsComplete { get; init; }
+    /// <summary>The text this part adds to the answer; empty when the part carries only an end or the usage.</summary>
+    public string TextDelta { get; init; } = string.Empty;
+
+    /// <summary>Why the answer ended (<c>stop</c>, <c>length</c>, ...), on the part that ends it; otherwise null.</summary>
     public string? FinishReason { get; init; }
-    public DateTime Timestamp { get; init; } = DateTime.UtcNow;
+
+    /// <summary>The token usage of the whole request, on the part that carries it; otherwise null.</summary>
+    public TokenUsage? Usage { get; init; }
 }
 
 /// <summary>

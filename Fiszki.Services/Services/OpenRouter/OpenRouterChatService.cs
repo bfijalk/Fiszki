@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -125,6 +127,196 @@ public partial class OpenRouterChatService : IOpenRouterChatService
                 new[] { $"The answer does not match the schema at {ex.Path ?? "$"}" },
                 baseResult.RequestId);
         }
+    }
+
+    public async IAsyncEnumerable<ChatStreamChunk> StreamAsync(
+        ChatSession session,
+        ChatCompletionOptions? options = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ValidateSession(session);
+        options ??= new ChatCompletionOptions();
+        options.Stream = true;
+
+        var requestPayload = BuildRequestPayload(session, options);
+        var elapsed = Stopwatch.StartNew();
+        Log.OpenRouterCompletionStarted(_logger, session.Model);
+
+        // Disposing the response closes the connection, which stops the model (OpenRouter's stream cancellation):
+        // whether the caller cancels, stops reading or the answer fails (change
+        // refresh-generate-page-with-live-progress, design D1).
+        var started = await StartStreamAsync(requestPayload, session.ApiKey, elapsed, cancellationToken);
+        using var response = started.Response;
+        await using var body = started.Body;
+        using var reader = new StreamReader(body, Encoding.UTF8);
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        idle.CancelAfter(_options.StreamIdleTimeout);
+
+        TokenUsage? usage = null;
+        string? finishReason = null;
+        while (true)
+        {
+            var line = await ReadStreamLineAsync(reader, idle, elapsed, cancellationToken);
+
+            // Blank lines separate events; lines starting with ':' are keep-alive comments such as
+            // ": OPENROUTER PROCESSING", and other fields (event:, id:) are not used. None of them proves that the
+            // answer moves on, so none restarts the idle timeout.
+            if (!line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            idle.CancelAfter(_options.StreamIdleTimeout);
+            var data = line["data:".Length..].Trim();
+            if (data == "[DONE]")
+            {
+                break;
+            }
+
+            var chunk = ReadStreamChunk(data, elapsed);
+            usage = chunk.Usage ?? usage;
+            finishReason = chunk.FinishReason ?? finishReason;
+            yield return chunk;
+        }
+
+        usage ??= new TokenUsage();
+        Log.OpenRouterCompletionCompleted(_logger, session.Model, elapsed.ElapsedMilliseconds,
+            usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens, finishReason);
+    }
+
+    /// <summary>
+    /// Sends the streamed request and opens its body. A refusal before the answer starts keeps the exceptions of
+    /// <see cref="HandleErrorResponseAsync"/>; anything else that goes wrong is transient.
+    /// </summary>
+    private async Task<(HttpResponseMessage Response, Stream Body)> StartStreamAsync(
+        ChatCompletionRequestDto payload, string apiKey, Stopwatch elapsed, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage? response = null;
+        try
+        {
+            response = await SendRequestAsync(payload, apiKey, cancellationToken, HttpCompletionOption.ResponseHeadersRead);
+            return (response, await response.Content.ReadAsStreamAsync(cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            response?.Dispose();
+            Log.OpenRouterCallCancelled(_logger, elapsed.ElapsedMilliseconds);
+            throw;
+        }
+        catch (Exception ex) when (ex is not OpenRouterException)
+        {
+            response?.Dispose();
+            Log.OpenRouterCallFailed(_logger, ex, elapsed.ElapsedMilliseconds);
+            throw new OpenRouterTransientException("Failed to start the streamed answer", ex, duration: elapsed.Elapsed);
+        }
+    }
+
+    /// <summary>
+    /// The next line of the streamed answer. Turns the caller's cancellation into a logged cancellation, the idle
+    /// timeout into a stalled answer, and a connection that breaks or ends before <c>[DONE]</c> into a broken one.
+    /// </summary>
+    private async Task<string> ReadStreamLineAsync(
+        StreamReader reader, CancellationTokenSource idle, Stopwatch elapsed, CancellationToken cancellationToken)
+    {
+        string? line;
+        try
+        {
+            line = await reader.ReadLineAsync(idle.Token);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            Log.OpenRouterCallCancelled(_logger, elapsed.ElapsedMilliseconds);
+            throw;
+        }
+        catch (Exception ex) when (idle.IsCancellationRequested)
+        {
+            Log.OpenRouterCallFailed(_logger, ex, elapsed.ElapsedMilliseconds);
+            throw new OpenRouterTransientException(
+                $"The streamed answer stalled: no part arrived for {_options.StreamIdleTimeout.TotalSeconds:0.#} seconds",
+                ex, duration: elapsed.Elapsed);
+        }
+        catch (Exception ex)
+        {
+            Log.OpenRouterCallFailed(_logger, ex, elapsed.ElapsedMilliseconds);
+            throw new OpenRouterTransientException("The streamed answer broke off", ex, duration: elapsed.Elapsed);
+        }
+
+        if (line is null)
+        {
+            var ended = new OpenRouterTransientException("The streamed answer ended before it was complete",
+                duration: elapsed.Elapsed);
+            Log.OpenRouterCallFailed(_logger, ended, elapsed.ElapsedMilliseconds);
+            throw ended;
+        }
+
+        return line;
+    }
+
+    /// <summary>
+    /// Reads one part of a streamed answer: its text, its finish reason and the usage. An error inside the answer
+    /// throws with OpenRouter's error code only. Neither the log nor an exception carries the part's text: it is the
+    /// AI model's answer (spec observability, "Streamed flashcards are not logged above Debug").
+    /// </summary>
+    private ChatStreamChunk ReadStreamChunk(string json, Stopwatch elapsed)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new JsonException("A part of the streamed answer is not a JSON object");
+            }
+
+            var text = string.Empty;
+            string? finishReason = null;
+            if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array
+                                                                 && choices.GetArrayLength() > 0)
+            {
+                var choice = choices[0];
+                if (choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object
+                    && delta.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
+                {
+                    text = content.GetString() ?? string.Empty;
+                }
+
+                if (choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String)
+                {
+                    finishReason = reason.GetString();
+                }
+            }
+
+            // OpenRouter ends a stream that failed after it started with a top-level error and finish reason "error".
+            var hasError = root.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null;
+            if (hasError || finishReason == "error")
+            {
+                var errorCode = error.ValueKind == JsonValueKind.Object ? ReadErrorCode(error) : null;
+                Log.OpenRouterStreamErrorReported(_logger, errorCode, elapsed.ElapsedMilliseconds);
+                throw new OpenRouterStreamException(errorCode);
+            }
+
+            var usage = root.TryGetProperty("usage", out var usageElement) && usageElement.ValueKind == JsonValueKind.Object
+                ? new TokenUsage
+                {
+                    PromptTokens = ReadInt(usageElement, "prompt_tokens"),
+                    CompletionTokens = ReadInt(usageElement, "completion_tokens"),
+                    TotalTokens = ReadInt(usageElement, "total_tokens")
+                }
+                : null;
+
+            return new ChatStreamChunk { TextDelta = text, FinishReason = finishReason, Usage = usage };
+        }
+        catch (JsonException ex)
+        {
+            // A JsonException's message can quote the input: only its length and where reading stopped go on.
+            Log.OpenRouterResponseUnreadable(_logger, nameof(ChatStreamChunk), json.Length, ex.Path, ex.LineNumber,
+                ex.BytePositionInLine);
+            throw new OpenRouterFatalException(
+                $"Failed to parse a part of OpenRouter's streamed answer at {ex.Path ?? "$"} (line {ex.LineNumber}, byte {ex.BytePositionInLine})");
+        }
+
+        static int ReadInt(JsonElement element, string name) =>
+            element.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : 0;
     }
 
     /// <summary>How long a key check may take before its outcome is unknown (design D1).</summary>
@@ -298,6 +490,11 @@ public partial class OpenRouterChatService : IOpenRouterChatService
         {
             throw new ArgumentException("Request timeout must be positive", nameof(_options.RequestTimeout));
         }
+
+        if (_options.StreamIdleTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentException("Stream idle timeout must be positive", nameof(_options.StreamIdleTimeout));
+        }
     }
 
     private void ValidateSession(ChatSession session)
@@ -346,7 +543,8 @@ public partial class OpenRouterChatService : IOpenRouterChatService
         );
     }
 
-    private async Task<HttpResponseMessage> SendRequestAsync(ChatCompletionRequestDto payload, string apiKey, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendRequestAsync(ChatCompletionRequestDto payload, string apiKey,
+        CancellationToken cancellationToken, HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead)
     {
         var json = JsonSerializer.Serialize(payload, _jsonOptions);
         var content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -359,11 +557,14 @@ public partial class OpenRouterChatService : IOpenRouterChatService
         using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions") { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
 
-        var response = await _httpClient.SendAsync(request, cancellationToken);
+        var response = await _httpClient.SendAsync(request, completionOption, cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
-            await HandleErrorResponseAsync(response, correlationId);
+            using (response)
+            {
+                await HandleErrorResponseAsync(response, correlationId);
+            }
         }
 
         return response;
@@ -449,17 +650,9 @@ public partial class OpenRouterChatService : IOpenRouterChatService
             using var document = JsonDocument.Parse(body);
             if (document.RootElement.ValueKind == JsonValueKind.Object
                 && document.RootElement.TryGetProperty("error", out var error)
-                && error.ValueKind == JsonValueKind.Object
-                && error.TryGetProperty("code", out var code))
+                && error.ValueKind == JsonValueKind.Object)
             {
-                return code.ValueKind switch
-                {
-                    JsonValueKind.Number => code.GetRawText(),
-                    // A short code such as "rate_limited"; anything long could be text, so it is left out.
-                    JsonValueKind.String when code.GetString() is { Length: <= 64 } text
-                                              && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.') => text,
-                    _ => null,
-                };
+                return ReadErrorCode(error);
             }
         }
         catch (JsonException)
@@ -467,6 +660,24 @@ public partial class OpenRouterChatService : IOpenRouterChatService
             // Not JSON: no code to report.
         }
         return null;
+    }
+
+    /// <summary>The <c>code</c> of an OpenRouter error object, a number or a short string; its message is never read.</summary>
+    private static string? ReadErrorCode(JsonElement error)
+    {
+        if (!error.TryGetProperty("code", out var code))
+        {
+            return null;
+        }
+
+        return code.ValueKind switch
+        {
+            JsonValueKind.Number => code.GetRawText(),
+            // A short code such as "rate_limited"; anything long could be text, so it is left out.
+            JsonValueKind.String when code.GetString() is { Length: <= 64 } text
+                                      && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.') => text,
+            _ => null,
+        };
     }
 
     private static ChatCompletionResult MapToCompletionResult(ChatCompletionResponseDto response, TimeSpan duration)
@@ -553,6 +764,14 @@ public partial class OpenRouterChatService : IOpenRouterChatService
 
         [LoggerMessage(EventId = 4023, Level = LogLevel.Debug, Message = "Sending an OpenRouter request with correlation id {CorrelationId}")]
         public static partial void OpenRouterRequestSent(ILogger logger, string correlationId);
+
+        /// <summary>
+        /// An error inside a streamed answer, after its HTTP status was already 200: only OpenRouter's error code, never
+        /// its message or the answer (change refresh-generate-page-with-live-progress, design D8).
+        /// </summary>
+        [LoggerMessage(EventId = 4029, Level = LogLevel.Warning,
+            Message = "OpenRouter reported an error inside a streamed answer after {ElapsedMs} ms (error code {ErrorCode})")]
+        public static partial void OpenRouterStreamErrorReported(ILogger logger, string? errorCode, long elapsedMs);
     }
 
     /// <summary>Why a key check gave no answer about the key; the names are part of the event (design D2).</summary>

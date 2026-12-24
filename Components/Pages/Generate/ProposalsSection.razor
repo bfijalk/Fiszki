@@ -1,82 +1,36 @@
-@using MudBlazor
+@* The proposals: a sticky action bar over a grid of cards (spec ai-flashcard-generation, "Selecting proposals",
+   "Flashcards appear as they arrive"; change refresh-generate-page-with-live-progress, design D6). *@
 
-<MudPaper Class="pa-4" data-testid="proposals-section">
-    <div class="d-flex flex-column gap-4">
-        <div class="d-flex justify-space-between align-center">
-            <MudText Typo="Typo.h6" data-testid="proposals-header">Generated Flashcards (@SelectionStats.SelectedCount of @SelectionStats.Total selected)</MudText>
-            <div class="d-flex gap-2">
-                <MudButton 
-                    Variant="Variant.Outlined"
-                    Color="Color.Primary"
-                    OnClick="@(() => OnBulkAccept.InvokeAsync())"
-                    Disabled="@(SelectionStats.EditableCount == 0 || Disabled)"
-                    id="accept-all-button"
-                    data-testid="accept-all-button">
-                    Accept All
-                </MudButton>
-                <MudButton 
-                    Variant="Variant.Outlined"
-                    Color="Color.Error"
-                    OnClick="@(() => OnBulkReject.InvokeAsync())"
-                    Disabled="@(SelectionStats.EditableCount == 0 || Disabled)"
-                    id="reject-all-button"
-                    data-testid="reject-all-button">
-                    Reject All
-                </MudButton>
-                <MudButton 
-                    Variant="Variant.Filled"
-                    Color="Color.Primary"
-                    OnClick="@(() => OnSaveSelected.InvokeAsync())"
-                    Disabled="@(SelectionStats.SelectedCount == 0 || Disabled)"
-                    id="save-selected-button"
+<section data-testid="proposals-section">
+    <div class="proposals-toolbar d-flex flex-wrap gap-2 justify-content-between align-items-center py-2 mb-3 border-bottom">
+        <h5 class="mb-0" data-testid="proposals-header">Generated Flashcards (@SelectionStats.SelectedCount of @SelectionStats.Total selected)</h5>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-outline-primary" @onclick="() => OnBulkAccept.InvokeAsync()"
+                    disabled="@(SelectionStats.Total == 0 || Disabled)" id="accept-all-button" data-testid="accept-all-button">
+                <i class="bi bi-check2-all me-1" aria-hidden="true"></i>Accept All
+            </button>
+            <button type="button" class="btn btn-primary" @onclick="() => OnSaveSelected.InvokeAsync()"
+                    disabled="@(SelectionStats.SelectedCount == 0 || Disabled)" id="save-selected-button"
                     data-testid="save-selected-button">
-                    Save Selected (@SelectionStats.SelectedCount)
-                </MudButton>
-            </div>
-        </div>
-
-        <MudDivider />
-
-        <div class="d-flex flex-column gap-2">
-            @foreach (var proposal in Proposals)
-            {
-                <MudPaper Elevation="2" Class="pa-3" data-testid="proposal-item">
-                    <div class="d-flex gap-4">
-                     
-                        
-                        <div class="flex-grow-1">
-                            <div class="d-flex justify-space-between align-center">
-                                <MudText Typo="Typo.subtitle1" data-testid="proposal-front">@proposal.Front</MudText>
-                                <div class="d-flex gap-2">
-                                    @if (!proposal.Rejected)
-                                    {
-                                        <MudIconButton 
-                                            Icon="@Icons.Material.Filled.Edit" 
-                                            OnClick="@(() => OnEditProposal(proposal))"
-                                            Disabled="@Disabled"
-                                            data-testid="edit-proposal-button" />
-                                    }
-                                    <MudIconButton 
-                                        Icon="@(proposal.Rejected ? Icons.Material.Filled.Undo : Icons.Material.Filled.Close)"
-                                        Color="@(proposal.Rejected ? Color.Primary : Color.Error)"
-                                        OnClick="@(() => OnToggleReject(proposal))"
-                                        Disabled="@Disabled"
-                                        data-testid="@(proposal.Rejected ? "undo-reject-button" : "reject-proposal-button")" />
-                                </div>
-                            </div>
-                            <MudText Typo="Typo.body1" Color="@(proposal.Rejected ? Color.Error : Color.Default)" data-testid="proposal-back">
-                                @proposal.Back
-                            </MudText>
-                            @if (!string.IsNullOrEmpty(proposal.Example))
-                            {
-                                <MudText Typo="Typo.body2" Color="Color.Primary" Class="mt-1" data-testid="proposal-example">
-                                    Example: @proposal.Example
-                                </MudText>
-                            }
-                        </div>
-                    </div>
-                </MudPaper>
-            }
+                @if (IsSaving)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                }
+                else
+                {
+                    <i class="bi bi-save me-1" aria-hidden="true"></i>
+                }
+                Save Selected (@SelectionStats.SelectedCount)
+            </button>
         </div>
     </div>
-</MudPaper>
+
+    <div class="row g-3">
+        @foreach (var proposal in Proposals)
+        {
+            <div class="col-12 col-md-6 col-xl-4" @key="proposal.Id">
+                <ProposalCard Proposal="proposal" Disabled="Disabled" OnToggle="OnToggleSelected" OnEdit="OnEdit" />
+            </div>
+        }
+    </div>
+</section>

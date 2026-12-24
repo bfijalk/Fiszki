@@ -1,0 +1,37 @@
+@* One proposal, shown like a flashcard on the Flashcards page, with a checkbox that selects it for saving. *@
+
+<div class="card h-100 shadow-sm proposal-card @(Proposal.Selected ? "border-primary selected" : "")" data-testid="proposal-item">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+        <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="select-@Proposal.Id" checked="@Proposal.Selected"
+                   disabled="@Disabled" @onchange="() => OnToggle.InvokeAsync(Proposal)" data-testid="proposal-checkbox" />
+            <label class="form-check-label small" for="select-@Proposal.Id">@(Proposal.Selected ? "Selected" : "Select")</label>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <small class="text-muted"><i class="bi bi-stars text-primary me-1" aria-hidden="true"></i>AI</small>
+            <button type="button" class="btn btn-sm btn-outline-secondary" title="Edit" aria-label="Edit flashcard"
+                    disabled="@Disabled" @onclick="() => OnEdit.InvokeAsync(Proposal)" data-testid="edit-proposal-button">
+                <i class="bi bi-pencil" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+    <div class="card-body">
+        <small class="text-muted d-block">Question:</small>
+        <div class="fw-semibold mb-2" data-testid="proposal-front">@Proposal.Front</div>
+        <small class="text-muted d-block">Answer:</small>
+        <div class="mb-2" data-testid="proposal-back">@Proposal.Back</div>
+        @if (!string.IsNullOrEmpty(Proposal.Example))
+        {
+            <div class="small text-muted fst-italic border-top pt-2" data-testid="proposal-example">
+                <i class="bi bi-chat-quote me-1" aria-hidden="true"></i>Example: @Proposal.Example
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public FlashcardProposalViewModel Proposal { get; set; } = null!;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<FlashcardProposalViewModel> OnToggle { get; set; }
+    [Parameter] public EventCallback<FlashcardProposalViewModel> OnEdit { get; set; }
+}

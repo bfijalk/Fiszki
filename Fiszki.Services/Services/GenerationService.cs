@@ -9,11 +9,17 @@ using Fiszki.Database;
 using FluentValidation;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Diagnostics;
 
 namespace Fiszki.Services.Services;
 
-public partial class GenerationService : IGenerationService
+/// <summary>
+/// Runs AI generation jobs in memory for one circuit. Each job streams its proposals as they arrive, owns its
+/// cancellation and ends in a final state that nothing overwrites (change refresh-generate-page-with-live-progress,
+/// design D4).
+/// </summary>
+public partial class GenerationService : IGenerationService, IDisposable
 {
     /// <summary>The error shown when OpenRouter limited the requests (spec "Failed generation shows an error").</summary>
     public const string RateLimitedMessage = "Too many requests to the AI service. Please try again in a moment.";
@@ -66,83 +72,90 @@ public partial class GenerationService : IGenerationService
         var resolvedKey = await _availability.ResolveKeyAsync(command.UserId, ct);
         var apiKey = resolvedKey.Key;
 
-        var job = new GenerationJob
-        {
-            Id = Guid.NewGuid(),
-            QueuedAt = DateTime.UtcNow,
-            Status = GenerationStatusEnum.Queued,
-            Command = command
-        };
-
+        var job = new GenerationJob(Guid.NewGuid(), DateTime.UtcNow, command);
         _jobs.TryAdd(job.Id, job);
 
         // The length of the source text, never the text: it is user content (change add-log-export, design D7).
         Log.GenerationQueued(_logger, job.Id, command.UserId, command.SourceText.Length, command.MaxCards,
             resolvedKey.Source);
 
-        _ = Task.Run(async () =>
-        {
-            var elapsed = Stopwatch.StartNew();
-            try
-            {
-                // Only a queued job starts generating: a cancel that came first must not be overwritten (found while
-                // adding the cancel log, change add-application-logging).
-                if (job.Status == GenerationStatusEnum.Queued)
-                {
-                    job.Status = GenerationStatusEnum.Generating;
-                }
-                var proposals = await _generator.GenerateAsync(command, apiKey, ct);
+        // The work runs on the job's own token, never the caller's: only Cancel or the end of the circuit stops it.
+        _ = Task.Run(() => RunAsync(job, apiKey));
 
-                // Logged before the status changes, so whoever sees the job completed also finds its log.
-                Log.GenerationCompleted(_logger, job.Id, command.UserId, proposals.Count, elapsed.ElapsedMilliseconds);
-                job.Proposals = proposals;
-                job.Status = GenerationStatusEnum.Completed;
-            }
-            // Refusals OpenRouter answers on purpose are expected: a Warning without a stack trace (design D7).
-            catch (OpenRouterAuthException)
-            {
-                Refused(job, GenerationFailureKind.KeyRejected, FailedMessage, apiKey, AiCallRefusal.Unauthorized);
-            }
-            catch (OpenRouterInsufficientCreditsException)
-            {
-                Refused(job, GenerationFailureKind.NoCredits, FailedMessage, apiKey, AiCallRefusal.PaymentRequired);
-            }
-            catch (OpenRouterForbiddenException)
-            {
-                Refused(job, GenerationFailureKind.Other, FailedMessage, apiKey, AiCallRefusal.Forbidden);
-            }
-            catch (OpenRouterRateLimitException)
-            {
-                Refused(job, GenerationFailureKind.RateLimited, RateLimitedMessage);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                Log.GenerationCancelled(_logger, job.Id, command.UserId);
-                Fail(job, GenerationFailureKind.Other, FailedMessage);
-            }
-            catch (Exception ex)
-            {
-                Log.GenerationFailedUnexpectedly(_logger, ex, job.Id, command.UserId, GenerationFailureKind.Other);
-                Fail(job, GenerationFailureKind.Other, FailedMessage);
-            }
-        });
-
-        return new GenerationJobDto(job.Id, job.QueuedAt, job.Status);
+        return new GenerationJobDto(job.Id, job.QueuedAt, GenerationStatusEnum.Queued);
     }
 
-    /// <summary>An expected refusal from OpenRouter: logged as a Warning, then the job fails as any other.</summary>
-    private void Refused(GenerationJob job, GenerationFailureKind kind, string message,
-        string? apiKey = null, AiCallRefusal? refusal = null)
+    private async Task RunAsync(GenerationJob job, string? apiKey)
     {
-        Log.GenerationFailed(_logger, job.Id, job.Command.UserId, kind);
-        Fail(job, kind, message, apiKey, refusal);
+        var ct = job.Cancellation.Token;
+        var userId = job.Command.UserId;
+        try
+        {
+            // Only a queued job starts generating: a cancel that came first is final.
+            if (!job.TryStart())
+            {
+                return;
+            }
+
+            await foreach (var proposal in _generator.StreamAsync(job.Command, apiKey, ct))
+            {
+                if (!job.TryAdd(proposal))
+                {
+                    // The job ended meanwhile (a cancel): leaving the loop closes the AI's answer.
+                    return;
+                }
+            }
+
+            // Logged as the state changes, so whoever sees the job completed also finds its log.
+            job.TryFinish(GenerationStatusEnum.Completed, null, null,
+                count => Log.GenerationCompleted(_logger, job.Id, userId, count, job.ElapsedMs));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Cancel made the job final and logged it; this only ends the work.
+            CancelJob(job);
+        }
+        // Refusals OpenRouter answers on purpose, and an answer cut short by its token limit, are expected: a Warning
+        // without a stack trace (design D7 of add-log-export; change refresh-generate-page-with-live-progress, D8).
+        catch (OpenRouterAuthException)
+        {
+            Refused(job, GenerationFailureKind.KeyRejected, FailedMessage, apiKey, AiCallRefusal.Unauthorized);
+        }
+        catch (OpenRouterInsufficientCreditsException)
+        {
+            Refused(job, GenerationFailureKind.NoCredits, FailedMessage, apiKey, AiCallRefusal.PaymentRequired);
+        }
+        catch (OpenRouterForbiddenException)
+        {
+            Refused(job, GenerationFailureKind.Other, FailedMessage, apiKey, AiCallRefusal.Forbidden);
+        }
+        catch (OpenRouterRateLimitException)
+        {
+            Refused(job, GenerationFailureKind.RateLimited, RateLimitedMessage);
+        }
+        catch (AiAnswerCutShortException)
+        {
+            Refused(job, GenerationFailureKind.AnswerCutShort, FailedMessage);
+        }
+        catch (Exception ex)
+        {
+            Fail(job, GenerationFailureKind.Other, FailedMessage,
+                count => Log.GenerationFailedUnexpectedly(_logger, ex, job.Id, userId, GenerationFailureKind.Other, count));
+        }
     }
+
+    /// <summary>An expected refusal: logged as a Warning, then the job fails as any other.</summary>
+    private void Refused(GenerationJob job, GenerationFailureKind kind, string message,
+        string? apiKey = null, AiCallRefusal? refusal = null) =>
+        Fail(job, kind, message, count => Log.GenerationFailed(_logger, job.Id, job.Command.UserId, kind, count),
+            apiKey, refusal);
 
     /// <summary>
-    /// Marks the job failed without any proposals (no sample cards, design D5) and, for a refusal that says something
-    /// about the key, tells the key states (design D4). The caller has logged the failure.
+    /// Marks the job failed, keeping the proposals that arrived before the failure and adding none (no sample cards,
+    /// design D5 of add-account-panel-and-ai-availability), and, for a refusal that says something about the key,
+    /// tells the key states (design D4 there). A job that already ended stays as it is.
     /// </summary>
-    private void Fail(GenerationJob job, GenerationFailureKind kind, string message,
+    private void Fail(GenerationJob job, GenerationFailureKind kind, string message, Action<int> log,
         string? apiKey = null, AiCallRefusal? refusal = null)
     {
         if (apiKey is not null && refusal is { } r)
@@ -150,10 +163,7 @@ public partial class GenerationService : IGenerationService
             _availability.Report(apiKey, r);
         }
 
-        job.Proposals = null;
-        job.FailureKind = kind;
-        job.Error = message;
-        job.Status = GenerationStatusEnum.Failed;
+        job.TryFinish(GenerationStatusEnum.Failed, kind, message, log);
     }
 
     public Task<GenerationStatusDto> GetStatusAsync(Guid jobId, CancellationToken ct = default)
@@ -163,25 +173,40 @@ public partial class GenerationService : IGenerationService
             throw new GenerationException($"Generation job {jobId} not found", GenerationStatusEnum.Failed);
         }
 
-        return Task.FromResult(new GenerationStatusDto(
-            job.Id,
-            job.Status,
-            job.Proposals?.Count ?? 0,
-            job.Proposals,
-            job.Error,
-            job.FailureKind
-        ));
+        return Task.FromResult(job.Snapshot());
     }
 
-    public Task CancelAsync(Guid jobId, CancellationToken ct = default)
+    public Task<GenerationStatusDto?> CancelAsync(Guid jobId, CancellationToken ct = default)
     {
-        if (_jobs.TryGetValue(jobId, out var job))
+        if (!_jobs.TryGetValue(jobId, out var job))
         {
-            job.Status = GenerationStatusEnum.Canceled;
-            Log.GenerationCancelled(_logger, job.Id, job.Command.UserId);
+            return Task.FromResult<GenerationStatusDto?>(null);
         }
 
-        return Task.CompletedTask;
+        CancelJob(job);
+        return Task.FromResult<GenerationStatusDto?>(job.Snapshot());
+    }
+
+    /// <summary>
+    /// Makes a running job final as canceled, logs it, and then cancels its token, which closes the AI's answer.
+    /// The token is cancelled outside the job's lock, because cancellation runs the work's callbacks.
+    /// </summary>
+    private void CancelJob(GenerationJob job)
+    {
+        if (job.TryFinish(GenerationStatusEnum.Canceled, null, null,
+                count => Log.GenerationCancelled(_logger, job.Id, job.Command.UserId, count, job.ElapsedMs)))
+        {
+            job.Cancellation.Cancel();
+        }
+    }
+
+    /// <summary>The circuit ended: its running generations stop, so no answer goes on being written and paid for.</summary>
+    public void Dispose()
+    {
+        foreach (var job in _jobs.Values)
+        {
+            CancelJob(job);
+        }
     }
 
     public async Task<IReadOnlyList<Guid>> SaveProposalsAsync(Guid userId, SaveProposalsCommand command, CancellationToken ct = default)
@@ -210,20 +235,96 @@ public partial class GenerationService : IGenerationService
         return flashcards.Select(f => f.Id).ToList();
     }
 
-    private class GenerationJob
+    /// <summary>
+    /// One generation. Its state and proposals change only under its lock, and a final state (completed, failed,
+    /// canceled) is never left, so a reader always gets a consistent snapshot and a cancel is never overwritten.
+    /// </summary>
+    private sealed class GenerationJob
     {
-        public required Guid Id { get; init; }
-        public required DateTime QueuedAt { get; init; }
-        public GenerationStatusEnum Status { get; set; }
-        public required StartGenerationCommand Command { get; init; }
-        public IReadOnlyList<FlashcardProposalDto>? Proposals { get; set; }
-        public string? Error { get; set; }
-        public GenerationFailureKind? FailureKind { get; set; }
+        private readonly object _gate = new();
+        private readonly Stopwatch _elapsed = Stopwatch.StartNew();
+        private ImmutableList<FlashcardProposalDto> _proposals = ImmutableList<FlashcardProposalDto>.Empty;
+        private GenerationStatusEnum _status = GenerationStatusEnum.Queued;
+        private string? _error;
+        private GenerationFailureKind? _failureKind;
+
+        public GenerationJob(Guid id, DateTime queuedAt, StartGenerationCommand command)
+        {
+            Id = id;
+            QueuedAt = queuedAt;
+            Command = command;
+        }
+
+        public Guid Id { get; }
+        public DateTime QueuedAt { get; }
+        public StartGenerationCommand Command { get; }
+        public CancellationTokenSource Cancellation { get; } = new();
+        public long ElapsedMs => _elapsed.ElapsedMilliseconds;
+
+        private bool IsFinal => _status is GenerationStatusEnum.Completed or GenerationStatusEnum.Failed
+            or GenerationStatusEnum.Canceled;
+
+        public bool TryStart()
+        {
+            lock (_gate)
+            {
+                if (_status != GenerationStatusEnum.Queued)
+                {
+                    return false;
+                }
+                _status = GenerationStatusEnum.Generating;
+                return true;
+            }
+        }
+
+        public bool TryAdd(FlashcardProposalDto proposal)
+        {
+            lock (_gate)
+            {
+                if (IsFinal)
+                {
+                    return false;
+                }
+                _proposals = _proposals.Add(proposal);
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Ends the job unless it already ended; <paramref name="log"/> gets the number of proposals and runs just
+        /// before the state changes.
+        /// </summary>
+        public bool TryFinish(GenerationStatusEnum status, GenerationFailureKind? failureKind, string? error, Action<int> log)
+        {
+            lock (_gate)
+            {
+                if (IsFinal)
+                {
+                    return false;
+                }
+                log(_proposals.Count);
+                _status = status;
+                _failureKind = failureKind;
+                _error = error;
+                _elapsed.Stop();
+                return true;
+            }
+        }
+
+        public GenerationStatusDto Snapshot()
+        {
+            lock (_gate)
+            {
+                return new GenerationStatusDto(Id, _status, _proposals.Count, _proposals, _error, _failureKind,
+                    Command.MaxCards);
+            }
+        }
     }
 
     /// <summary>
     /// Log events of AI generation (4000 range; change add-log-export, design D5 and D7; the catalog of change
-    /// add-application-logging, design D7). Never the source text or the proposals: they are user content.
+    /// add-application-logging, design D7). Never the source text or the proposals: they are user content. A single
+    /// arriving proposal is not logged (change refresh-generate-page-with-live-progress, design D8).
     /// </summary>
     private static partial class Log
     {
@@ -243,18 +344,19 @@ public partial class GenerationService : IGenerationService
             long elapsedMs);
 
         [LoggerMessage(EventId = 4004, Level = LogLevel.Warning,
-            Message = "Generation {JobId} for user {UserId} was refused by OpenRouter: {FailureKind}")]
+            Message = "Generation {JobId} for user {UserId} was refused by OpenRouter or cut short: {FailureKind}, after {ProposalCount} proposals")]
         public static partial void GenerationFailed(ILogger logger, Guid jobId, Guid userId,
-            GenerationFailureKind failureKind);
+            GenerationFailureKind failureKind, int proposalCount);
 
         [LoggerMessage(EventId = 4005, Level = LogLevel.Error,
-            Message = "Generation {JobId} for user {UserId} failed unexpectedly: {FailureKind}")]
+            Message = "Generation {JobId} for user {UserId} failed unexpectedly: {FailureKind}, after {ProposalCount} proposals")]
         public static partial void GenerationFailedUnexpectedly(ILogger logger, Exception exception, Guid jobId,
-            Guid userId, GenerationFailureKind failureKind);
+            Guid userId, GenerationFailureKind failureKind, int proposalCount);
 
         [LoggerMessage(EventId = 4006, Level = LogLevel.Information,
-            Message = "Generation {JobId} for user {UserId} was cancelled")]
-        public static partial void GenerationCancelled(ILogger logger, Guid jobId, Guid userId);
+            Message = "Generation {JobId} for user {UserId} was cancelled after {ProposalCount} proposals in {ElapsedMs} ms")]
+        public static partial void GenerationCancelled(ILogger logger, Guid jobId, Guid userId, int proposalCount,
+            long elapsedMs);
 
         [LoggerMessage(EventId = 4007, Level = LogLevel.Information, Message = "User {UserId} saved {Count} generated flashcards")]
         public static partial void ProposalsSaved(ILogger logger, Guid userId, int count);

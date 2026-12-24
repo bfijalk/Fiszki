@@ -13,6 +13,8 @@ using Fiszki.Tests.Helpers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Moq;
+using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 using Xunit;
 
 namespace Fiszki.Tests.Services;
@@ -49,8 +51,8 @@ public class GenerationServiceTests : IDisposable
             .ReturnsAsync(new ValidationResult());
         KeyIs(AiKeyState.Available);
         _generator
-            .Setup(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new[] { new FlashcardProposalDto(Guid.NewGuid(), "kot", "cat", "Mam kota.", null) });
+            .Setup(g => g.StreamAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(() => Proposals(new FlashcardProposalDto(Guid.NewGuid(), "kot", "cat", "Mam kota.", null)));
     }
 
     public void Dispose() => _dbContext.Dispose();
@@ -65,8 +67,34 @@ public class GenerationServiceTests : IDisposable
 
     private void GeneratorThrows(Exception ex) =>
         _generator
-            .Setup(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(ex);
+            .Setup(g => g.StreamAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(() => Failing(ex));
+
+    private static async IAsyncEnumerable<FlashcardProposalDto> Proposals(params FlashcardProposalDto[] proposals)
+    {
+        foreach (var proposal in proposals)
+        {
+            await Task.Yield();
+            yield return proposal;
+        }
+    }
+
+    private static async IAsyncEnumerable<FlashcardProposalDto> Failing(Exception ex)
+    {
+        await Task.Yield();
+        if (ex is not null)
+        {
+            throw ex;
+        }
+        yield break;
+    }
+
+    private static async IAsyncEnumerable<FlashcardProposalDto> Never(
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        await Task.Delay(Timeout.Infinite, ct);
+        yield break;
+    }
 
     private static StartGenerationCommand Command(Guid? userId = null) => new()
     {
@@ -125,7 +153,7 @@ public class GenerationServiceTests : IDisposable
         status.Status.Should().Be(GenerationStatusEnum.Completed);
         status.Proposals.Should().ContainSingle().Which.Front.Should().Be("kot");
         _availability.Verify(a => a.ResolveKeyAsync(userId, It.IsAny<CancellationToken>()));
-        _generator.Verify(g => g.GenerateAsync(It.Is<StartGenerationCommand>(c => c.UserId == userId), Key, It.IsAny<CancellationToken>()));
+        _generator.Verify(g => g.StreamAsync(It.Is<StartGenerationCommand>(c => c.UserId == userId), Key, It.IsAny<CancellationToken>()));
     }
 
     [Theory]
@@ -140,7 +168,7 @@ public class GenerationServiceTests : IDisposable
 
         (await act.Should().ThrowAsync<AiGenerationUnavailableException>())
             .Which.Availability.Should().Be(new AiAvailability(state, AiKeySource.User));
-        _generator.Verify(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        _generator.Verify(g => g.StreamAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -162,6 +190,7 @@ public class GenerationServiceTests : IDisposable
         { new OpenRouterTransientException("Server error"), GenerationFailureKind.Other, GenerationService.FailedMessage },
         { new OpenRouterSchemaValidationException("Unreadable", new[] { "bad" }), GenerationFailureKind.Other, GenerationService.FailedMessage },
         { new HttpRequestException("API unavailable"), GenerationFailureKind.Other, GenerationService.FailedMessage },
+        { new AiAnswerCutShortException(0), GenerationFailureKind.AnswerCutShort, GenerationService.FailedMessage },
     };
 
     [Theory]
@@ -175,7 +204,7 @@ public class GenerationServiceTests : IDisposable
         status.Status.Should().Be(GenerationStatusEnum.Failed);
         status.FailureKind.Should().Be(kind);
         status.Error.Should().Be(message);
-        status.Proposals.Should().BeNull("no placeholder or sample cards are made");
+        status.Proposals.Should().BeEmpty("no placeholder or sample cards are made");
         status.ProposalsGenerated.Should().Be(0);
     }
 
@@ -212,6 +241,7 @@ public class GenerationServiceTests : IDisposable
         { new OpenRouterForbiddenException("Forbidden"), LogLevel.Warning, false },
         { new OpenRouterTransientException("Server error"), LogLevel.Error, true },
         { new HttpRequestException("API unavailable"), LogLevel.Error, true },
+        { new AiAnswerCutShortException(0), LogLevel.Warning, false },
     };
 
     [Theory]
@@ -272,10 +302,9 @@ public class GenerationServiceTests : IDisposable
     [Fact]
     public async Task CancellingAndSavingProposals_AreLogged()
     {
-        var never = new TaskCompletionSource<IReadOnlyList<FlashcardProposalDto>>();
         _generator
-            .Setup(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .Returns(never.Task);
+            .Setup(g => g.StreamAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((StartGenerationCommand _, string? _, CancellationToken ct) => Never(ct));
         var userId = Guid.NewGuid();
         var job = await _generationService.StartAsync(Command(userId));
         await _generationService.CancelAsync(job.JobId);
@@ -358,10 +387,9 @@ public class GenerationServiceTests : IDisposable
     [Fact]
     public async Task CancelAsync_WithExistingJob_CancelsTheJob()
     {
-        var never = new TaskCompletionSource<IReadOnlyList<FlashcardProposalDto>>();
         _generator
-            .Setup(g => g.GenerateAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .Returns(never.Task);
+            .Setup(g => g.StreamAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((StartGenerationCommand _, string? _, CancellationToken ct) => Never(ct));
         var job = await _generationService.StartAsync(Command());
 
         await _generationService.CancelAsync(job.JobId);
@@ -374,7 +402,7 @@ public class GenerationServiceTests : IDisposable
     {
         var act = () => _generationService.CancelAsync(Guid.NewGuid());
 
-        await act.Should().NotThrowAsync();
+        (await act.Should().NotThrowAsync()).Which.Should().BeNull();
     }
 
     [Theory]
@@ -429,5 +457,252 @@ public class GenerationServiceTests : IDisposable
         var act = () => _generationService.SaveProposalsAsync(userId, new SaveProposalsCommand { Proposals = new List<FlashcardProposalDto>() });
 
         await act.Should().ThrowAsync<ValidationException>().Where(e => e.Message.Contains("Validation failed"));
+    }
+
+    // Streamed generation, Cancel and final states (change refresh-generate-page-with-live-progress, design D4 and D8).
+
+    private readonly Channel<object> _steps = Channel.CreateUnbounded<object>();
+    private CancellationToken _generatorToken;
+
+    /// <summary>The generator yields what the test writes: a proposal, or an exception it then throws.</summary>
+    private void GeneratorFollowsTheScript(bool ignoresCancellation = false) =>
+        _generator
+            .Setup(g => g.StreamAsync(It.IsAny<StartGenerationCommand>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((StartGenerationCommand _, string? _, CancellationToken ct) =>
+            {
+                _generatorToken = ct;
+                return Scripted(ignoresCancellation ? CancellationToken.None : ct);
+            });
+
+    private async IAsyncEnumerable<FlashcardProposalDto> Scripted([EnumeratorCancellation] CancellationToken ct)
+    {
+        await foreach (var step in _steps.Reader.ReadAllAsync(ct))
+        {
+            if (step is Exception ex)
+            {
+                throw ex;
+            }
+            yield return (FlashcardProposalDto)step;
+        }
+    }
+
+    private static FlashcardProposalDto Card(int n) => new(Guid.NewGuid(), $"karta-sekret-{n}", $"answer {n}", $"example {n}", null);
+
+    private async Task<FlashcardProposalDto[]> Write(params int[] numbers)
+    {
+        var cards = numbers.Select(Card).ToArray();
+        foreach (var card in cards)
+        {
+            await _steps.Writer.WriteAsync(card);
+        }
+        return cards;
+    }
+
+    private async Task<GenerationStatusDto> WaitFor(Guid jobId, Func<GenerationStatusDto, bool> condition)
+    {
+        for (var i = 0; i < 300; i++)
+        {
+            var status = await _generationService.GetStatusAsync(jobId);
+            if (condition(status))
+            {
+                return status;
+            }
+            await Task.Delay(10);
+        }
+        throw new TimeoutException("The generation job did not reach the expected state.");
+    }
+
+    private static bool Ended(GenerationStatusDto s) =>
+        s.Status is GenerationStatusEnum.Completed or GenerationStatusEnum.Failed or GenerationStatusEnum.Canceled;
+
+    [Fact]
+    public async Task Proposals_AreVisible_WhileTheJobGenerates_InTheirOrder()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command() with { MaxCards = 5 });
+        var cards = await Write(1, 2);
+
+        var status = await WaitFor(job.JobId, s => s.ProposalsGenerated == 2);
+
+        status.Status.Should().Be(GenerationStatusEnum.Generating);
+        status.Proposals.Should().Equal(cards);
+        status.RequestedCount.Should().Be(5);
+    }
+
+    [Fact]
+    public async Task AGeneration_WithFewerCardsThanRequested_Completes()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command() with { MaxCards = 5 });
+        var cards = await Write(1, 2, 3);
+        _steps.Writer.Complete();
+
+        var status = await WaitFor(job.JobId, Ended);
+
+        status.Status.Should().Be(GenerationStatusEnum.Completed);
+        status.Proposals.Should().Equal(cards);
+        status.RequestedCount.Should().Be(5);
+        status.Error.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AFailurePartWay_KeepsTheProposalsThatArrived()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command());
+        var cards = await Write(1, 2);
+        await _steps.Writer.WriteAsync(new OpenRouterTransientException("The streamed answer broke off"));
+
+        var status = await WaitFor(job.JobId, Ended);
+
+        status.Status.Should().Be(GenerationStatusEnum.Failed);
+        status.FailureKind.Should().Be(GenerationFailureKind.Other);
+        status.Error.Should().Be(GenerationService.FailedMessage);
+        status.Proposals.Should().Equal(cards, "the real cards that arrived are kept, and no sample card is added");
+    }
+
+    [Fact]
+    public async Task AnAnswerCutShort_FailsAsCutShort_KeepingItsProposals()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command());
+        var cards = await Write(1);
+        await _steps.Writer.WriteAsync(new AiAnswerCutShortException(1));
+
+        var status = await WaitFor(job.JobId, Ended);
+
+        status.Status.Should().Be(GenerationStatusEnum.Failed);
+        status.FailureKind.Should().Be(GenerationFailureKind.AnswerCutShort);
+        status.Proposals.Should().Equal(cards);
+    }
+
+    [Fact]
+    public async Task Cancel_StopsTheGenerator_AndReturnsTheProposalsItKept()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command());
+        var cards = await Write(1, 2);
+        await WaitFor(job.JobId, s => s.ProposalsGenerated == 2);
+
+        var cancelled = await _generationService.CancelAsync(job.JobId);
+
+        cancelled!.Status.Should().Be(GenerationStatusEnum.Canceled);
+        cancelled.Proposals.Should().Equal(cards);
+        _generatorToken.IsCancellationRequested.Should().BeTrue("cancelling the job closes the AI's answer");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACanceledJob_GetsNoMoreProposals_AndStaysCanceled_WhateverTheGeneratorDoesNext(bool generatorThrows)
+    {
+        GeneratorFollowsTheScript(ignoresCancellation: true);
+        var job = await _generationService.StartAsync(Command());
+        var cards = await Write(1, 2);
+        await WaitFor(job.JobId, s => s.ProposalsGenerated == 2);
+
+        await _generationService.CancelAsync(job.JobId);
+        await Write(3);
+        if (generatorThrows)
+        {
+            await _steps.Writer.WriteAsync(new OpenRouterTransientException("Server error"));
+        }
+        else
+        {
+            _steps.Writer.Complete();
+        }
+        await Task.Delay(200);
+
+        var status = await _generationService.GetStatusAsync(job.JobId);
+        status.Status.Should().Be(GenerationStatusEnum.Canceled);
+        status.Proposals.Should().Equal(cards);
+        _logger.Collector.GetSnapshot().Should().NotContain(r =>
+            r.Id.Name == "GenerationCompleted" || r.Id.Name == "GenerationFailed" || r.Id.Name == "GenerationFailedUnexpectedly");
+    }
+
+    [Fact]
+    public async Task DisposingTheService_CancelsItsRunningGenerations()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command());
+        await Write(1);
+        await WaitFor(job.JobId, s => s.ProposalsGenerated == 1);
+
+        _generationService.Dispose();
+
+        _generatorToken.IsCancellationRequested.Should().BeTrue();
+        (await _generationService.GetStatusAsync(job.JobId)).Status.Should().Be(GenerationStatusEnum.Canceled);
+    }
+
+    [Fact]
+    public async Task ACancelAfterTwoProposals_IsLoggedWithTheirNumberAndTheDuration_NeverTheirText()
+    {
+        GeneratorFollowsTheScript();
+        var command = Command();
+        var job = await _generationService.StartAsync(command);
+        await Write(1, 2);
+        await WaitFor(job.JobId, s => s.ProposalsGenerated == 2);
+
+        await _generationService.CancelAsync(job.JobId);
+
+        var records = _logger.Collector.GetSnapshot();
+        var cancelled = records.Should().ContainSingle(r => r.Id.Name == "GenerationCancelled").Subject;
+        cancelled.Level.Should().Be(LogLevel.Information);
+        cancelled.GetStructuredStateValue("JobId").Should().Be(job.JobId.ToString());
+        cancelled.GetStructuredStateValue("UserId").Should().Be(command.UserId.ToString());
+        cancelled.GetStructuredStateValue("ProposalCount").Should().Be("2");
+        long.Parse(cancelled.GetStructuredStateValue("ElapsedMs")!).Should().BeGreaterThanOrEqualTo(0);
+        records.Should().NotContain(r => r.Message.Contains("karta-sekret"));
+    }
+
+    [Fact]
+    public async Task ABreakOffAfterTwelveProposals_IsLoggedByItsKindWithTheirNumber()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command() with { MaxCards = 20 });
+        await Write(Enumerable.Range(1, 12).ToArray());
+        await _steps.Writer.WriteAsync(new OpenRouterTransientException("The streamed answer broke off"));
+
+        await WaitFor(job.JobId, Ended);
+
+        var failed = _logger.Collector.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "GenerationFailedUnexpectedly").Subject;
+        failed.Level.Should().Be(LogLevel.Error);
+        failed.GetStructuredStateValue("FailureKind").Should().Be(nameof(GenerationFailureKind.Other));
+        failed.GetStructuredStateValue("ProposalCount").Should().Be("12");
+        _logger.Collector.GetSnapshot().Should().NotContain(r => r.Message.Contains("karta-sekret"));
+    }
+
+    [Fact]
+    public async Task AnAnswerCutShortAfterTwelveProposals_IsAWarningWithTheirNumber()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command() with { MaxCards = 20 });
+        await Write(Enumerable.Range(1, 12).ToArray());
+        await _steps.Writer.WriteAsync(new AiAnswerCutShortException(12));
+
+        await WaitFor(job.JobId, Ended);
+
+        var failed = _logger.Collector.GetSnapshot().Should().ContainSingle(r => r.Id.Name == "GenerationFailed").Subject;
+        failed.Level.Should().Be(LogLevel.Warning);
+        failed.Exception.Should().BeNull();
+        failed.GetStructuredStateValue("FailureKind").Should().Be(nameof(GenerationFailureKind.AnswerCutShort));
+        failed.GetStructuredStateValue("ProposalCount").Should().Be("12");
+    }
+
+    [Fact]
+    public async Task ATwentyCardStream_LogsNothingPerCard()
+    {
+        GeneratorFollowsTheScript();
+        var job = await _generationService.StartAsync(Command() with { MaxCards = 20 });
+        await Write(Enumerable.Range(1, 20).ToArray());
+        _steps.Writer.Complete();
+
+        await WaitFor(job.JobId, Ended);
+
+        var records = _logger.Collector.GetSnapshot();
+        records.Where(r => r.Level >= LogLevel.Information).Select(r => r.Id.Name)
+            .Should().Equal("GenerationQueued", "GenerationCompleted");
+        records.Single(r => r.Id.Name == "GenerationCompleted").GetStructuredStateValue("ProposalCount").Should().Be("20");
+        records.Should().NotContain(r => r.Message.Contains("karta-sekret"));
     }
 }

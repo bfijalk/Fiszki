@@ -668,9 +668,9 @@ public class FlashcardSteps : BaseSteps
         // Wait for the Accept All action to complete
         await pageInstance.WaitForTimeoutAsync(1000);
 
-        // The system uses rejection-based selection, so we need to verify:
+        // Verify that:
         // 1. Header shows all cards are selected (X of X selected)
-        // 2. No cards are visually marked as rejected
+        // 2. Every proposal's checkbox is checked
         // 3. Save Selected button shows the correct count
 
         // Check the header text for selection count
@@ -695,10 +695,15 @@ public class FlashcardSteps : BaseSteps
         var saveButtonText = await saveButtonLocator.TextContentAsync();
         saveButtonText.Should().Contain($"({selectedCount})", "Save Selected button should show the count of selected cards");
         
-        // Verify no cards are visually marked as rejected (rejected cards have error styling)
-        var rejectedCards = pageInstance.Locator(".mud-paper .mud-text-error");
-        var rejectedCount = await rejectedCards.CountAsync();
-        rejectedCount.Should().Be(0, "No cards should be marked as rejected when all are selected");
+        // Every proposal's checkbox is checked (change refresh-generate-page-with-live-progress: a proposal is
+        // selected or not, there is no rejected state any more)
+        var checkboxes = pageInstance.GetByTestId("proposal-checkbox");
+        var checkboxCount = await checkboxes.CountAsync();
+        checkboxCount.Should().Be(totalCount, "every proposal has a checkbox");
+        for (var i = 0; i < checkboxCount; i++)
+        {
+            (await checkboxes.Nth(i).IsCheckedAsync()).Should().BeTrue($"proposal {i + 1} should be selected after Accept All");
+        }
         
         Console.WriteLine($"Verified: {selectedCount} of {totalCount} flashcards are selected");
     }

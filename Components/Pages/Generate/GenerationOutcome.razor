@@ -1,0 +1,66 @@
+@using Fiszki.Services.Models.Generation
+
+@* How the last generation and the last save ended (spec ai-flashcard-generation, "Completed generation", "Cancel keeps
+   the flashcards that arrived", "Generation that breaks off keeps its flashcards", "Saving the selected proposals";
+   change refresh-generate-page-with-live-progress, design D5). Each message is one element, so its text can be found
+   whole. *@
+
+<div class="vstack gap-2" data-testid="generation-outcome">
+    @if (Status == GenerationStatusEnum.Completed)
+    {
+        <div class="alert alert-success d-flex align-items-center gap-2 mb-0" role="status">
+            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+            <div data-testid="generation-outcome-message">@GeneratePageTexts.Completed(Arrived, Requested)</div>
+        </div>
+    }
+    else if (Status == GenerationStatusEnum.Canceled)
+    {
+        <div class="alert alert-secondary d-flex align-items-center gap-2 mb-0" role="status">
+            <i class="bi bi-slash-circle" aria-hidden="true"></i>
+            <div data-testid="generation-outcome-message">@GeneratePageTexts.Canceled(Arrived, Requested)</div>
+        </div>
+    }
+    else if (BrokeOff)
+    {
+        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-0" role="alert">
+            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+            <div class="flex-grow-1" data-testid="generation-outcome-message">@GeneratePageTexts.BrokeOff(Arrived, Requested)</div>
+            <button type="button" class="btn btn-outline-dark btn-sm" @onclick="() => OnRetry.InvokeAsync()"
+                    data-testid="try-again-button">
+                <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Try Again
+            </button>
+        </div>
+    }
+
+    @if (SavedCount is { } saved)
+    {
+        <div class="alert alert-success d-flex flex-wrap align-items-center gap-2 mb-0" role="status">
+            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            <div class="flex-grow-1" data-testid="save-result-message">@GeneratePageTexts.Saved(saved)</div>
+            <a href="/flashcards" class="alert-link" data-testid="save-result-link">View your collection</a>
+        </div>
+    }
+
+    @if (SaveError is not null)
+    {
+        <div class="alert alert-danger d-flex align-items-center gap-2 mb-0" role="alert">
+            <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
+            <div data-testid="save-error-message">@SaveError</div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public GenerationStatusEnum Status { get; set; }
+    [Parameter] public bool BrokeOff { get; set; }
+    [Parameter] public int Arrived { get; set; }
+    [Parameter] public int Requested { get; set; }
+    [Parameter] public int? SavedCount { get; set; }
+    [Parameter] public string? SaveError { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+
+    /// <summary>Whether there is anything to show.</summary>
+    public static bool HasContent(GenerateFlashcardsViewState state) =>
+        state.Status is GenerationStatusEnum.Completed or GenerationStatusEnum.Canceled
+        || state.BrokeOff || state.SavedCount is not null || state.SaveError is not null;
+}

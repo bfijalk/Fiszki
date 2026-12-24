@@ -218,7 +218,9 @@ dotnet test Fiszki.DatabaseTests
 http://localhost:5000), then run `dotnet test Fiszki.FunctionalTests/Fiszki.FunctionalTests.csproj`; set
 `FISZKI_BASE_URL` to test an instance on another address. Without `OPENROUTER_API_KEY`, `test-mode.sh` switches
 on the fake AI model (`OpenRouter:UseFakeModel`): generation returns fixed cards ("Test card 1", ...) and never
-contacts OpenRouter, so the tests run offline and cost nothing. With `OPENROUTER_API_KEY` set, the real model is
+contacts OpenRouter, so the tests run offline and cost nothing. Like the real model, it delivers the cards one at
+a time, with a pause of `OpenRouter:FakeModelCardDelay` (150 ms by default) before each, so the progress and
+Cancel on the Generate page can be seen and tested. With `OPENROUTER_API_KEY` set, the real model is
 used with that key. The fake model is honored only in test mode, and the CI pipeline switches it off so that
 pull requests are tested against OpenRouter with the pipeline's key. The integration tests switch it on through
 `appsettings.Test.json`.
@@ -526,6 +528,9 @@ ASPNETCORE_URLS="https://+:443;http://+:80"
 
 ### Optional Configuration
 ```bash
+# AI generation: the answer is streamed card by card; it fails when no new part arrives for this long
+OpenRouter__StreamIdleTimeout="00:00:30"
+
 # Logging
 Serilog__MinimumLevel="Information"
 

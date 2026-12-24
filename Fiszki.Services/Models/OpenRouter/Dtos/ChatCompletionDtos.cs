@@ -72,31 +72,3 @@ public sealed record ChatCompletionResponseDto(
     [property: JsonPropertyName("choices")] IReadOnlyList<ChatCompletionChoiceDto> Choices,
     [property: JsonPropertyName("usage")] TokenUsageDto? Usage
 );
-
-/// <summary>
-/// DTO for streaming chunk delta content
-/// </summary>
-public sealed record StreamDeltaDto(
-    [property: JsonPropertyName("content")] string? Content,
-    [property: JsonPropertyName("role")] string? Role
-);
-
-/// <summary>
-/// DTO for streaming chunk choice
-/// </summary>
-public sealed record StreamChoiceDto(
-    [property: JsonPropertyName("index")] int Index,
-    [property: JsonPropertyName("delta")] StreamDeltaDto Delta,
-    [property: JsonPropertyName("finish_reason")] string? FinishReason
-);
-
-/// <summary>
-/// DTO for streaming chat completion chunk
-/// </summary>
-public sealed record ChatStreamChunkDto(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("object")] string Object,
-    [property: JsonPropertyName("created")] long Created,
-    [property: JsonPropertyName("model")] string Model,
-    [property: JsonPropertyName("choices")] IReadOnlyList<StreamChoiceDto> Choices
-);

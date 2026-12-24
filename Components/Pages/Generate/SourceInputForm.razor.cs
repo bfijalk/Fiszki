@@ -10,6 +10,8 @@ public partial class SourceInputForm : ComponentBase
     [Parameter] public bool IsGenerating { get; set; }
     
     private SourceInputModel _model = new();
+
+    private int TextLength => _model.Text.Length;
     
     protected override void OnParametersSet()
     {
@@ -18,7 +20,7 @@ public partial class SourceInputForm : ComponentBase
     
     private async Task HandleSubmit()
     {
-        if (string.IsNullOrWhiteSpace(_model.Text) || _model.Text.Length < 50) return;
+        if (string.IsNullOrWhiteSpace(_model.Text) || _model.Text.Length < GenerationValidation.MinSourceLength) return;
         await OnSubmit.InvokeAsync();
     }
     
@@ -40,8 +42,7 @@ public partial class SourceInputForm : ComponentBase
     {
         if (int.TryParse(e.Value?.ToString(), out var value))
         {
-            if (value < 1) value = 1;
-            if (value > 50) value = 50;
+            value = Math.Clamp(value, 1, GenerationValidation.MaxAllowedCards);
             _model = _model with { MaxCards = value };
             await OnChange.InvokeAsync(_model);
         }

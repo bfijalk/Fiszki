@@ -23,6 +23,12 @@ public sealed class OpenRouterOptions
     public bool UseFakeModel { get; init; }
 
     /// <summary>
+    /// The pause of the fake AI model before each card, so that the progress and Cancel can be seen and tested in test
+    /// mode (change refresh-generate-page-with-live-progress, design D3). Zero returns the cards without a pause.
+    /// </summary>
+    public TimeSpan FakeModelCardDelay { get; init; } = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>
     /// Base URI for OpenRouter API
     /// </summary>
     public Uri? BaseUri { get; init; } = new("https://openrouter.ai/api/v1/");
@@ -48,9 +54,11 @@ public sealed class OpenRouterOptions
     public int MaxConcurrentRequests { get; init; } = 8;
 
     /// <summary>
-    /// Whether streaming is enabled
+    /// How long a streamed answer may go without a new part before it counts as stalled (change
+    /// refresh-generate-page-with-live-progress, design D1). <see cref="RequestTimeout"/> bounds only the time until
+    /// the answer starts; keep-alive comments do not count as parts.
     /// </summary>
-    public bool EnableStreaming { get; init; } = true;
+    public TimeSpan StreamIdleTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Whether structured response validation is enabled

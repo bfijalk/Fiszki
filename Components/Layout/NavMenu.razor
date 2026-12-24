@@ -102,11 +102,11 @@
 
 @code {
     [Inject] private Microsoft.AspNetCore.Components.NavigationManager Nav { get; set; } = default!;
-    [Inject] private IUserSession UserSession { get; set; } = default!;
 
-    private void Logout()
-    {
-        UserSession.MarkUserAsLoggedOut();
-        Nav.NavigateTo("/");
-    }
+    /// <summary>
+    /// Logs out through the Logout page, which logs out and then opens Home. Going there first lets a page ask before
+    /// unsaved work is lost: logging out at once would close a protected page before it could ask (change
+    /// refresh-generate-page-with-live-progress, design D7).
+    /// </summary>
+    private void Logout() => Nav.NavigateTo("/logout");
 }

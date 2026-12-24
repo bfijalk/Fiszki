@@ -1,0 +1,50 @@
+@* The progress of a running generation, in a panel on the page instead of an overlay (spec ai-flashcard-generation,
+   "Progress while generating"; change refresh-generate-page-with-live-progress, design D5 and D6). *@
+
+<div class="card shadow-sm border-primary" data-testid="generation-progress" role="status" aria-live="polite">
+    <div class="card-body">
+        <ol class="generation-steps list-unstyled mb-3" aria-label="Generation steps">
+            <li class="done"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Text sent</li>
+            <li class="active">
+                <span class="spinner-grow spinner-grow-sm" aria-hidden="true"></span>@(Arrived == 0 ? "Waiting for the AI" : "AI is writing")
+            </li>
+            <li class="pending"><i class="bi bi-circle" aria-hidden="true"></i>Ready</li>
+        </ol>
+
+        <div class="d-flex justify-content-between align-items-baseline mb-2 gap-3">
+            <span class="fs-5 fw-semibold" data-testid="generation-progress-count">@GeneratePageTexts.Writing(Arrived, Requested)</span>
+            <span class="text-muted small text-nowrap" data-testid="generation-progress-elapsed">
+                <i class="bi bi-stopwatch me-1" aria-hidden="true"></i>@GeneratePageTexts.Elapsed(Elapsed)
+            </span>
+        </div>
+
+        <div class="progress" style="height: 0.75rem;">
+            <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar"
+                 style="width: @(Percent)%;" aria-valuenow="@Percent" aria-valuemin="0" aria-valuemax="100"
+                 aria-label="Flashcards written" data-testid="generation-progress-bar"></div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mt-3 gap-3">
+            <span class="text-muted small" data-testid="generation-progress-stage">
+                @GeneratePageTexts.Stage(Arrived)@(Arrived > 0 ? $" ({GeneratePageTexts.Flashcards(Arrived)} ready)" : "")
+            </span>
+            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => OnCancel.InvokeAsync()"
+                    data-testid="cancel-generation-button">
+                <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Cancel
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>The number of flashcards that arrived so far.</summary>
+    [Parameter] public int Arrived { get; set; }
+
+    /// <summary>The number of flashcards requested.</summary>
+    [Parameter] public int Requested { get; set; }
+
+    [Parameter] public TimeSpan Elapsed { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private int Percent => GeneratePageTexts.ProgressPercent(Arrived, Requested);
+}

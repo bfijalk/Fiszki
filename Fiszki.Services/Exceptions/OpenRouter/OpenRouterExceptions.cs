@@ -114,3 +114,20 @@ public class OpenRouterFatalException : OpenRouterException
     public OpenRouterFatalException(string message, Exception innerException, string? requestId = null, string? model = null, TimeSpan? duration = null) 
         : base(message, innerException, requestId, model, duration) { }
 }
+
+/// <summary>
+/// Exception thrown when OpenRouter reports an error inside a streamed answer, after the answer had started and its
+/// HTTP status was already 200 (change refresh-generate-page-with-live-progress, design D1). It carries only
+/// OpenRouter's error code: the error's message is never read, because it can quote the prompt.
+/// </summary>
+public class OpenRouterStreamException : OpenRouterException
+{
+    /// <summary>OpenRouter's error code, a number or a short string; null when the error had none.</summary>
+    public string? ErrorCode { get; }
+
+    public OpenRouterStreamException(string? errorCode, string? requestId = null)
+        : base($"OpenRouter reported an error inside the streamed answer (error code {errorCode ?? "none"})", requestId)
+    {
+        ErrorCode = errorCode;
+    }
+}
