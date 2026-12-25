@@ -29,7 +29,9 @@ sources:
   - test-mode.sh
   - appsettings.Test.json
   - .github/workflows/ci-cd.yml
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+  - Fiszki.Services/Models/OpenRouter/OpenRouterOptions.cs
+  - Fiszki.Tests/Services/AiGeneration/FlashcardProposalGeneratorTests.cs
+verified_commit: 1fa125982ec830e9b3ba99bb9ad0665f4e79101a
 confidence: high
 ---
 
@@ -114,8 +116,10 @@ remembered states are keyed by a hash.
 `--test-mode`), `OpenRouter:UseFakeModel` switches to a fake that never contacts OpenRouter: a key containing
 `rejected` is rejected, any other key or no key is available
 (`Fiszki.Services/Services/AiGeneration/FakeAiGenerationAvailability.cs` `RejectedMarker`, `StateOf`), and
-generation returns the requested number of cards "Test card N" / "Test answer N" / "Test example N"
-(`Fiszki.Services/Services/AiGeneration/FakeFlashcardProposalGenerator.cs` `GenerateAsync`). Outside test mode
+generation returns the requested number of cards "Test card N" / "Test answer N" / "Test example N", one at
+a time with a pause of `OpenRouter:FakeModelCardDelay` before each (150 ms by default, none in
+`appsettings.Test.json`), so the Generate page's progress and Cancel can be seen and tested offline
+(`Fiszki.Services/Services/AiGeneration/FakeFlashcardProposalGenerator.cs` `StreamAsync`). Outside test mode
 the setting is ignored with a startup warning (`Fiszki.Services/DependencyInjection.cs` `AddFiszkiServices`).
 Who switches it on: `test-mode.sh` (unless `OPENROUTER_API_KEY` is set), `appsettings.Test.json` (integration
 tests); the CI workflow sets `OpenRouter__UseFakeModel=false` so pull requests are tested against the real
@@ -124,7 +128,9 @@ model with the pipeline's key.
 ## Where it applies
 
 - [[ai-flashcard-generation]]: the Generate page shows the notice instead of the form, and a refused or failed
-  generation ends in the notice or an error, never in placeholder cards.
+  generation ends in the notice or an error, never in placeholder cards. Since 2026-12-24 the error applies to
+  a failure before the first card; a failure after cards arrived keeps them with a warning and Try Again
+  (`openspec/specs/ai-generation-availability/spec.md`, requirement "Failed generation shows an error").
 - [[flashcard-list-and-filters]]: the two generate buttons of the Flashcards page are disabled with the reason.
 - [[manual-flashcard-creation]]: "Create flashcard manually" opens the manual dialog on the Flashcards page.
 - [[account-settings]]: the state of the user's own key is shown there, and a new key is checked before it is
@@ -166,7 +172,9 @@ model with the pipeline's key.
   and "CI tests use the real model"; `Fiszki.Tests/Services/AiGeneration/FakeAiGenerationAvailabilityTests.cs`
   `FakeSetting_OutsideTestMode_IsIgnored`, `OwnKeyContainingRejected_IsRejected_AndNotReplacedByTheApplicationKey`;
   `Fiszki.Tests/Integration/AiGeneration/AiAvailabilityIntegrationTests.cs`
-  `FakeModelSetting_OutsideTestMode_IsIgnoredWithAWarning`).
+  `FakeModelSetting_OutsideTestMode_IsIgnoredWithAWarning`; its cards one at a time, with the pause and
+  cancellation, `Fiszki.Tests/Services/AiGeneration/FlashcardProposalGeneratorTests.cs`
+  `Fake_ReturnsTheRequestedNumberOfCompleteCards_InOrder`, `Fake_PausesBeforeEachCard`, `Fake_StopsWhenCancelled`).
 
 ## Edge cases
 
@@ -178,6 +186,8 @@ model with the pipeline's key.
   application's key (see [[account-settings]]).
 - **The fake model with no key** is available: local browser tests need no key at all.
 - **A forbidden (403) generation** shows the general error, not the notice, because the key is not to blame.
+- **Key refusals come before any card.** 401, 402, 403 and 429 are HTTP answers to the request, before the
+  streamed answer starts, so a generation refused for its key never has cards to keep.
 
 ## Related
 

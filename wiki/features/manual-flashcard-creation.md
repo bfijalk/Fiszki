@@ -20,7 +20,7 @@ sources:
   - Fiszki.Services/Services/LeaderboardService.cs
   - Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature
   - Components/Pages/GeneratePage.razor.cs
-verified_commit: efcfb73e1ebb317f857477da56266bdc060076ca
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 
@@ -46,9 +46,10 @@ test**, or **code only** (read from the implementation, no automated test).
    (`Fiszki.FunctionalTests/Features/ManualFlashcardCreation.feature`, scenario "Create a manual flashcard successfully"),
    code for the other (`Components/Pages/Flashcards.razor` `CreateManualCard`). Both keep working when AI
    generation is not available.
-   **The Generate page also leads here.** When AI generation is not available, or a generation fails, its
-   "Create flashcard manually" button opens `/flashcards?create=manual`, which opens the same dialog, empty
-   (see [[ai-generation-availability]]). Backed by: Gherkin
+   **The Generate page also leads here.** When AI generation is not available, or a generation fails before
+   its first flashcard, its "Create flashcard manually" button opens `/flashcards?create=manual`, which opens
+   the same dialog, empty (see [[ai-generation-availability]]; a generation that breaks off after some cards
+   keeps them and offers Try Again instead, see [[ai-flashcard-generation]]). Backed by: Gherkin
    (`Fiszki.FunctionalTests/Features/AiGenerationAvailability.feature`, scenario "Without a usable key the Generate page explains why and leads to manual creation");
    code (`Components/Pages/Flashcards.razor` `OnInitializedAsync`).
 3. **Question and answer are required.** The dialog refuses to create a card when either is

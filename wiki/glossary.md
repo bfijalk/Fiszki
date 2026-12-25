@@ -43,7 +43,11 @@ sources:
   - database/compose.yaml
   - Fiszki.DatabaseTests/SqlServerFixture.cs
   - Fiszki.Database/Configurations/LearningProgressConfiguration.cs
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+  - Components/Pages/Generate/ProposalCard.razor
+  - Components/Pages/Generate/GenerationProgress.razor
+  - Components/Pages/GeneratePage.razor.cs
+  - Fiszki.Services/Services/OpenRouter/OpenRouterChatService.cs
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 
@@ -69,17 +73,21 @@ translated by the agent before searching.
 | Idempotent deletion | silent no-op, repeated delete | Deleting an unknown or foreign flashcard id does nothing and raises no error | [[flashcard-deletion]], [[flashcard-ownership]] |
 | Cascade delete | cascading, ClientCascade | Deleting a parent row removes dependent rows: user to flashcards, flashcard to learning progress; a user's learning progress goes in the database through their flashcards, because SQL Server refuses a second cascade path | [[flashcard-entity]], [[learning-progress-entity]], [[database]] |
 | Test mode | in-memory database | Run with an in-memory database instead of SQL Server (`Test` environment, `TestMode` setting or `--test-mode`); `test-mode.sh` and the CI job start the website in the Development environment with test mode on, only the in-process tests use the `Test` environment; only in test mode can the fake AI model be used | [[application-layers]], [[ci-cd-and-startup]], [[ai-generation-availability]] |
-| Proposal | suggestion, generated card, candidate | A flashcard suggested by the AI that is not saved until the user accepts and saves it; it has a front, a back, an example and notes | [[ai-flashcard-generation]], [[generation-job-flow]] |
+| Proposal | suggestion, generated card, candidate | A flashcard suggested by the AI that is not saved until the user selects and saves it; it has a front, a back, an example and notes; it appears on the page as soon as the AI has written it | [[ai-flashcard-generation]], [[generation-job-flow]] |
 | Source text | input text, topic text | The text, 50 to 5000 characters, typed on the Generate page; the prompt uses it as a topic | [[ai-flashcard-generation]] |
 | Maximum cards | max cards, card limit | Upper limit of proposals to request, 1 to 50, default 20 | [[ai-flashcard-generation]] |
-| Accept All / Reject All | bulk accept, bulk reject | Bulk review actions on proposals; there is no accept action for a single card | [[ai-flashcard-generation]] |
-| Generation job | job, generation run | In-memory record of one generation with a state and its proposals | [[generation-job-flow]] |
+| Accept All | select all, bulk accept | Selects every proposal for saving. Since 2026-12-24 each proposal also has its own checkbox, and Reject, Undo and Reject All are gone: a proposal that is not selected is not saved | [[ai-flashcard-generation]] |
+| Live progress | progress, streaming, "Writing flashcard N of M", progress panel | The panel on the Generate page while a generation runs: the stage, "Writing flashcard N of M", a progress bar, the elapsed time and Cancel; it replaced a full-screen overlay on 2026-12-24 | [[ai-flashcard-generation]], [[generation-job-flow]] |
+| Streamed answer | streaming, server-sent events, SSE, stream | OpenRouter's answer read part by part, so each flashcard can be taken as soon as it is complete; an idle timeout ends an answer that stalls | [[openrouter-integration]], [[generation-job-flow]] |
+| Break-off | broken off generation, cut short, partial generation, "AI stopped after" | A generation that fails after some flashcards arrived; they stay on the page with a warning and Try Again | [[ai-flashcard-generation]], [[generation-job-flow]] |
+| Unsaved-work confirmation | leave warning, leave dialog, unsaved changes, "Leave page", "Discard", navigation lock | The single dialog the Generate page shows before a running generation or selected proposals would be lost (leaving, Logout, generating again, Try Again); the browser asks on a reload | [[ai-flashcard-generation]] |
+| Generation job | job, generation run | In-memory record of one generation with a state, its own cancellation and the proposals that arrived; completed, failed and canceled are final | [[generation-job-flow]] |
 | Placeholder proposals | fallback, mock generation, dummy cards | **Removed on 2026-12-22.** Fake cards ("Polish Word 1") that used to replace a failed AI call and look like a successful generation; a failed generation now shows an error with Try Again | [[ai-flashcard-generation]], [[openrouter-integration]] |
 | Own OpenRouter key | personal key, user key, own API key, bring your own key, BYOK | The OpenRouter API key a user saves on the Account page; stored encrypted and used instead of the application's key | [[account-settings]], [[ai-generation-availability]] |
 | Application key | app key, shared key, `OpenRouter:ApiKey` | The OpenRouter key in the application's configuration, used for every user without their own key; optional | [[ai-generation-availability]], [[openrouter-integration]] |
 | Key state | AI availability, key status, key check | Whether the key used for a user works: not configured, rejected (wrong, revoked or expired), no credits, available, or unknown (treated as available); checked with OpenRouter's key endpoint and remembered for a while | [[ai-generation-availability]] |
 | AI generation not available | AI unavailable notice, no API key, missing key | The notice on the Generate page (with the reason and "Create flashcard manually") and the disabled generate buttons on the Flashcards page when the key state does not allow generation | [[ai-generation-availability]], [[ai-flashcard-generation]], [[flashcard-list-and-filters]] |
-| Fake AI model | fake model, mock AI, `UseFakeModel`, test model | In test mode only, a stand-in for OpenRouter that returns "Test card N" proposals and rejects keys containing "rejected"; used by local browser tests, never by CI | [[ai-generation-availability]], [[ci-cd-and-startup]] |
+| Fake AI model | fake model, mock AI, `UseFakeModel`, test model | In test mode only, a stand-in for OpenRouter that returns "Test card N" proposals one at a time (`FakeModelCardDelay`) and rejects keys containing "rejected"; used by local browser tests, never by CI | [[ai-generation-availability]], [[ci-cd-and-startup]] |
 | Account page | account settings, profile, user settings, `/account` | The logged-in page with the read-only email, the own OpenRouter key and the password change | [[account-settings]] |
 | Encryption key for user keys | `OpenRouter:UserKeyEncryptionKey`, user key encryption key, temporary key | The 32-byte key from configuration that encrypts saved own keys (AES-256-GCM); without it saving is unavailable, except in Development and test mode, where a temporary key is used | [[account-settings]] |
 | Password change | change password, new password, current password | Changing the password on the Account page; the current password counts toward the sign-in limit and the change can disconnect all connected apps | [[account-settings]], [[credential-rules]], [[login-throttling]] |
@@ -95,7 +103,7 @@ translated by the agent before searching.
 | Login | sign-in, authentication, website login | Signing in with email and password on the Login page; it lasts only for the current browser connection and is separate from the OAuth sign-in that connects an outside app; failed attempts count toward the sign-in block | [[user-login-and-logout]], [[authentication-session]], [[login-throttling]] |
 | Protected page | login-required page, Authorize, not authorized, login redirect | A page with `Authorize` (Flashcards, Generate, Leaderboard, Connected apps); a direct visit without a login is redirected to `/login` | [[authentication-session]], [[user-login-and-logout]] |
 | Sign-in block | too many attempts, throttling, login throttling, blocked email, lockout, failed sign-in limit, brute force | A temporary refusal of every sign-in for an email after too many failures (`LoginAttemptLimiter` `MaxFailures`/`Window`/`BlockDuration`), shared by the Login page and the OAuth sign-in; not an account lock | [[login-throttling]], [[user-login-and-logout]] |
-| Logout | sign-out | Clearing the login, from the menu button or the logout page | [[user-login-and-logout]] |
+| Logout | sign-out | Clearing the login on the logout page, which the menu button opens; the Generate page may ask first | [[user-login-and-logout]] |
 | Circuit | connection, session | The server-side connection of one browser tab to the Blazor application; the login lives as long as it | [[authentication-session]] |
 | Authentication state | logged-in state, claims, user session, IUserSession | The in-memory record of who is logged in, with user id, email and role claims; pages set and clear it through the user session (`IUserSession`) | [[authentication-session]] |
 | Credentials | email and password, login data | The email and password rules, which differ between registration and login | [[credential-rules]] |

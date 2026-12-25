@@ -15,7 +15,7 @@ sources:
   - Components/Pages/Generate/ProposalReviewDialog.razor
   - Fiszki.Database/Configurations/FlashcardConfiguration.cs
   - Fiszki.Tests/Services/Validation/ValidatorTests.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 

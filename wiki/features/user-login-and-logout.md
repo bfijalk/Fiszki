@@ -35,7 +35,8 @@ sources:
   - docs/TEST_SELECTORS.md
   - Components/Pages/Account.razor
   - Authentication/CustomAuthStateProvider.cs
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+  - Fiszki.FunctionalTests/Features/FlashcardGeneration.feature
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 
@@ -107,9 +108,12 @@ test**, **integration test**, or **code only** (read from the implementation, no
 ### Logout
 
 8. **Logout clears the login and goes to the home page.** The menu button (shown only when logged in)
-   and the `/logout` page do the same thing, with no confirmation. Backed by: code only
-   (`Components/Layout/NavMenu.razor` `Logout`, `Components/Pages/Logout.razor` `OnInitialized`). No
-   scenario covers logout.
+   opens the `/logout` page, which clears the login and goes on to the home page. There is no confirmation,
+   except on the Generate page while a generation runs or selected flashcards are not saved: there the page
+   asks first, and "Stay" keeps the user logged in (see [[ai-flashcard-generation]]). Backed by: code
+   (`Components/Layout/NavMenu.razor` `Logout`, `Components/Pages/Logout.razor` `OnInitialized`); Gherkin for the
+   Generate page case only (`Fiszki.FunctionalTests/Features/FlashcardGeneration.feature`, scenario "Logout with selected proposals asks first").
+   Until 2026-12-24 the menu button logged out before navigating, so a page could not ask first.
 
 ### Access and the menu
 
@@ -189,8 +193,8 @@ For developers. Layers and wiring: [[application-layers]].
   OAuth sign-in page share it. Details in [[login-throttling]].
 - **Validator:** `Fiszki.Services/Validation/LoginCommandValidator.cs` `LoginCommandValidator`
   (email required, valid format, at most 255 characters; password required, at most 128).
-- **Logout:** `Components/Layout/NavMenu.razor` `Logout` and `Components/Pages/Logout.razor`
-  `OnInitialized` call `IUserSession.MarkUserAsLoggedOut` and navigate to `/`.
+- **Logout:** `Components/Layout/NavMenu.razor` `Logout` navigates to `/logout`; `Components/Pages/Logout.razor`
+  `OnInitialized` calls `IUserSession.MarkUserAsLoggedOut` and navigates to `/`.
 - **Redirect to `/login`:** the default cookie scheme's login path in `Program.cs`, see
   [[authentication-session]].
 - **Test selectors:** `email-input`, `password-input`, `login-button`, `create-account-button`,

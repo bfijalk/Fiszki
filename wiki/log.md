@@ -525,3 +525,55 @@ address instead of reading them once. The application did not change. Reviewed w
 because the pages describe the behavior, not how the steps wait: `features/ai-flashcard-generation.md`,
 `features/flashcard-archiving.md`, `features/flashcard-deletion.md`, `features/flashcard-list-and-filters.md`,
 `features/manual-flashcard-creation.md`. No page created; no discrepancy found; nothing unverified.
+
+## [2026-12-24] ingest | refresh-generate-page-with-live-progress (after archive)
+
+After archiving change `refresh-generate-page-with-live-progress` (merged as 4ff449c, PR #48) and syncing its
+specs (new `openspec/specs/ai-flashcard-generation`; `ai-generation-availability` and `observability` modified).
+The Generate page now follows a streamed answer ("Writing flashcard N of M", cards as they arrive), Cancel stops
+the AI call and keeps what arrived, a failure part way keeps its cards with a warning, proposals are selected with
+checkboxes, one dialog asks before unsaved work is lost, the menu's Logout goes through `/logout`, and the page is
+Bootstrap only.
+
+Updated:
+- `features/ai-flashcard-generation.md`: rules rewritten for progress, Cancel, break-off, checkboxes, saving and the
+  confirmation (28 rules); user flow, implementation, test coverage; new sources.
+- `architecture/generation-job-flow.md`: own cancellation per job, proposals added as they arrive, final states,
+  `AnswerCutShort`, failures keeping proposals, `CancelAsync` returning the state, `Dispose`, polling every 500 ms.
+- `architecture/openrouter-integration.md`: new section on the streamed completion (events, errors inside the
+  stream, idle timeout, closing on cancel), token limit per card, configuration rows `StreamIdleTimeout` and
+  `FakeModelCardDelay`, `EnableStreaming` removed, the measured token use.
+- `business-rules/ai-generation-availability.md`: the fake model returns cards one at a time; the error applies
+  before the first card.
+- `architecture/application-logging.md`: generation and OpenRouter events (4029 `OpenRouterStreamErrorReported`,
+  4030 `StreamedAnswerUnreadable`, proposal counts on cancel and failures, nothing per card above Debug).
+- Logout through `/logout`: `features/site-navigation.md`, `features/user-login-and-logout.md`,
+  `architecture/authentication-session.md`.
+- `glossary.md` (Accept All, live progress, streamed answer, break-off, unsaved-work confirmation, generation job,
+  fake model, logout), `features/information-pages.md` (About Technicalities claims re-checked, all still true),
+  `architecture/application-layers.md` (Generate no longer uses MudBlazor), `features/manual-flashcard-creation.md`.
+- `index.md`: three entries re-described.
+
+Reviewed with only the frontmatter refreshed: `architecture/ci-cd-and-startup.md`, `architecture/database.md`,
+`architecture/local-observability.md`, `architecture/mcp-server.md`, `business-rules/flashcard-content-limits.md`,
+`business-rules/flashcard-ownership.md`, `data-model/flashcard-entity.md`, `data-model/user-entity.md`,
+`features/account-settings.md`, `features/connected-apps.md`, `features/flashcard-deletion.md`,
+`features/flashcard-list-and-filters.md`, `features/leaderboard.md`, `features/mcp-flashcards-tool.md`,
+`features/oauth-authorization.md`.
+
+Lint before: 8 errors (code references to `GenerateAsync`, `HandleBulkReject`, `HasUnsavedEdits`, `OnToggleReject`
+and the deleted `LoadingOverlay.razor`) and 26 stale pages. Lint after: 0 errors; 17 warnings, all
+`discrepancy-open`, as before.
+
+Discrepancies: none new. On `features/ai-flashcard-generation.md` the "Logging" discrepancy was out of date (the
+source text has not been logged since change `add-log-export`) and was removed; "Per-proposal actions" narrowed
+(each proposal can now be selected on its own). On `architecture/openrouter-integration.md` the historical plan's
+streaming is now implemented; retries, rate limiting, a model registry and cost calculation are still missing.
+
+Confidence medium: `features/ai-flashcard-generation.md`, `architecture/openrouter-integration.md`,
+`business-rules/ai-generation-availability.md` and `architecture/application-logging.md` cite the synced
+`openspec/specs/` files and the archived change folder, which were not committed yet when this ingest ran.
+
+Follow-up: the archive commit `1fa1259` committed those files unchanged. The four pages, with
+`architecture/database.md` and `architecture/local-observability.md` (which cite the observability spec), were
+verified against it and set to `verified_commit` `1fa1259` and `confidence: high`.

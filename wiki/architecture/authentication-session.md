@@ -28,7 +28,7 @@ sources:
   - Fiszki.FunctionalTests/Features/Leaderboard.feature
   - Fiszki.FunctionalTests/Features/OAuthAuthorization.feature
   - Components/Pages/Account.razor
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 
@@ -59,7 +59,7 @@ for the app. Neither logs anyone into the website (see "The OAuth sign-in cookie
         v
  Routes (AuthorizeRouteView) + NavMenu (AuthorizeView) + pages reading the user id claim
         ^
-        |  on logout: IUserSession.MarkUserAsLoggedOut()   (menu button or /logout page)
+        |  on logout: IUserSession.MarkUserAsLoggedOut()   (/logout page; the menu button opens it)
 
  Full page request for a protected page (no live connection yet)
         |  authorization middleware, default cookie scheme finds no cookie
@@ -86,8 +86,9 @@ for the app. Neither logs anyone into the website (see "The OAuth sign-in cookie
   (`Fiszki.Tests/Integration/UserSessionRegistrationTests.cs`
   `UserSession_AndAuthenticationStateProvider_AreTheSameObjectWithinACircuit`,
   `EachCircuit_GetsItsOwnUserSession`).
-- **Callers:** the Login and Register pages mark the user as logged in; the menu button and the
-  Logout page mark the user as logged out.
+- **Callers:** the Login and Register pages mark the user as logged in; the Logout page marks the user
+  as logged out, and the menu's Logout button only navigates there, so a page with unsaved work (Generate) can
+  ask before the login is cleared (since 2026-12-24, see [[ai-flashcard-generation]]).
 
 ## How it behaves
 

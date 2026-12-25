@@ -20,7 +20,10 @@ sources:
   - Fiszki.Services/Hosting/FiszkiServicesHostOptions.cs
   - AiGeneration/AiGenerationStartup.cs
   - Components/Shared/AiUnavailableReason.razor
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+  - Components/Pages/GeneratePage.razor
+  - Components/Pages/Login.razor
+  - Components/Pages/Home.razor
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 
@@ -62,8 +65,9 @@ database for AI assistants; see [[mcp-server]].
 ```
 
 - **UI and host:** `Program.cs` registers Razor components with interactive server render mode.
-  Styling is mixed: the Flashcards page uses plain Bootstrap markup, while other pages (for
-  example the login, home and generation pages) use MudBlazor components.
+  Styling is mixed: most pages (Flashcards, Generate, Leaderboard, Account) use plain Bootstrap markup,
+  while the login and home pages use MudBlazor components. The Generate page moved from MudBlazor to
+  Bootstrap on 2026-12-24 (change `refresh-generate-page-with-live-progress`, see [[ai-flashcard-generation]]).
 - **Services:** `Fiszki.Services/DependencyInjection.cs` `AddFiszkiServices` registers
   validators and services as scoped, including `IFlashcardService` mapped to `FlashcardService`, `ILeaderboardService` mapped to
   `LeaderboardService` (see [[leaderboard]]) and `IUserFlashcardsService` mapped to `UserFlashcardsService`,

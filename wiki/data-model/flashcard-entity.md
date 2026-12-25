@@ -15,7 +15,7 @@ sources:
   - Fiszki.Services/Services/GenerationService.cs
   - Fiszki.Services/Mapping/FlashcardMapper.cs
   - Fiszki.Services/Services/LeaderboardService.cs
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 
