@@ -37,7 +37,7 @@ sources:
   - openspec/specs/ci-cd-pipeline/spec.md
   - openspec/specs/user-registration/spec.md
   - README.md
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+verified_commit: 1fa125982ec830e9b3ba99bb9ad0665f4e79101a
 confidence: high
 ---
 

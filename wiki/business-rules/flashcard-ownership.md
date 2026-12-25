@@ -13,7 +13,7 @@ sources:
   - Fiszki.Services/Services/LeaderboardService.cs
   - Fiszki.Services/Services/UserFlashcardsService.cs
   - Fiszki.Tests/Services/UserFlashcardsServiceTests.cs
-verified_commit: 093e88ab30eeef6948c48d9d461eac98b16e2019
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 

@@ -30,7 +30,7 @@ sources:
   - Observability/LogEventNameProcessor.cs
   - Fiszki.Tests/Integration/Observability/LoggingTests.cs
   - openspec/changes/archive/2026-12-23-add-log-export/design.md
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+verified_commit: 1fa125982ec830e9b3ba99bb9ad0665f4e79101a
 confidence: high
 ---
 

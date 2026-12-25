@@ -176,10 +176,11 @@ available, both buttons SHALL work as before. The Generate menu item SHALL stay 
 - **THEN** the Generate page opens
 
 ### Requirement: Failed generation shows an error
-When a started generation fails for a reason other than a rejected key or missing credits, the system SHALL
-NOT create placeholder or sample cards. The Generate page SHALL show an error with "Try Again" and "Create
-flashcard manually". The error SHALL be "Too many requests to the AI service. Please try again in a moment."
-when OpenRouter limited the requests, and "AI generation failed. Please try again." otherwise.
+When a started generation fails before its first flashcard arrived, for a reason other than a rejected key or
+missing credits, the system SHALL NOT create placeholder or sample cards. The Generate page SHALL show an error
+with "Try Again" and "Create flashcard manually". The error SHALL be "Too many requests to the AI service. Please
+try again in a moment." when OpenRouter limited the requests, and "AI generation failed. Please try again."
+otherwise.
 
 #### Scenario: OpenRouter unavailable during generation
 - **GIVEN** AI generation is available
@@ -199,6 +200,12 @@ when OpenRouter limited the requests, and "AI generation failed. Please try agai
 - **GIVEN** the page shows a generation error
 - **WHEN** the user clicks "Try Again"
 - **THEN** the error disappears and the user can start a new generation with the form
+
+#### Scenario: Failure after flashcards arrived
+- **GIVEN** 12 of 20 flashcards have arrived
+- **WHEN** the AI's answer breaks off
+- **THEN** the page keeps the 12 proposals and shows the break-off warning instead of the error
+- **AND** no placeholder or sample card is added
 
 ### Requirement: Generation is not started without an available key
 The system SHALL refuse to start a generation for a user whose AI generation is not available, so that no
@@ -225,13 +232,18 @@ trace or an error message. Messages about keys SHALL NOT name configuration sett
 In the website's test mode (the Test environment, the `TestMode` setting or the `--test-mode` argument), when
 the fake-model setting is on, the system SHALL use a fake model that never contacts OpenRouter, treats a key
 containing `rejected` as rejected and any other key, or no key, as available, and returns the requested number
-of cards, each with a front, a back and an example. Outside test mode the system SHALL ignore the setting and
-log a warning.
+of cards one at a time with a short pause between them, each with a front, a back and an example. Outside test
+mode the system SHALL ignore the setting and log a warning.
 
 #### Scenario: Local browser tests
 - **GIVEN** the website runs in test mode with the fake-model setting on and no real key
 - **WHEN** the user generates 5 flashcards
 - **THEN** the page shows "Generation completed" and 5 proposals, and no request is sent to OpenRouter
+
+#### Scenario: Cards one at a time
+- **GIVEN** the website runs in test mode with the fake-model setting on
+- **WHEN** the user generates 5 flashcards
+- **THEN** the progress panel shows the flashcards arriving one by one before "Generation completed"
 
 #### Scenario: Rejected key with the fake model
 - **GIVEN** the website runs in test mode with the fake-model setting on

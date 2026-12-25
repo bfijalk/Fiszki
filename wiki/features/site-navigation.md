@@ -27,7 +27,8 @@ sources:
   - Fiszki.FunctionalTests/PageObjects/NavBar.cs
   - docs/TEST_SELECTORS.md
   - Components/Pages/Account.razor
-verified_commit: 859cc487957c2cc27606ce0b341d90bef811a48e
+  - Components/Pages/Logout.razor
+verified_commit: 4ff449cb51120d79e1fba0f028fe9959aa465f9d
 confidence: high
 ---
 
@@ -95,7 +96,7 @@ test**, **integration test**, or **code only** (read from the implementation, no
    "Separators between menu groups").
 10. **The visitor menu is Home, How to Start, Examples, About Technicalities, About Me, Login**, with no
     separators, and the menu returns to this after Logout. Backed by: Gherkin (scenario "Menu order for a visitor") and OpenSpec (requirement "Visitor menu order is unchanged"); the return after Logout is code
-    only (`Components/Layout/NavMenu.razor` `Logout`).
+    only (`Components/Layout/NavMenu.razor` `Logout`, `Components/Pages/Logout.razor` `OnInitialized`).
 
 ### Layout, errors and unknown addresses
 
@@ -158,8 +159,11 @@ For developers. Layers and wiring: [[application-layers]].
   part holds Flashcards, Generate, Leaderboard, Connected apps, Account and the first separator, then the open links, then a second
   `AuthorizeView` that shows the second separator and Logout when logged in and Login when logged out. The
   separators are `<hr>` elements, not `div`s, so the `:first-of-type` and `:last-of-type` padding rules in
-  `Components/Layout/NavMenu.razor.css` still match Home and the last item. `Logout` clears the login through
-  `IUserSession.MarkUserAsLoggedOut` and goes to the home page.
+  `Components/Layout/NavMenu.razor.css` still match Home and the last item. `Logout` navigates to `/logout`,
+  whose page (`Components/Pages/Logout.razor` `OnInitialized`) clears the login through
+  `IUserSession.MarkUserAsLoggedOut` and goes on to the home page. Going through that page first, rather than
+  logging out before navigating, lets a page that holds unsaved work ask before the user leaves: the Generate page
+  does, see [[ai-flashcard-generation]] (change `refresh-generate-page-with-live-progress`, 2026-12-24).
 - **Routing:** `Components/Routes.razor` wraps the router in the authentication state, uses the
   authorization-aware route view and defines the unknown-address message. There is no custom
   "not authorized" content and no redirect in the router; the redirect of a full page request to
